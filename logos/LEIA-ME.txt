@@ -1,0 +1,8 @@
+Logos oficiais das plataformas
+
+Jeito mais fácil: no app, Configurações > Logos das plataformas > Enviar logo.
+
+Ou coloque aqui os arquivos com o código da plataforma (formato SVG, ex.: ml.svg):
+ml mercado livre, sh shopee, am amazon, mg magalu, sn shein, tk tiktok shop, ac americanas, cb casas bahia, cf carrefour, kb kabum, ns netshoes, df dafiti, mm madeiramadeira, tm temu, ae aliexpress, e7 elo7, nuvem nuvemshop, shopify, woo woocommerce, tray, vtex, lv loja virtual.
+
+Baixe os arquivos no kit de marca/imprensa oficial de cada plataforma.

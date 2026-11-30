@@ -1,0 +1,9 @@
+{
+  "name": "bout-gestao",
+  "version": "7.0.0",
+  "private": true,
+  "description": "BOUT Gestão — ERP com integrações diretas com marketplaces e lojas virtuais",
+  "main": "server.js",
+  "scripts": { "start": "node server.js" },
+  "engines": { "node": ">=18" }
+}
