@@ -1846,4 +1846,182 @@ if(!S.log.length){log('BOUT iniciado. Mercado Livre, Shopee e Amazon conectados.
 try{if('serviceWorker'in navigator&&(location.protocol==='https:'||location.hostname==='localhost')&&!/claude/.test(location.host))navigator.serviceWorker.register('sw.js').catch(()=>{})}catch(e){}
 }
 </script>
+<!-- ===== BOUT · Login seguro (Supabase: senha + código no e-mail, captcha opcional, Sair) ===== -->
+<style>
+#ba{position:fixed;inset:0;z-index:2147483000;display:flex;align-items:center;justify-content:center;padding:20px;background:#06060a;color:#f4f4f2;font-family:Geist,system-ui,sans-serif;overflow:auto}
+#ba[hidden]{display:none}
+#ba::before{content:"";position:fixed;inset:-20%;background:radial-gradient(40% 35% at 20% 15%,#ffd21f22,#0000 70%),radial-gradient(35% 30% at 85% 85%,#6a5bff22,#0000 70%);pointer-events:none}
+#ba .bx{position:relative;width:100%;max-width:400px;background:#0f0f15;border:1px solid #23232e;border-radius:20px;padding:30px 26px 24px;box-shadow:0 30px 80px #000a}
+#ba .lg{display:flex;align-items:center;gap:10px;margin-bottom:22px;font-weight:700;font-size:20px;letter-spacing:.06em}
+#ba .lg i{width:34px;height:34px;border-radius:10px;background:#ffd21f;color:#0b0b0c;display:grid;place-items:center;font-style:normal;font-weight:800}
+#ba h1{font-size:22px;margin:0 0 6px;font-weight:600}
+#ba p.s{margin:0 0 20px;color:#9393a3;font-size:14px;line-height:1.45}
+#ba label{display:block;font-size:13px;color:#c8c8d2;margin:12px 0 6px}
+#ba input{width:100%;box-sizing:border-box;height:44px;border-radius:12px;border:1px solid #2d2d3a;background:#15151d;color:#f4f4f2;padding:0 14px;font:inherit;font-size:15px;outline:none}
+#ba input:focus{border-color:#ffd21f;box-shadow:0 0 0 3px #ffd21f26}
+#ba input.cd{letter-spacing:.5em;text-align:center;font-size:22px;font-variant-numeric:tabular-nums}
+#ba button.go{margin-top:18px;width:100%;height:46px;border:0;border-radius:12px;background:#ffd21f;color:#0b0b0c;font:inherit;font-weight:700;font-size:15px;cursor:pointer}
+#ba button.go:disabled{opacity:.55;cursor:wait}
+#ba .ln{display:flex;justify-content:space-between;gap:10px;margin-top:16px;font-size:13px}
+#ba .ln a,#ba a.lk{color:#ffd21f;text-decoration:none;cursor:pointer}
+#ba .ln a:hover,#ba a.lk:hover{text-decoration:underline}
+#ba .er{margin-top:12px;padding:10px 12px;border-radius:10px;background:#ff5c7a1a;border:1px solid #ff5c7a55;color:#ff9aae;font-size:13px}
+#ba .ok{margin-top:12px;padding:10px 12px;border-radius:10px;background:#2ee6a01a;border:1px solid #2ee6a055;color:#8ff0c8;font-size:13px}
+#ba .er[hidden],#ba .ok[hidden]{display:none}
+#ba .cap{margin-top:14px;min-height:0}
+#ba .rs{margin-top:14px;font-size:13px;color:#9393a3;text-align:center}
+#ba .ft{margin-top:22px;font-size:12px;color:#6b6b7a;text-align:center}
+#baSair{gap:6px}
+</style>
+<div id="ba" hidden role="dialog" aria-modal="true" aria-labelledby="baT">
+ <div class="bx">
+  <div class="lg"><i>B</i>BOUT</div>
+  <form id="baF" novalidate>
+   <h1 id="baT">Entrar</h1>
+   <p class="s" id="baS">Acesse a sua conta BOUT.</p>
+   <div id="baCampos"></div>
+   <div class="cap" id="baCap"></div>
+   <div class="er" id="baE" hidden></div>
+   <div class="ok" id="baO" hidden></div>
+   <button class="go" id="baB" type="submit">Entrar</button>
+   <div class="rs" id="baR" hidden></div>
+   <div class="ln" id="baL"></div>
+  </form>
+  <div class="ft">Protegido com código no e-mail</div>
+ </div>
+</div>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script>
+(()=>{
+/* ---- Configuração ---- */
+const SUPABASE_URL='https://enjsvkssaovxbuyyftoj.supabase.co';
+const SUPABASE_ANON='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImVuanN2a3NzYW92eGJ1eXlmdG9qIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTU3MTk5ODksImV4cCI6MjExMTI5NTk4OX0.xa8spkVcAYfKuFCaV7fqhri9h4bN5i64Ho4J1ao4oco';
+/* Captcha da Cloudflare: cole aqui a Site Key (a pública, não a secreta) e ligue o captcha no Supabase. Vazio = sem captcha. */
+const TURNSTILE_SITE_KEY='';
+const ESPERA_REENVIO=60; /* segundos até liberar "Reenviar código" */
+
+const $=id=>document.getElementById(id);
+const box=$('ba'),F=$('baF'),T=$('baT'),S=$('baS'),C=$('baCampos'),E=$('baE'),O=$('baO'),B=$('baB'),R=$('baR'),L=$('baL'),CAP=$('baCap');
+const html=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+let sb=null,estado={tela:'login',email:'',tipo:'',senha:''},timer=null,capId=null,capTok='',capEspera=null;
+
+function mostrar(on){box.hidden=!on;document.documentElement.style.overflow=on?'hidden':'';const s=$('baSair');if(s)s.style.display=on?'none':''}
+function erro(m){E.textContent=m;E.hidden=!m;if(m)O.hidden=true}
+function aviso(m){O.textContent=m;O.hidden=!m;if(m)E.hidden=true}
+function ocupado(on,txt){B.disabled=on;if(txt)B.textContent=txt}
+function traduz(e){const m=((e&&(e.message||e.error_description))||String(e||'')).toLowerCase();
+ if(m.includes('invalid login credentials'))return 'E-mail ou senha incorretos.';
+ if(m.includes('email not confirmed'))return 'Confirme o seu e-mail primeiro.';
+ if(m.includes('already registered')||m.includes('already been registered'))return 'Este e-mail já tem conta. Use "Entrar".';
+ if(m.includes('expired')||m.includes('invalid')&&m.includes('otp')||m.includes('token has expired or is invalid'))return 'Código errado ou vencido. Confira ou peça outro.';
+ if(m.includes('rate limit')||m.includes('too many')||m.includes('security purposes'))return 'Muitas tentativas. Espere um pouco e tente de novo.';
+ if(m.includes('password should be')||m.includes('weak'))return 'Senha fraca. Use pelo menos 8 caracteres, com letras e números.';
+ if(m.includes('captcha'))return 'Confirme que você é humano (captcha) e tente de novo.';
+ if(m.includes('user not found')||m.includes('signups not allowed'))return 'Não encontramos uma conta com este e-mail.';
+ if(m.includes('failed to fetch')||m.includes('network'))return 'Sem conexão com o servidor. Verifique a internet.';
+ return 'Não deu certo: '+((e&&e.message)||e);}
+
+/* ---- Captcha (Cloudflare Turnstile) ---- */
+function carregaCaptcha(){if(!TURNSTILE_SITE_KEY)return Promise.resolve();if(window.turnstile)return Promise.resolve();
+ return new Promise(ok=>{const s=document.createElement('script');s.src='https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';s.async=true;s.onload=ok;s.onerror=ok;document.head.appendChild(s)});}
+function poeCaptcha(){CAP.innerHTML='';capId=null;capTok='';if(!TURNSTILE_SITE_KEY||!window.turnstile)return;
+ const d=document.createElement('div');CAP.appendChild(d);
+ capId=turnstile.render(d,{sitekey:TURNSTILE_SITE_KEY,theme:'dark',language:'pt-br',callback:t=>{capTok=t;if(capEspera){capEspera(t);capEspera=null}},'expired-callback':()=>{capTok=''}});}
+function tokenCaptcha(novo){if(!TURNSTILE_SITE_KEY)return Promise.resolve(undefined);
+ if(!window.turnstile||capId===null)return Promise.reject(new Error('captcha'));
+ if(!novo&&capTok){const t=capTok;capTok='';return Promise.resolve(t)}
+ return new Promise((ok,no)=>{capEspera=ok;try{turnstile.reset(capId)}catch(e){}setTimeout(()=>{if(capEspera){capEspera=null;no(new Error('captcha'))}},20000)});}
+const opc=t=>t?{captchaToken:t}:{};
+
+/* ---- Telas ---- */
+function campo(id,rot,tipo,extra){return `<label for="${id}">${rot}</label><input id="${id}" type="${tipo}" ${extra||''}>`}
+function tela(nome){estado.tela=nome;erro('');aviso('');clearInterval(timer);R.hidden=true;L.innerHTML='';CAP.innerHTML='';capId=null;
+ const e=html(estado.email||'');
+ if(nome==='login'){T.textContent='Entrar';S.textContent='Acesse a sua conta BOUT.';
+  C.innerHTML=campo('baEm','E-mail','email',`autocomplete="email" value="${e}" required`)+campo('baPw','Senha','password','autocomplete="current-password" required');
+  B.textContent='Entrar';L.innerHTML='<a data-t="criar">Criar conta</a><a data-t="esqueci">Esqueci a senha</a>';poeCaptcha();}
+ if(nome==='criar'){T.textContent='Criar conta';S.textContent='Enviaremos um código para confirmar o seu e-mail.';
+  C.innerHTML=campo('baEm','E-mail','email',`autocomplete="email" value="${e}" required`)+campo('baPw','Senha (mínimo 8 caracteres)','password','autocomplete="new-password" minlength="8" required')+campo('baPw2','Repita a senha','password','autocomplete="new-password" required');
+  B.textContent='Criar conta';L.innerHTML='<a data-t="login">Já tenho conta</a><span></span>';poeCaptcha();}
+ if(nome==='esqueci'){T.textContent='Esqueci a senha';S.textContent='Enviaremos um código para você criar uma senha nova.';
+  C.innerHTML=campo('baEm','E-mail','email',`autocomplete="email" value="${e}" required`);
+  B.textContent='Enviar código';L.innerHTML='<a data-t="login">Voltar para Entrar</a><span></span>';poeCaptcha();}
+ if(nome==='codigo'){T.textContent='Digite o código';S.innerHTML=`Enviamos um código para <b>${e}</b>. Olhe também a pasta de spam.`;
+  C.innerHTML=campo('baCd','Código','text','class="cd" inputmode="numeric" autocomplete="one-time-code" maxlength="10" required');
+  B.textContent='Confirmar';L.innerHTML='<a data-t="login">Usar outro e-mail</a><span></span>';poeCaptcha();contagem();}
+ if(nome==='novasenha'){T.textContent='Crie uma senha nova';S.textContent='Escolha a nova senha da sua conta.';
+  C.innerHTML=campo('baPw','Nova senha (mínimo 8 caracteres)','password','autocomplete="new-password" minlength="8" required')+campo('baPw2','Repita a nova senha','password','autocomplete="new-password" required');
+  B.textContent='Salvar e entrar';}
+ B.disabled=false;setTimeout(()=>{const i=C.querySelector('input:not([value]),input[value=""]')||C.querySelector('input');i&&i.focus()},30);}
+L.addEventListener('click',ev=>{const a=ev.target.closest('a[data-t]');if(!a)return;ev.preventDefault();const em=$('baEm');if(em&&em.value)estado.email=em.value.trim();tela(a.dataset.t)});
+
+/* "Reenviar código" só aparece depois da espera */
+function contagem(){let n=ESPERA_REENVIO;R.hidden=false;clearInterval(timer);
+ const pinta=()=>{if(n>0){R.textContent=`Você pode pedir outro código em ${n}s`;}else{clearInterval(timer);R.innerHTML='Não chegou? <a class="lk" id="baRe">Reenviar código</a>';$('baRe').onclick=reenviar;}};
+ pinta();timer=setInterval(()=>{n--;pinta()},1000);}
+async function reenviar(){erro('');try{const t=await tokenCaptcha();
+  if(estado.tipo==='email'){const {error}=await sb.auth.signInWithOtp({email:estado.email,options:{shouldCreateUser:false,...opc(t)}});if(error)throw error;}
+  else if(estado.tipo==='signup'){const {error}=await sb.auth.resend({type:'signup',email:estado.email,options:opc(t)});if(error)throw error;}
+  else if(estado.tipo==='recovery'){const {error}=await sb.auth.resetPasswordForEmail(estado.email,opc(t));if(error)throw error;}
+  aviso('Enviamos um código novo.');contagem();}catch(e){erro(traduz(e));contagem();}}
+
+/* ---- Ações ---- */
+F.addEventListener('submit',async ev=>{ev.preventDefault();erro('');if(!sb)return erro('Não foi possível carregar o login. Recarregue a página.');
+ const v=id=>($(id)?$(id).value:'').trim();
+ try{
+  if(estado.tela==='login'){const email=v('baEm').toLowerCase(),senha=$('baPw').value;if(!email||!senha)return erro('Preencha e-mail e senha.');
+   estado.email=email;ocupado(true,'Entrando…');
+   const t1=await tokenCaptcha();
+   const {error}=await sb.auth.signInWithPassword({email,password:senha,options:opc(t1)});
+   if(error){if(/email not confirmed/i.test(error.message)){estado.tipo='signup';await sb.auth.resend({type:'signup',email}).catch(()=>{});tela('codigo');return aviso('Sua conta ainda não foi confirmada. Enviamos um código para o seu e-mail.');}throw error;}
+   /* senha certa: agora o código no e-mail */
+   await sb.auth.signOut({scope:'local'});
+   const t2=await tokenCaptcha(true);
+   const r=await sb.auth.signInWithOtp({email,options:{shouldCreateUser:false,...opc(t2)}});if(r.error)throw r.error;
+   estado.tipo='email';tela('codigo');}
+  else if(estado.tela==='criar'){const email=v('baEm').toLowerCase(),s1=$('baPw').value,s2=$('baPw2').value;
+   if(!email)return erro('Informe o e-mail.');if(s1.length<8)return erro('A senha precisa ter pelo menos 8 caracteres.');if(s1!==s2)return erro('As senhas não são iguais.');
+   estado.email=email;ocupado(true,'Criando…');const t=await tokenCaptcha();
+   const {data,error}=await sb.auth.signUp({email,password:s1,options:opc(t)});if(error)throw error;
+   if(data&&data.user&&Array.isArray(data.user.identities)&&data.user.identities.length===0){ocupado(false,'Criar conta');return erro('Este e-mail já tem conta. Use "Entrar".');}
+   if(data&&data.session){return entrou();}
+   estado.tipo='signup';tela('codigo');}
+  else if(estado.tela==='esqueci'){const email=v('baEm').toLowerCase();if(!email)return erro('Informe o e-mail.');
+   estado.email=email;ocupado(true,'Enviando…');const t=await tokenCaptcha();
+   const {error}=await sb.auth.resetPasswordForEmail(email,opc(t));if(error)throw error;
+   estado.tipo='recovery';tela('codigo');}
+  else if(estado.tela==='codigo'){const cd=v('baCd').replace(/\D/g,'');if(cd.length<6)return erro('Digite o código que chegou no e-mail.');
+   ocupado(true,'Confirmando…');
+   const {error}=await sb.auth.verifyOtp({email:estado.email,token:cd,type:estado.tipo});if(error)throw error;
+   if(estado.tipo==='recovery'){tela('novasenha');return;}
+   entrou();}
+  else if(estado.tela==='novasenha'){const s1=$('baPw').value,s2=$('baPw2').value;
+   if(s1.length<8)return erro('A senha precisa ter pelo menos 8 caracteres.');if(s1!==s2)return erro('As senhas não são iguais.');
+   ocupado(true,'Salvando…');const {error}=await sb.auth.updateUser({password:s1});if(error)throw error;entrou();}
+ }catch(e){erro(traduz(e));const rot={login:'Entrar',criar:'Criar conta',esqueci:'Enviar código',codigo:'Confirmar',novasenha:'Salvar e entrar'}[estado.tela];ocupado(false,rot);if(capId!==null){try{turnstile.reset(capId)}catch(_){}capTok='';}}
+});
+
+function entrou(){clearInterval(timer);mostrar(false);try{window.dispatchEvent(new CustomEvent('bout:login'))}catch(e){}}
+
+/* ---- Botão Sair (no topo) ---- */
+async function sair(){try{await sb.auth.signOut()}catch(e){}estado={tela:'login',email:estado.email,tipo:'',senha:''};tela('login');mostrar(true);}
+function poeSair(){if($('baSair'))return;const alvo=document.querySelector(window.BOUT_SAIR_DEPOIS||'#avatar');if(!alvo)return;
+ const b=document.createElement('button');b.type='button';b.id='baSair';b.className=window.BOUT_SAIR_CLASSE||'hb';b.title='Sair da conta';b.setAttribute('aria-label','Sair');
+ b.innerHTML='<svg class="i" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/></svg>';
+ b.onclick=sair;alvo.insertAdjacentElement('afterend',b);}
+
+/* ---- Início ---- */
+async function iniciar(){mostrar(true);tela('login');poeSair();
+ /* Pré-visualização dentro do Claude: sem login real */
+ if(!window.supabase||!window.supabase.createClient){erro('Não foi possível carregar o login. Verifique a internet e recarregue a página.');B.disabled=true;return;}
+ sb=window.supabase.createClient(SUPABASE_URL,SUPABASE_ANON,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:false,storageKey:'bout-auth'}});
+ await carregaCaptcha();if(estado.tela==='login'||estado.tela==='criar'||estado.tela==='esqueci')poeCaptcha();
+ const {data}=await sb.auth.getSession();
+ if(data&&data.session){entrou();}
+ sb.auth.onAuthStateChange((ev,s)=>{if(ev==='SIGNED_OUT'&&box.hidden){tela('login');mostrar(true);}});}
+if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',iniciar);else iniciar();
+})();
+</script>
+<!-- ===== fim do login BOUT ===== -->
+
 </body></html>
