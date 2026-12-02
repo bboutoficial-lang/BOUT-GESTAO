@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="pt-BR"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#101010">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon-180.png"><link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="apple-mobile-web-app-title" content="BOUT">
+<title>BOUT Business</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/app.css">
+<link rel="stylesheet" href="css/login.css">
+<script type="module" src="js/main.js"></script>
+</head><body class="lock">
+<div id="login" role="dialog" aria-label="Entrar no BOUT Business">
+ <div class="lg-bg" aria-hidden="true"><i class="o1"></i><i class="o2"></i><i class="o3"></i><div class="lg-grid"></div><div class="lg-stars"></div></div>
+ <section class="lg-hero" aria-hidden="true">
+  <div class="lg-mark"><svg viewBox="140 250 960 720" fill="currentColor"><path d="M202 360H858C960 360 1045 410 1045 485C1045 535 1005 578 955 602C1015 618 1058 660 1058 712C1058 795 970 853 858 853H378L500 730H833C852 730 866 716 866 701C866 686 852 672 833 672H543L663 548H833C852 548 866 534 866 517C866 500 852 485 833 485H340Z"/><path d="M406 550H604L379 771H186Z"/></svg></div>
+  <h2 class="lg-h">Sua empresa inteira,<br><span class="lg-shine">em um só sistema.</span></h2>
+  <p class="lg-p">Gestão, clientes, equipe e indicadores para <b class="lg-rot" id="lgRot">clínicas</b>, no mesmo lugar, com a identidade da sua marca.</p>
+  <div class="lg-float">
+   <div class="fc f1"><span class="fd" style="--c:#ffd21f">CL</span><div><b>Novo cliente</b><small>cadastrado pela recepção</small></div></div>
+   <div class="fc f2"><span class="fd" style="--c:#2ee6a0">✓</span><div><b>Tarefa concluída</b><small>direto do Meu Dia</small></div></div>
+   <div class="fc f3"><span class="fd" style="--c:#ff5fae">UN</span><div><b>Duas unidades</b><small>um só painel</small></div></div>
+   <div class="fc f4"><div class="spark"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div><div><b>Indicadores da semana</b><small>exemplo ilustrativo</small></div></div>
+  </div>
+ </section>
+ <form class="lg-card" id="lgF" autocomplete="on" novalidate>
+  <div class="lg-top"><span class="lg-mk"><svg viewBox="140 250 960 720" fill="currentColor"><path d="M202 360H858C960 360 1045 410 1045 485C1045 535 1005 578 955 602C1015 618 1058 660 1058 712C1058 795 970 853 858 853H378L500 730H833C852 730 866 716 866 701C866 686 852 672 833 672H543L663 548H833C852 548 866 534 866 517C866 500 852 485 833 485H340Z"/><path d="M406 550H604L379 771H186Z"/></svg></span><span class="lg-brand">BOUT <small>Business</small></span></div>
+  <h1 id="lgT">Bem-vindo de volta</h1>
+  <p class="lg-sub" id="lgS">Entre para acessar sua empresa.</p>
+  <div class="lg-note" id="lgN" hidden></div>
+  <div class="lg-fields">
+   <label class="lf" data-modes="signup setup invite-new"><span>Seu nome</span><input name="name" autocomplete="name" placeholder="Como quer ser chamado" maxlength="80"></label>
+   <label class="lf" data-modes="signup setup"><span>Nome da empresa</span><input name="companyName" autocomplete="organization" placeholder="Ex.: Clínica Bem Viver" maxlength="120"></label>
+   <label class="lf" data-modes="login signup setup forgot invite-new invite-login"><span>E-mail</span><input name="email" type="email" autocomplete="username" placeholder="voce@empresa.com.br" maxlength="160"></label>
+   <label class="lf" data-modes="login signup setup reset invite-new invite-login"><span id="lgPwL">Senha</span><div class="pw"><input name="password" type="password" autocomplete="current-password" placeholder="••••••••" maxlength="200"><button type="button" class="eye" id="lgEye" aria-label="Mostrar senha"><svg viewBox="0 0 24 24"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></button></div><i class="meter" data-modes="signup setup reset invite-new"><b></b></i></label>
+   <label class="lf" data-modes="setup"><span>Chave do app (APP_KEY do servidor)</span><input name="key" type="password" autocomplete="off" placeholder="cole a chave"></label>
+   <label class="lf lg-code" data-modes="mfa"><span>Código do aplicativo autenticador</span><input name="code" inputmode="numeric" autocomplete="one-time-code" placeholder="000000" maxlength="6"></label>
+   <div class="lg-row" data-modes="login signup setup invite-new invite-login">
+    <label class="lg-check"><input type="checkbox" name="remember" checked>Manter conectado</label>
+    <button type="button" class="lg-link" id="lgForgot" data-modes="login invite-login">Esqueci a senha</button>
+   </div>
+  </div>
+  <div class="lg-err" id="lgE" role="alert"></div>
+  <button class="lg-btn" id="lgB" type="submit"><span class="lb-t">Entrar</span><span class="lb-s"></span><svg class="lb-ok" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></button>
+  <p class="lg-alt" id="lgAlt"></p>
+  <div class="lg-foot"><svg viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>Senha criptografada · conexão segura</div>
+ </form>
+</div>
+<div id="app" hidden></div>
+<noscript><p style="padding:24px;font-family:system-ui">O BOUT Business precisa de JavaScript ativado.</p></noscript>
+</body></html>

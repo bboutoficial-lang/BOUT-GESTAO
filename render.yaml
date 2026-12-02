@@ -1,21 +1,46 @@
+# BOUT Business no Render. Serviço renomeado de bout-gestao para bout-business no painel (mesmo disco; endereço técnico continua bout-gestao.onrender.com).
 services:
   - type: web
-    name: bout-gestao
+    name: bout-business
     runtime: node
     plan: starter
     buildCommand: echo "sem build"
-    startCommand: node server.js
+    startCommand: npm start
+    autoDeploy: true
+    healthCheckPath: /healthz
     disk:
       name: dados
       mountPath: /var/data
       sizeGB: 1
     envVars:
+      - key: NODE_VERSION
+        value: "22"
       - key: DATA_DIR
         value: /var/data
       - key: PUBLIC_URL
         sync: false
       - key: APP_KEY
         generateValue: true
+      - key: ALLOW_SIGNUP
+        value: "0"
+      - key: DEFAULT_PLAN
+        value: start
+      - key: RESEND_API_KEY
+        sync: false
+      - key: MAIL_FROM
+        sync: false
+      - key: ASAAS_ENV
+        value: sandbox
+      - key: ASAAS_API_KEY
+        sync: false
+      - key: ASAAS_WEBHOOK_TOKEN
+        generateValue: true
+      - key: GOOGLE_SITE_VERIFICATION
+        sync: false
+      - key: CONTACT_WHATSAPP
+        sync: false
+      - key: CONTACT_EMAIL
+        sync: false
       - key: ML_CLIENT_ID
         sync: false
       - key: ML_CLIENT_SECRET

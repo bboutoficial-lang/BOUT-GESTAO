@@ -1,0 +1,64 @@
+# BOUT Business · Banco de dados
+
+SQLite nativo (`node:sqlite`) em `DATA_DIR/bout-one.db`, modo WAL, chaves estrangeiras ativas.
+Migrations versionadas em `db/migrations/NNN_nome.sql`, aplicadas em ordem na inicialização e registradas em `schema_migrations`. **Nunca edite uma migration já publicada; crie a próxima.**
+
+Convenções: IDs `TEXT` (UUID) · datas `TEXT` ISO-8601 UTC · dinheiro em **centavos** (`INTEGER`) · arquivamento (`archived_at`) em vez de exclusão · restrições `CHECK` para domínios.
+
+## Entidades (001_core)
+| Tabela | Escopo | Descrição |
+|---|---|---|
+| `users` | global | Pessoas. Senha scrypt + sal, MFA (segredo TOTP), `is_platform_admin` |
+| `companies` | — | Empresas + respostas do onboarding |
+| `company_goals` | empresa | Objetivos escolhidos no onboarding |
+| `units` | empresa | Unidades (uma principal) |
+| `modules`, `module_features`, `module_dependencies` | catálogo | Central de módulos |
+| `permissions` | catálogo | Permissões (vinculadas a módulo ou ao núcleo) |
+| `plans`, `plan_benefits`, `plan_modules` | catálogo | Planos e módulos incluídos |
+| `subscriptions` | empresa | Plano e situação (`manual` até haver gateway) |
+| `roles`, `role_permissions` | empresa | Funções (padrão + personalizadas) |
+| `memberships`, `membership_permissions` | empresa | Vínculo pessoa↔empresa, função, ajustes individuais (grant/deny) |
+| `invites` | empresa | Convites (token só em hash, 7 dias, uso único) |
+| `sessions`, `auth_tokens` | usuário | Sessões e tokens de uso único (hash SHA-256) |
+| `company_modules` | empresa | Ativação de módulos (desativar não apaga dados) |
+| `module_labels` | empresa | Nomenclatura própria dos módulos |
+| `themes` | empresa/global | Temas (predefinidos com `company_id NULL`) |
+| `company_branding` | empresa | Tema ativo, modo, nome comercial, logo, ícone |
+| `user_preferences` | usuário+empresa | Menu (favoritos, ordem, recolhido) e dashboard (cards, período), JSON validado |
+| `customers` | empresa | Cadastro único de clientes |
+| `products`, `services`, `events` | empresa | Entidades centrais criadas para os próximos módulos (sem interface ainda) |
+| `tasks` | empresa | Tarefas |
+| `user_notes` | usuário+empresa | Anotações rápidas do Meu Dia |
+| `notifications` | usuário+empresa | Notificações internas (`dedupe_key` evita duplicidade) |
+| `audit_logs` | empresa | Registro de alterações |
+
+## Pagamentos (002_billing)
+| Tabela | Descrição |
+|---|---|
+| `subscriptions` (+ colunas) | `gateway_subscription_id`, `pending_plan_id` (aguardando 1º pagamento), `canceled_at`, `past_due_since` |
+| `billing_profiles` | Nome/razão social, CPF/CNPJ validado, e-mail, telefone, id do cliente no Asaas |
+| `charges` | Mensalidades e cobranças únicas: valor em centavos, situação, vencimento, link de pagamento |
+| `billing_events` | Eventos do webhook (id único = idempotência), tentativas e erro |
+| `job_runs` | Histórico das rotinas automáticas |
+
+## Integrações herdadas
+`DATA_DIR/db.json` (formato da v7) continua guardando contas conectadas, pedidos e log das integrações.
+
+## Políticas RLS equivalentes (para a migração ao Postgres/Supabase)
+```sql
+-- função auxiliar: empresas do usuário autenticado
+create function app.my_companies() returns setof uuid language sql stable as $$
+  select company_id from memberships where user_id = auth.uid() and status = 'active' $$;
+
+alter table customers enable row level security;
+create policy customers_tenant on customers
+  using (company_id in (select app.my_companies()))
+  with check (company_id in (select app.my_companies()));
+-- Repetir para: units, tasks, events, products, services, roles, invites, company_modules,
+-- module_labels, company_branding, audit_logs (somente leitura), themes (company_id is null or ...).
+-- user_notes, notifications, user_preferences: adicionar "and user_id = auth.uid()".
+-- Permissões finas (ex.: tasks.view_all) continuam validadas nas funções do servidor.
+```
+
+## Backups e recuperação
+`npm run backup` gera cópia consistente (`VACUUM INTO`) em `DATA_DIR/backups/`, verifica a integridade da cópia e mantém as 14 mais recentes. Para restaurar: pare o serviço, substitua `bout-one.db` pela cópia e inicie de novo. No Render, ative também os snapshots do disco.

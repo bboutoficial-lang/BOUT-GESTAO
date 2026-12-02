@@ -1,0 +1,180 @@
+'use strict';
+// Catálogo do BOUT Business: módulos, permissões, planos, funções padrão e modelos de segmento.
+// É gravado no banco a cada inicialização (upsert). Preços de planos só são inseridos na primeira vez,
+// para que ajustes feitos depois no painel administrativo não sejam sobrescritos.
+
+// status: 'available' = pronto para uso; 'planned' = ainda em desenvolvimento (não pode ser ativado)
+const MODULES = [
+  { key: 'dashboard', name: 'Dashboard', icon: 'layout-dashboard', category: 'Essencial', status: 'available', core: 1, always: 1,
+    description: 'Visão geral da empresa com indicadores calculados a partir dos seus dados.',
+    features: ['Cards personalizáveis', 'Seleção e comparação de períodos', 'Recomendações automáticas'] },
+  { key: 'my_day', name: 'Meu Dia', icon: 'sun', category: 'Essencial', status: 'available', core: 1, deps: ['tasks'],
+    description: 'Sua agenda pessoal de prioridades: tarefas do dia, atrasadas, avisos e anotações rápidas.',
+    features: ['Tarefas do dia e atrasadas', 'Concluir tarefas em um clique', 'Anotações rápidas', 'Notificações relevantes'] },
+  { key: 'customers', name: 'Clientes', icon: 'users', category: 'Essencial', status: 'available', core: 1,
+    description: 'Cadastro único de clientes, compartilhado por todos os módulos.',
+    features: ['Pessoa física e jurídica', 'Responsável e unidade', 'Busca e filtros', 'Arquivamento sem perda de histórico'] },
+  { key: 'tasks', name: 'Tarefas', icon: 'check-square', category: 'Essencial', status: 'available', core: 1,
+    description: 'Tarefas com responsável, prazo e prioridade, ligadas a clientes.',
+    features: ['Prioridades e prazos', 'Responsáveis', 'Vínculo com clientes', 'Destaque de atrasos'] },
+
+  { key: 'crm', name: 'BOUT CRM', icon: 'kanban', category: 'Vendas', status: 'planned', deps: ['customers', 'tasks'],
+    description: 'Leads, funil Kanban, propostas, follow-ups e metas comerciais.',
+    features: ['Funis personalizados', 'Follow-ups', 'Propostas e contratos', 'Taxa de conversão'] },
+  { key: 'finance', name: 'BOUT Finance', icon: 'wallet', category: 'Gestão', status: 'planned',
+    description: 'Receitas, despesas, contas a pagar e receber, fluxo de caixa e DRE gerencial.',
+    features: ['Fluxo de caixa', 'DRE gerencial', 'Conciliação', 'Projeções'] },
+  { key: 'schedule', name: 'BOUT Schedule', icon: 'calendar', category: 'Operação', status: 'planned', deps: ['customers'],
+    description: 'Agenda profissional com página pública de agendamento e bloqueio de conflitos.',
+    features: ['Agendas por profissional e unidade', 'Página pública', 'Lista de espera', 'Confirmações'] },
+  { key: 'health', name: 'BOUT Health', icon: 'heart-pulse', category: 'Segmentos', status: 'planned', deps: ['schedule', 'customers'],
+    description: 'Gestão administrativa para clínicas: pacotes de sessões, repasses e ocupação.',
+    features: ['Pacotes de sessões', 'Repasses', 'Taxa de ocupação', 'Portal do paciente'] },
+  { key: 'commerce', name: 'BOUT Commerce', icon: 'shopping-bag', category: 'Vendas', status: 'planned', deps: ['stock'],
+    description: 'Marketplaces e e-commerce: pedidos, anúncios, taxas e lucro por venda.',
+    features: ['Mercado Livre (conexão já existente no servidor)', 'Lucro por venda', 'Precificação', 'Devoluções'] },
+  { key: 'stock', name: 'BOUT Stock', icon: 'package', category: 'Gestão', status: 'planned',
+    description: 'Estoque com histórico auditável, compras, inventário e curva ABC.',
+    features: ['Estoque mínimo', 'Pedidos de compra', 'Transferências entre unidades', 'Curva ABC'] },
+  { key: 'pdv', name: 'BOUT PDV', icon: 'scan-barcode', category: 'Vendas', status: 'planned', deps: ['stock', 'finance', 'customers'],
+    description: 'Vendas presenciais rápidas com caixa, sangrias e comprovantes não fiscais.',
+    features: ['Leitura de código de barras', 'Abertura e fechamento de caixa', 'Trocas e devoluções'] },
+  { key: 'operations', name: 'BOUT Operations', icon: 'wrench', category: 'Operação', status: 'planned', deps: ['customers'],
+    description: 'Ordens de serviço com orçamento, aprovação, checklists e anexos.',
+    features: ['Ordens de serviço', 'Aprovação do cliente', 'Checklists', 'Custos'] },
+  { key: 'marketing', name: 'BOUT Marketing', icon: 'megaphone', category: 'Crescimento', status: 'planned',
+    description: 'Calendário editorial, campanhas e indicadores como CPL, CAC, ROI e ROAS.',
+    features: ['Calendário editorial', 'Campanhas', 'CPL, CAC, LTV, ROAS'] },
+  { key: 'people', name: 'BOUT People', icon: 'id-card', category: 'Gestão', status: 'planned',
+    description: 'Colaboradores, organograma, metas individuais, feedbacks e treinamentos.',
+    features: ['Organograma', 'Metas individuais', 'Feedbacks', 'Comissões'] },
+  { key: 'projects', name: 'BOUT Projects', icon: 'folder-kanban', category: 'Gestão', status: 'planned', deps: ['tasks'],
+    description: 'Projetos com Kanban, subtarefas, dependências e tarefas recorrentes.',
+    features: ['Kanban', 'Subtarefas', 'Dependências', 'Recorrência'] },
+  { key: 'intelligence', name: 'BOUT Intelligence', icon: 'sparkles', category: 'Inteligência', status: 'planned',
+    description: 'Assistente empresarial que analisa seus dados e executa ações com confirmação.',
+    features: ['Análises financeiras e comerciais', 'Comandos em português', 'Confirmação antes de alterar dados'] },
+  { key: 'automations', name: 'BOUT Automations', icon: 'workflow', category: 'Inteligência', status: 'planned',
+    description: 'Gatilhos, condições e ações entre módulos, com histórico e reprocessamento.',
+    features: ['Gatilhos e ações', 'Prevenção de duplicidade', 'Histórico de execução'] },
+  { key: 'inbox', name: 'BOUT Inbox', icon: 'inbox', category: 'Atendimento', status: 'planned', deps: ['customers'],
+    description: 'Central de atendimento com WhatsApp Business oficial, e-mail e etiquetas.',
+    features: ['Conversas e responsáveis', 'Respostas rápidas', 'Anotações internas'] },
+  { key: 'documents', name: 'BOUT Documents', icon: 'file-text', category: 'Gestão', status: 'planned',
+    description: 'Contratos, propostas e modelos com controle de versões e PDF.',
+    features: ['Modelos reutilizáveis', 'Controle de versões', 'Exportação PDF'] },
+  { key: 'legal', name: 'BOUT Legal', icon: 'scale', category: 'Serviços', status: 'planned', deps: ['documents'],
+    description: 'Central de solicitações jurídicas com profissionais habilitados.',
+    features: ['Solicitações', 'Prazos', 'Comunicação privada'] },
+  { key: 'accounting', name: 'BOUT Accounting', icon: 'calculator', category: 'Serviços', status: 'planned', deps: ['documents'],
+    description: 'Relacionamento contábil: envio de documentos, guias e obrigações.',
+    features: ['Envio de documentos', 'Calendário de obrigações', 'Guias do contador'] },
+  { key: 'website', name: 'BOUT Website', icon: 'globe', category: 'Crescimento', status: 'planned',
+    description: 'Página pública da empresa sem programação, integrada ao CRM.',
+    features: ['Editor visual', 'Botão de WhatsApp', 'Formulário de captação'] },
+  { key: 'reports', name: 'BOUT Reports', icon: 'bar-chart', category: 'Inteligência', status: 'planned',
+    description: 'Relatórios por unidade, profissional e período, com exportação PDF e Excel.',
+    features: ['Comparação de períodos', 'Relatórios personalizados', 'PDF e Excel'] },
+  { key: 'academy', name: 'BOUT Academy', icon: 'graduation-cap', category: 'Educação', status: 'planned',
+    description: 'Cursos, trilhas e videoaulas de gestão, vendas, marketing e IA.',
+    features: ['Trilhas', 'Progresso', 'Materiais complementares'] },
+  { key: 'live', name: 'BOUT Live', icon: 'radio', category: 'Educação', status: 'planned',
+    description: 'Lives exclusivas para assinantes, com gravações.',
+    features: ['Lives agendadas', 'Gravações', 'Permissões por assinatura'] },
+  { key: 'consulting', name: 'BOUT Consulting', icon: 'handshake', category: 'Serviços', status: 'planned', deps: ['tasks'],
+    description: 'Consultoria BOUT: diagnósticos, planejamento estratégico, atas e planos de ação.',
+    features: ['Agendamento com consultores', 'Planos de ação', 'Atas e entregas'] },
+  { key: 'white_label', name: 'White Label', icon: 'badge-check', category: 'Marca', status: 'planned',
+    description: 'Portal público com a sua marca, sem a identificação BOUT.',
+    features: ['Logo e cores próprias', 'Domínio personalizado (futuro)'] },
+];
+
+// module: null = permissão do núcleo (configurações), sempre disponível
+const PERMISSIONS = [
+  ['dashboard.view', 'dashboard', 'Ver dashboard'],
+  ['my_day.view', 'my_day', 'Usar Meu Dia'],
+  ['customers.view', 'customers', 'Ver clientes'],
+  ['customers.manage', 'customers', 'Cadastrar, editar e arquivar clientes'],
+  ['tasks.view', 'tasks', 'Ver as próprias tarefas'],
+  ['tasks.view_all', 'tasks', 'Ver tarefas de toda a equipe'],
+  ['tasks.manage', 'tasks', 'Criar e editar tarefas'],
+  ['settings.company', null, 'Editar dados da empresa'],
+  ['settings.appearance', null, 'Editar aparência e identidade'],
+  ['units.manage', null, 'Gerenciar unidades'],
+  ['team.manage', null, 'Convidar e gerenciar colaboradores'],
+  ['roles.manage', null, 'Gerenciar funções e permissões'],
+  ['modules.manage', null, 'Ativar e desativar módulos'],
+  ['audit.view', null, 'Ver registro de alterações'],
+  ['billing.manage', null, 'Gerenciar plano, dados de cobrança e pagamentos'],
+];
+
+const PLANS = [
+  { id: 'start', name: 'BOUT START', price: 29812, ai: 0, sort: 1,
+    benefits: ['Consultoria mensal online ou presencial', 'Duas videoaulas por mês', 'Dashboard básico', 'CRM básico', 'Gestão de tarefas'],
+    modules: ['dashboard', 'my_day', 'customers', 'tasks', 'crm', 'projects', 'consulting', 'academy'] },
+  { id: 'essential', name: 'BOUT ESSENTIAL', price: 59421, ai: 200, sort: 2,
+    benefits: ['Benefícios do Start', 'Duas consultorias mensais', 'Seis videoaulas por mês', 'CRM avançado', 'Gestão financeira', 'Planejamento estratégico', 'Inteligência artificial com limites'],
+    modules: ['finance', 'intelligence', 'documents', 'reports', 'schedule'] },
+  { id: 'growth', name: 'BOUT GROWTH', price: 119894, ai: 1000, sort: 3,
+    benefits: ['Consultoria estratégica semanal', 'Academy completa', 'Lives exclusivas', 'Inteligência artificial com limites superiores', 'Indicadores avançados', 'Atendimento prioritário'],
+    modules: ['marketing', 'automations', 'stock', 'commerce', 'pdv', 'operations', 'people', 'inbox', 'live', 'website'] },
+  { id: 'enterprise', name: 'BOUT ENTERPRISE', price: null, ai: null, sort: 4,
+    benefits: ['Valor e condições personalizados', 'Todos os módulos', 'White Label'],
+    modules: ['health', 'legal', 'accounting', 'white_label'] },
+];
+// Cada plano herda os módulos do anterior (exceto Enterprise, que inclui tudo).
+function planModules(id) {
+  if (id === 'enterprise') return MODULES.map(m => m.key);
+  const out = [];
+  for (const p of PLANS) { out.push(...p.modules); if (p.id === id) break; }
+  return [...new Set(out)];
+}
+
+const ALL = PERMISSIONS.map(p => p[0]);
+const ROLE_TEMPLATES = [
+  { key: 'owner', name: 'Proprietário', description: 'Acesso total à empresa.', perms: ALL },
+  { key: 'admin', name: 'Administrador', description: 'Administra configurações, equipe e módulos.', perms: ALL },
+  { key: 'manager', name: 'Gestor', description: 'Acompanha a operação e a equipe.',
+    perms: ['dashboard.view', 'my_day.view', 'customers.view', 'customers.manage', 'tasks.view', 'tasks.view_all', 'tasks.manage', 'audit.view'] },
+  { key: 'sales', name: 'Comercial', description: 'Atende clientes e acompanha negociações.',
+    perms: ['dashboard.view', 'my_day.view', 'customers.view', 'customers.manage', 'tasks.view', 'tasks.manage'] },
+  { key: 'finance', name: 'Financeiro', description: 'Cuida de contas e recebimentos.',
+    perms: ['dashboard.view', 'my_day.view', 'customers.view', 'tasks.view', 'tasks.manage'] },
+  { key: 'reception', name: 'Recepção', description: 'Recebe clientes e organiza atendimentos.',
+    perms: ['my_day.view', 'customers.view', 'customers.manage', 'tasks.view'] },
+  { key: 'professional', name: 'Profissional', description: 'Realiza atendimentos e serviços.',
+    perms: ['my_day.view', 'customers.view', 'tasks.view', 'tasks.manage'] },
+  { key: 'stock', name: 'Estoquista', description: 'Movimenta estoque e recebe compras.',
+    perms: ['my_day.view', 'tasks.view'] },
+  { key: 'marketing', name: 'Marketing', description: 'Planeja conteúdos e campanhas.',
+    perms: ['dashboard.view', 'my_day.view', 'customers.view', 'tasks.view', 'tasks.manage'] },
+];
+
+// Modelos de segmento usados no onboarding
+const SEGMENTS = [
+  { key: 'clinica', name: 'Clínica médica', theme: 'clinic-minimal', modules: ['schedule', 'health', 'finance', 'inbox'] },
+  { key: 'fisioterapia', name: 'Fisioterapia', theme: 'clinic-minimal', modules: ['schedule', 'health', 'finance'] },
+  { key: 'odontologia', name: 'Odontologia', theme: 'clinic-minimal', modules: ['schedule', 'health', 'finance'] },
+  { key: 'psicologia', name: 'Psicologia', theme: 'clinic-minimal', modules: ['schedule', 'health', 'finance'] },
+  { key: 'nutricao', name: 'Nutrição', theme: 'green-sage', modules: ['schedule', 'health', 'finance'] },
+  { key: 'estetica', name: 'Estética', theme: 'pure-white', modules: ['schedule', 'finance', 'marketing', 'inbox'] },
+  { key: 'academia', name: 'Academia', theme: 'carbon-black', modules: ['schedule', 'finance', 'people'] },
+  { key: 'comercio', name: 'Comércio físico', theme: 'bout-original', modules: ['pdv', 'stock', 'finance'] },
+  { key: 'autopecas', name: 'Autopeças', theme: 'carbon-black', modules: ['stock', 'pdv', 'commerce', 'finance'] },
+  { key: 'oficina', name: 'Oficina', theme: 'carbon-black', modules: ['operations', 'stock', 'finance'] },
+  { key: 'ecommerce', name: 'E-commerce', theme: 'bout-original', modules: ['commerce', 'stock', 'finance', 'marketing'] },
+  { key: 'agencia', name: 'Agência de marketing', theme: 'bout-original', modules: ['crm', 'projects', 'marketing', 'finance'] },
+  { key: 'consultoria', name: 'Consultoria', theme: 'corporate-blue', modules: ['crm', 'projects', 'documents', 'finance'] },
+  { key: 'contabil', name: 'Escritório contábil', theme: 'corporate-blue', modules: ['crm', 'documents', 'finance', 'inbox'] },
+  { key: 'juridico', name: 'Escritório jurídico', theme: 'corporate-blue', modules: ['crm', 'documents', 'projects', 'finance'] },
+  { key: 'servicos', name: 'Prestador de serviços', theme: 'pure-white', modules: ['crm', 'operations', 'schedule', 'finance'] },
+  { key: 'outro', name: 'Outro segmento', theme: 'bout-original', modules: ['crm', 'finance'] },
+];
+
+const GOALS = [
+  ['vender_mais', 'Vender mais'], ['organizar_financeiro', 'Organizar o financeiro'], ['reduzir_custos', 'Reduzir custos'],
+  ['organizar_agenda', 'Organizar a agenda'], ['controlar_estoque', 'Controlar estoque'], ['gerir_equipe', 'Gerir a equipe'],
+  ['marketing', 'Melhorar o marketing'], ['automatizar', 'Automatizar tarefas'],
+];
+
+module.exports = { MODULES, PERMISSIONS, PLANS, planModules, ROLE_TEMPLATES, SEGMENTS, GOALS };

@@ -1,0 +1,40 @@
+# BOUT Business · Progresso
+
+Atualizado em 01/12/2026 (etapa 2).
+
+## Concluído
+- [x] Documentação do projeto (este conjunto de arquivos + prompt master em `docs/`)
+- [x] Banco principal com migrations, restrições e índices (SQLite nativo)
+- [x] Catálogo de módulos, permissões, planos (valores do prompt) e funções padrão
+- [x] Login preservado da v7 + criar conta da empresa, manter conectado, recuperar senha*, verificação de e-mail*, convites, MFA (TOTP), sair
+- [x] Migração automática das contas da v7 (mesma senha)
+- [x] Multiempresa: isolamento no servidor, unidades, convites, troca de empresa, funções, permissões individuais, suspensão, auditoria
+- [x] Onboarding em 5 etapas com 17 modelos de segmento, recomendação de módulos e tema
+- [x] Temas: 6 predefinidos + personalizado, HEX/RGB, prévia em tempo real, contraste WCAG, salvar/cancelar/restaurar/duplicar/excluir, logo, ícone, nome comercial, modo claro/escuro/automático
+- [x] Navegação: menu recolhível, favoritos, organização do menu, busca universal (Ctrl/⌘+K), notificações, perfil, seletor de empresa, ações rápidas, central de ajuda, barra inferior no celular
+- [x] Central de módulos com status, plano, dependências, ativar/desativar preservando dados, nomenclatura própria, comparação de planos
+- [x] Dashboard com cards reais, períodos, comparação com período anterior, personalização por pessoa, cards bloqueados com explicação
+- [x] Meu Dia, Clientes e Tarefas
+- [x] Segurança: cookies HttpOnly, hash de tokens, rate limit, verificação de origem, CSP, validação de entrada, SVG sem script
+- [x] Backup verificado (`npm run backup`)
+- [x] Testes: 17 testes de integração (`npm test`, inclui pagamentos com Asaas simulado localmente) + roteiro visual com Playwright (desktop e celular)
+- [x] Página pública para o Google (`/`), robots.txt, sitemap.xml, dados estruturados, verificação do Search Console por variável
+- [x] Pagamentos Asaas: assinatura mensal, troca de plano, cancelamento, cobrança única, webhook com token + consulta ao gateway, idempotência, faturas
+- [x] Painel BOUT: empresas, MRR/ARR, inadimplência, plano manual, cobrança única, rotinas
+- [x] Rotinas automáticas: conciliação, mensalidades, fim de assinatura, lembretes, avisos de tarefas, backup diário, limpeza; deploy automático e `/healthz`
+
+\* Dependem de `RESEND_API_KEY` e `MAIL_FROM`. Sem isso, a tela informa que o envio não está configurado e os convites geram link para copiar.
+
+## Pendente / limitações conhecidas
+- [ ] Provedor de e-mail não configurado (nada é enviado até configurar)
+- [ ] Pagamentos **não testados contra o Asaas real** (o ambiente de desenvolvimento não acessa a internet). Homologar no sandbox antes de produção; conferir especialmente `billingType: UNDEFINED` em assinaturas
+- [ ] Domínio próprio, Search Console e envio do sitemap (dependem de ações do proprietário)
+- [ ] Preços e benefícios dos planos editáveis pelo Painel BOUT (hoje no banco, sem tela)
+- [ ] Bloqueio por inadimplência não é automático (decisão de negócio pendente): só avisos e faixa no app
+- [ ] Exportação de dados da empresa (LGPD) e políticas de retenção
+- [ ] Notificações push (PWA): só notificações internas por enquanto
+- [ ] Formulário de tarefa lista só os 25 primeiros clientes (falta seletor com busca)
+- [ ] Integrações da v7 sem interface no BOUT Business (dados preservados; voltam com o BOUT Commerce)
+- [ ] Next.js/Supabase não usados (ver PROJECT_SPEC D2)
+- [ ] Teste em iPhone/Android reais e Safari não executado (só Chromium com emulação)
+- [ ] Revisão jurídica de LGPD e de segurança não realizada (nenhuma conformidade é declarada)

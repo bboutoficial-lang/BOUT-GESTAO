@@ -1,9 +1,14 @@
 {
-  "name": "bout-gestao",
-  "version": "7.0.0",
+  "name": "bout-business",
+  "version": "0.1.0",
   "private": true,
-  "description": "BOUT Gestão — ERP com integrações diretas com marketplaces e lojas virtuais",
+  "description": "BOUT Business — sistema operacional empresarial da BOUT Marketing & Consulting (SWaS: software, IA, consultoria e serviços)",
   "main": "server.js",
-  "scripts": { "start": "node server.js" },
-  "engines": { "node": ">=18" }
+  "scripts": {
+    "start": "node --env-file-if-exists=.env --disable-warning=ExperimentalWarning server.js",
+    "dev": "node --env-file-if-exists=.env --disable-warning=ExperimentalWarning --watch server.js",
+    "test": "node --test tests/*.test.js",
+    "backup": "node --disable-warning=ExperimentalWarning scripts/backup.js"
+  },
+  "engines": { "node": ">=22.13" }
 }

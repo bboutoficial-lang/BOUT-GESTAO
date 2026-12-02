@@ -1,0 +1,152 @@
+// Dashboard personalizável: indicadores calculados a partir dos dados cadastrados.
+import { get, put } from '../api.js';
+import { $, esc, icon, fmtInt, fmtDate, empty, errorBox, skeleton, modal, toastError, localToday, PRIORITY, badge } from '../ui.js';
+
+const FUT = (mod, name) => ({ locked: true, module: mod, moduleName: name });
+const CARDS = {
+  customers_total: { t: 'Clientes ativos', ic: 'users', perm: 'customers.view', size: 1 },
+  customers_new: { t: 'Novos clientes', ic: 'trending-up', perm: 'customers.view', size: 1 },
+  tasks_open: { t: 'Tarefas abertas', ic: 'check-square', perm: 'tasks.view', size: 1 },
+  tasks_overdue: { t: 'Tarefas atrasadas', ic: 'alert-triangle', perm: 'tasks.view', size: 1 },
+  tasks_done: { t: 'Tarefas concluídas', ic: 'check', perm: 'tasks.view', size: 1 },
+  customers_chart: { t: 'Novos clientes no período', ic: 'bar-chart', perm: 'customers.view', size: 2 },
+  recommendations: { t: 'Recomendações', ic: 'sparkles', size: 2 },
+  tasks_upcoming: { t: 'Próximos prazos', ic: 'clock', perm: 'tasks.view', size: 2 },
+  tasks_priority: { t: 'Tarefas por prioridade', ic: 'layers', perm: 'tasks.view', size: 2 },
+  revenue: { t: 'Faturamento', ic: 'dollar-sign', size: 1, ...FUT('finance', 'BOUT Finance') },
+  net_profit: { t: 'Lucro líquido', ic: 'wallet', size: 1, ...FUT('finance', 'BOUT Finance') },
+  margin: { t: 'Margem de lucro', ic: 'pie-chart', size: 1, ...FUT('finance', 'BOUT Finance') },
+  cash_flow: { t: 'Fluxo de caixa', ic: 'activity', size: 2, ...FUT('finance', 'BOUT Finance') },
+  payables: { t: 'Contas a pagar', ic: 'arrow-up-right', size: 1, ...FUT('finance', 'BOUT Finance') },
+  receivables: { t: 'Contas a receber', ic: 'arrow-down-right', size: 1, ...FUT('finance', 'BOUT Finance') },
+  sales: { t: 'Vendas', ic: 'shopping-bag', size: 1, ...FUT('crm', 'BOUT CRM') },
+  conversion: { t: 'Conversão', ic: 'target', size: 1, ...FUT('crm', 'BOUT CRM') },
+  goals: { t: 'Metas', ic: 'target', size: 2, ...FUT('crm', 'BOUT CRM') },
+  followups: { t: 'Follow-ups', ic: 'bell', size: 2, ...FUT('crm', 'BOUT CRM') },
+  appointments: { t: 'Compromissos', ic: 'calendar', size: 2, ...FUT('schedule', 'BOUT Schedule') },
+  kpis: { t: 'Indicadores de desempenho', ic: 'bar-chart', size: 2, ...FUT('reports', 'BOUT Reports') },
+};
+const DEFAULT = ['customers_total', 'customers_new', 'tasks_open', 'tasks_overdue', 'customers_chart', 'recommendations', 'tasks_upcoming', 'tasks_priority'];
+const PRESETS = [['7d', '7 dias'], ['30d', '30 dias'], ['90d', '90 dias'], ['month', 'Este mês'], ['last_month', 'Mês passado'], ['year', 'Este ano'], ['custom', 'Personalizado']];
+
+function rangeOf(preset, custom) {
+  const t = localToday(), d = new Date(t + 'T12:00:00'), iso = x => x.toISOString().slice(0, 10);
+  const minus = n => { const x = new Date(d); x.setDate(x.getDate() - n + 1); return iso(x); };
+  if (preset === '7d') return [minus(7), t];
+  if (preset === '90d') return [minus(90), t];
+  if (preset === 'month') return [t.slice(0, 8) + '01', t];
+  if (preset === 'last_month') { const a = new Date(d.getFullYear(), d.getMonth() - 1, 1, 12), b = new Date(d.getFullYear(), d.getMonth(), 0, 12); return [iso(a), iso(b)]; }
+  if (preset === 'year') return [t.slice(0, 4) + '-01-01', t];
+  if (preset === 'custom' && custom) return custom;
+  return [minus(30), t];
+}
+
+export default async function render({ root, app }) {
+  const { S, can, moduleActive } = app;
+  const pref = Object.assign({ cards: DEFAULT, preset: '30d' }, S.boot.prefs.dashboard || {});
+  let custom = null, data = null, editing = false;
+  const visible = id => { const c = CARDS[id]; return c && (!c.perm || can(c.perm)); };
+  const cards = () => (pref.cards.length ? pref.cards : DEFAULT).filter(visible);
+  const save = async () => { try { S.boot.prefs.dashboard = await put('/preferences/dashboard', { cards: pref.cards, preset: pref.preset }); } catch (e) { toastError(e); } };
+  const hour = new Date().getHours();
+  const hello = hour < 12 ? 'Bom dia' : hour < 18 ? 'Boa tarde' : 'Boa noite';
+
+  root.innerHTML = `<div class="ph"><div><p class="greet">${new Date().toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' })}</p><h2>${hello}, ${esc(S.boot.user.name.split(' ')[0])}</h2></div>
+    <div class="actions"><div class="seg" id="per" role="group" aria-label="Período">${PRESETS.map(([k, t]) => `<button data-p="${k}" class="${pref.preset === k ? 'on' : ''}">${t}</button>`).join('')}</div>
+    <button class="btn secondary" id="edit">${icon('sliders')}Personalizar</button></div></div>
+    <div id="cust" class="toolbar" ${pref.preset === 'custom' ? '' : 'hidden'}><label class="field"><span>De</span><input type="date" class="input" id="dFrom"></label><label class="field"><span>Até</span><input type="date" class="input" id="dTo"></label></div>
+    <div id="editBar" class="callout accent" hidden style="margin-bottom:14px">${icon('sliders')}<span class="grow">Use as setas para reorganizar e o × para remover. Suas escolhas valem só para você.</span><button class="btn secondary sm" id="add">${icon('plus')}Adicionar card</button><button class="btn primary sm" id="doneEdit">Concluir</button></div>
+    <div id="dash">${skeleton(4)}</div>`;
+
+  const cmp = (a, b) => {
+    if (!b && !a) return '<span>sem variação</span>';
+    if (!b) return `<span class="up">${icon('arrow-up-right')}novo</span><span>vs período anterior</span>`;
+    const p = Math.round(((a - b) / b) * 100);
+    return `<span class="${p >= 0 ? 'up' : 'dn'}">${icon(p >= 0 ? 'arrow-up-right' : 'arrow-down-right')}${Math.abs(p)}%</span><span>vs período anterior (${fmtInt(b)})</span>`;
+  };
+  const kpi = (c, v, d) => `<div class="l">${icon(c.ic)}${esc(c.t)}</div><div class="v">${v}</div><div class="d">${d}</div>`;
+
+  function body(id) {
+    const c = CARDS[id], D = data.data, P = data.period;
+    if (c.locked) {
+      const m = S.boot.modules.find(x => x.key === c.module);
+      return `<div class="l">${icon(c.ic)}${esc(c.t)}</div><div class="empty" style="padding:18px 4px">${icon('lock')}<p>Calculado pelo <b>${esc(c.moduleName)}</b>, ${m && m.status === 'planned' ? 'em desenvolvimento' : 'que não está ativo'}. Nenhum valor é estimado.</p></div>`;
+    }
+    const tl = D.tasks && D.tasks.scope === 'mine' ? ' (suas)' : '';
+    switch (id) {
+      case 'customers_total': return kpi(c, fmtInt(D.customers.total), '<span>cadastrados e não arquivados</span>');
+      case 'customers_new': return kpi(c, fmtInt(D.customers.newInPeriod), cmp(D.customers.newInPeriod, D.customers.newPrev));
+      case 'tasks_open': return kpi({ ...c, t: c.t + tl }, fmtInt(D.tasks.open), '<span>abertas ou em andamento</span>');
+      case 'tasks_overdue': return kpi({ ...c, t: c.t + tl }, `<span class="${D.tasks.overdue ? 'dn' : ''}">${fmtInt(D.tasks.overdue)}</span>`, D.tasks.overdue ? '<a href="#/tarefas?filtro=overdue" style="color:var(--primary-text)">ver atrasadas</a>' : '<span>nenhuma em atraso</span>');
+      case 'tasks_done': return kpi({ ...c, t: c.t + tl }, fmtInt(D.tasks.doneInPeriod), cmp(D.tasks.doneInPeriod, D.tasks.donePrev));
+      case 'customers_chart': {
+        const s = D.customers.series, mx = Math.max(1, ...s.map(x => x.v)), step = Math.max(1, Math.ceil(s.length / 6));
+        const total = s.reduce((a, x) => a + x.v, 0);
+        return `<div class="card-h">${icon(c.ic)}<h3>${esc(c.t)}</h3><span class="hint">por ${D.customers.bucket === 'day' ? 'dia' : 'semana'}</span></div>
+          ${total ? `<div class="bars" role="img" aria-label="Novos clientes por ${D.customers.bucket === 'day' ? 'dia' : 'semana'}: ${total} no total">${s.map((x, i) => `<div title="${fmtDate(x.d)}: ${x.v}"><i class="${x.v ? '' : 'zero'}" style="height:${(x.v / mx) * 100}%"></i><small>${i % step === 0 ? fmtDate(x.d) : '&nbsp;'}</small></div>`).join('')}</div>`
+            : empty('bar-chart', 'Sem novos clientes neste período', `Entre ${fmtDate(P.from)} e ${fmtDate(P.to)}.`)}`;
+      }
+      case 'recommendations': return `<div class="card-h">${icon(c.ic)}<h3>${esc(c.t)}</h3><span class="hint">por regras, sem IA</span></div>
+        ${D.recommendations.length ? D.recommendations.map(r => `<a class="rec ${r.tone}" href="${esc(r.link)}">${icon(r.tone === 'warning' ? 'alert-triangle' : r.tone === 'success' ? 'check' : 'info')}<span><b>${esc(r.title)}</b><span>${esc(r.body)}</span></span></a>`).join('')
+          : empty('check', 'Tudo em ordem', 'Nenhuma recomendação para os dados atuais.')}`;
+      case 'tasks_upcoming': return `<div class="card-h">${icon(c.ic)}<h3>${esc(c.t)}${tl}</h3><a class="hint" href="#/tarefas">ver todas</a></div>
+        ${D.tasks.upcoming.length ? `<div class="list">${D.tasks.upcoming.map(t => `<a href="#/tarefas?id=${t.id}"><span class="t1">${esc(t.title)}</span>${t.priority === 'urgent' || t.priority === 'high' ? badge(PRIORITY[t.priority][0], PRIORITY[t.priority][1]) : ''}<span class="hint">${fmtDate(t.due_date)}</span></a>`).join('')}</div>`
+          : empty('clock', 'Nenhum prazo pela frente', 'Tarefas com prazo aparecem aqui.')}`;
+      case 'tasks_priority': {
+        const by = Object.fromEntries(D.tasks.byPriority.map(r => [r.priority, r.n])), mx = Math.max(1, ...Object.values(by));
+        return `<div class="card-h">${icon(c.ic)}<h3>${esc(c.t)}${tl}</h3><span class="hint">abertas</span></div>
+          ${D.tasks.open ? `<div class="prio">${['urgent', 'high', 'medium', 'low'].map(k => `<div><span>${PRIORITY[k][0]}</span><span class="bar"><i style="width:${((by[k] || 0) / mx) * 100}%"></i></span><b class="num">${by[k] || 0}</b></div>`).join('')}</div>`
+            : empty('check-square', 'Nenhuma tarefa aberta')}`;
+      }
+    }
+    return '';
+  }
+
+  function draw() {
+    const list = cards();
+    const box = $('#dash', root);
+    if (!list.length) { box.innerHTML = empty('layout-dashboard', 'Seu dashboard está vazio', 'Adicione cards para acompanhar seus indicadores.', '<button class="btn primary" id="add2">Adicionar card</button>'); $('#add2', root).onclick = library; return; }
+    box.className = 'dash' + (editing ? ' editing' : '');
+    box.innerHTML = list.map((id, i) => {
+      const c = CARDS[id];
+      return `<section class="card dcard ${c.size === 2 ? 'w2' : ''} ${c.size === 1 && !c.locked ? 'kpi' : ''} ${c.locked ? 'locked kpi' : ''}" data-id="${id}">
+        <div class="tools"><button class="icon-btn" data-mv="${i}|-1" aria-label="Mover para trás">${icon('chevron-left')}</button><button class="icon-btn" data-mv="${i}|1" aria-label="Mover para frente">${icon('chevron-right')}</button><button class="icon-btn" data-rm="${id}" aria-label="Remover card">${icon('x')}</button></div>
+        ${body(id)}</section>`;
+    }).join('');
+  }
+
+  async function load() {
+    const [from, to] = rangeOf(pref.preset, custom);
+    $('#dFrom', root).value = from; $('#dTo', root).value = to;
+    try { data = await get(`/dashboard?from=${from}&to=${to}`); draw(); }
+    catch (e) { $('#dash', root).innerHTML = errorBox(e); $('#dash [data-retry]', root).onclick = load; }
+  }
+
+  function library() {
+    const cur = new Set(cards());
+    const ids = Object.keys(CARDS).filter(visible);
+    const m = modal({ title: 'Adicionar ou remover cards', size: 'lg',
+      body: `<div class="lib">${ids.map(id => { const c = CARDS[id]; return `<label class="${c.locked ? 'dis' : ''}"><input type="checkbox" class="cb" value="${id}" ${cur.has(id) ? 'checked' : ''}>${icon(c.ic)}<span class="grow">${esc(c.t)}${c.locked ? `<small>Depende do ${esc(c.moduleName)}. Mostra estado vazio até o módulo estar ativo.</small>` : ''}</span></label>`; }).join('')}</div>`,
+      actions: '<button class="btn secondary" data-close>Cancelar</button><button class="btn primary" id="libOk">Aplicar</button>' });
+    $('#libOk', m.el).onclick = () => {
+      const chosen = [...m.el.querySelectorAll('input:checked')].map(i => i.value);
+      pref.cards = [...cards().filter(id => chosen.includes(id)), ...chosen.filter(id => !cur.has(id))];
+      m.close(); save(); draw();
+    };
+  }
+
+  root.addEventListener('click', e => {
+    const p = e.target.closest('[data-p]');
+    if (p) { pref.preset = p.dataset.p; root.querySelectorAll('[data-p]').forEach(b => b.classList.toggle('on', b === p)); $('#cust', root).hidden = pref.preset !== 'custom'; if (pref.preset !== 'custom') custom = null; save(); load(); }
+    const mv = e.target.closest('[data-mv]');
+    if (mv) { const [i, d] = mv.dataset.mv.split('|').map(Number), L = cards(), j = i + d; if (j >= 0 && j < L.length) { [L[i], L[j]] = [L[j], L[i]]; pref.cards = L; save(); draw(); } }
+    const rm = e.target.closest('[data-rm]');
+    if (rm) { pref.cards = cards().filter(x => x !== rm.dataset.rm); save(); draw(); }
+  });
+  $('#edit', root).onclick = () => { editing = !editing; $('#editBar', root).hidden = !editing; draw(); };
+  $('#doneEdit', root).onclick = () => { editing = false; $('#editBar', root).hidden = true; draw(); };
+  $('#add', root).onclick = library;
+  const onDate = () => { const a = $('#dFrom', root).value, b = $('#dTo', root).value; if (a && b) { custom = [a, b]; load(); } };
+  $('#dFrom', root).onchange = onDate; $('#dTo', root).onchange = onDate;
+  load();
+}

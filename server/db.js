@@ -1,0 +1,53 @@
+'use strict';
+// Banco de dados: SQLite nativo do Node (node:sqlite), sem dependências externas.
+const fs = require('fs');
+const path = require('path');
+const crypto = require('crypto');
+const { DatabaseSync } = require('node:sqlite');
+
+const MIGRATIONS_DIR = path.join(__dirname, '..', 'db', 'migrations');
+
+let db = null;
+
+function open(dataDir) {
+  fs.mkdirSync(dataDir, { recursive: true });
+  db = new DatabaseSync(path.join(dataDir, 'bout-one.db'));
+  db.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000;');
+  migrate();
+  return db;
+}
+
+function migrate() {
+  db.exec('CREATE TABLE IF NOT EXISTS schema_migrations (version TEXT PRIMARY KEY, applied_at TEXT NOT NULL)');
+  const done = new Set(db.prepare('SELECT version FROM schema_migrations').all().map(r => r.version));
+  const files = fs.readdirSync(MIGRATIONS_DIR).filter(f => /^\d+_.+\.sql$/.test(f)).sort();
+  for (const f of files) {
+    const version = f.replace(/\.sql$/, '');
+    if (done.has(version)) continue;
+    const sql = fs.readFileSync(path.join(MIGRATIONS_DIR, f), 'utf8');
+    tx(() => {
+      db.exec(sql);
+      db.prepare('INSERT INTO schema_migrations (version, applied_at) VALUES (?, ?)').run(version, now());
+    });
+    console.log(`[db] migration aplicada: ${version}`);
+  }
+}
+
+// Transação simples (SQLite é síncrono aqui, então não há intercalação dentro do mesmo processo).
+let depth = 0;
+function tx(fn) {
+  if (depth > 0) return fn();
+  depth++;
+  db.exec('BEGIN IMMEDIATE');
+  try { const r = fn(); db.exec('COMMIT'); return r; }
+  catch (e) { try { db.exec('ROLLBACK'); } catch (_) {} throw e; }
+  finally { depth--; }
+}
+
+const now = () => new Date().toISOString();
+const uuid = () => crypto.randomUUID();
+const get = (sql, ...a) => db.prepare(sql).get(...a) || null;
+const all = (sql, ...a) => db.prepare(sql).all(...a);
+const run = (sql, ...a) => db.prepare(sql).run(...a);
+
+module.exports = { open, tx, now, uuid, get, all, run, raw: () => db };

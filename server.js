@@ -1,6 +1,7 @@
-// BOUT Gestão — servidor de integrações
-// Serve o app e conecta direto com as plataformas de venda (OAuth, webhooks e sincronização).
-// Sem dependências: Node 18+ (usa fetch nativo).
+// BOUT Business — servidor
+// Serve o app (public/), a API do BOUT Business (server/) e mantém as integrações com as plataformas de venda
+// herdadas do BOUT Gestão v7 (OAuth, webhooks e sincronização), que serão usadas pelo módulo Commerce.
+// Sem dependências: Node 22.13+ (fetch e SQLite nativos).
 'use strict';
 const http = require('http'), fs = require('fs'), path = require('path'), crypto = require('crypto');
 
@@ -9,12 +10,31 @@ const PUBLIC_URL = (process.env.PUBLIC_URL || `http://localhost:${PORT}`).replac
 const APP_KEY = process.env.APP_KEY || '';
 const DATA_DIR = process.env.DATA_DIR || path.join(__dirname, 'data');
 const DB_FILE = path.join(DATA_DIR, 'db.json');
+const PUBLIC_DIR = path.join(__dirname, 'public');
 const env = k => process.env[k] || '';
 
-/* ---------- banco simples em arquivo ---------- */
+/* ---------- banco das integrações (arquivo, herdado da v7) ---------- */
 fs.mkdirSync(DATA_DIR, { recursive: true });
-let db = { acc: {}, orders: {}, states: {}, log: [] };
+let db = { acc: {}, orders: {}, states: {}, log: [], users: [], sessions: {} };
 try { db = { ...db, ...JSON.parse(fs.readFileSync(DB_FILE, 'utf8')) }; } catch (e) {}
+
+/* ---------- BOUT Business: banco principal, catálogo, autenticação e API ---------- */
+const ONE_DB = require('./server/db');
+const ONE_SEED = require('./server/seed');
+const ONE_AUTH = require('./server/auth');
+const ONE_API = require('./server/api');
+const ONE_BILLING = require('./server/billing');
+const ONE_SITE = require('./server/site');
+const ONE_JOBS = require('./server/jobs');
+const { HttpError, SECURITY_HEADERS } = require('./server/http');
+ONE_DB.open(DATA_DIR);
+ONE_SEED.syncCatalog();
+if (ONE_SEED.migrateLegacyUsers(db.users)) {
+  // O dono da v7 é quem opera o servidor: vira administrador da plataforma (acesso às integrações herdadas)
+  const owner = (db.users.find(u => u.papel === 'dono') || db.users[0]);
+  ONE_DB.run('UPDATE users SET is_platform_admin=1 WHERE email=?', owner.email);
+}
+ONE_JOBS.init(DATA_DIR);
 let saveT;
 const save = () => { clearTimeout(saveT); saveT = setTimeout(() => fs.writeFile(DB_FILE, JSON.stringify(db), () => {}), 300); };
 const log = (ch, msg) => { db.log.unshift({ t: Date.now(), ch, msg }); db.log = db.log.slice(0, 200); save(); console.log(`[${ch}] ${msg}`); };
@@ -401,12 +421,17 @@ const vend = () => Object.keys(db.acc).filter(ch => A[ch] && A[ch].vendas !== fa
 setInterval(() => vend().forEach(ch => sync(ch)), 5 * 60e3);
 setTimeout(() => vend().forEach(ch => sync(ch)), 5e3);
 
+/* ---------- acesso às integrações herdadas ----------
+   Os dados de pedidos da v7 ainda não são separados por empresa. Até o módulo Commerce, só o
+   administrador da plataforma (ou uma chamada com APP_KEY) acessa estas rotas. */
+const platformAdmin = req => { const s = ONE_AUTH.session(req); return !!(s && s.user.is_platform_admin); };
+
 /* ---------- http ---------- */
-const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.webp': 'image/webp', '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.txt': 'text/plain; charset=utf-8', '.md': 'text/plain; charset=utf-8' };
-const send = (res, code, body, h = {}) => { res.writeHead(code, { 'content-type': 'application/json', ...h }); res.end(typeof body === 'string' ? body : JSON.stringify(body)); };
-const redirect = (res, to) => { res.writeHead(302, { location: to }); res.end(); };
+const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.webp': 'image/webp', '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.txt': 'text/plain; charset=utf-8', '.md': 'text/plain; charset=utf-8' };
+const send = (res, code, body, h = {}) => { if (res.headersSent) return; res.writeHead(code, { 'content-type': 'application/json', ...h }); res.end(typeof body === 'string' ? body : JSON.stringify(body)); };
+const redirect = (res, to) => { res.writeHead(302, { location: to, 'cache-control': 'no-store' }); res.end(); };
 const readBody = req => new Promise(r => { let d = ''; req.on('data', c => { d += c; if (d.length > 2e6) req.destroy(); }); req.on('end', () => r(d)); });
-const authed = (req, q) => !APP_KEY || safeEq(req.headers['x-bout-key'] || q.key || '', APP_KEY);
+const authed = (req, q) => platformAdmin(req) || (APP_KEY ? safeEq(req.headers['x-bout-key'] || q.key || '', APP_KEY) : false);
 
 function status() {
   const out = {};
@@ -425,9 +450,9 @@ http.createServer(async (req, res) => {
       // rotas públicas (vêm das plataformas)
       if (A[ch] && act === 'callback') {
         const st = takeState(q.state);
-        if (!st || st.ch !== ch) return redirect(res, `/#conexoes?erro=${encodeURIComponent('Sessão expirada, tente conectar de novo')}`);
-        try { db.acc[ch] = await A[ch].callback({ ...q, ...(st.shop ? { shop: q.shop || st.shop } : {}) }); save(); log(ch, `Conectado: ${db.acc[ch].conta}`); sync(ch, true); return redirect(res, `/#${A[ch].volta || 'conexoes'}?ok=${ch}`); }
-        catch (e) { log(ch, `Falha ao conectar: ${e.message}`); return redirect(res, `/#${A[ch].volta || 'conexoes'}?erro=${encodeURIComponent(e.message)}`); }
+        if (!st || st.ch !== ch) return redirect(res, `/entrar#conexoes?erro=${encodeURIComponent('Sessão expirada, tente conectar de novo')}`);
+        try { db.acc[ch] = await A[ch].callback({ ...q, ...(st.shop ? { shop: q.shop || st.shop } : {}) }); save(); log(ch, `Conectado: ${db.acc[ch].conta}`); sync(ch, true); return redirect(res, `/entrar#${A[ch].volta || 'conexoes'}?ok=${ch}`); }
+        catch (e) { log(ch, `Falha ao conectar: ${e.message}`); return redirect(res, `/entrar#${A[ch].volta || 'conexoes'}?erro=${encodeURIComponent(e.message)}`); }
       }
       if (A[ch] && act === 'webhook' && req.method === 'GET') {
         const ok = q['hub.mode'] === 'subscribe' && env('WA_VERIFY_TOKEN') && q['hub.verify_token'] === env('WA_VERIFY_TOKEN');
@@ -440,13 +465,29 @@ http.createServer(async (req, res) => {
         for (const jb of jobs) { const a = db.acc[ch]; if (!a || !jb.match(a)) continue; if (jb.order) upsert(jb.order); else await pull(ch, jb.id); }
         return;
       }
-      if (!authed(req, q)) return send(res, 401, { erro: 'Chave do app inválida' });
-      if (p === '/api/status') return send(res, 200, { server: true, protegido: !!APP_KEY, canais: status() });
+      // Pagamentos: aviso do gateway (autenticado por token, sem sessão)
+      if (p === '/api/billing/webhook' && req.method === 'POST') return await ONE_BILLING.webhook(req, res);
+      // BOUT Business: autenticação e API (com proteção contra requisições de outros sites)
+      if (p.startsWith('/api/auth/') || p.startsWith('/api/v1/')) {
+        if (req.method !== 'GET' && req.method !== 'HEAD') {
+          const origin = req.headers.origin;
+          if (origin && new URL(origin).host !== req.headers.host) return send(res, 403, { erro: 'Origem não permitida' });
+          if (!/application\/json/.test(req.headers['content-type'] || '') && req.headers['content-length'] !== '0' && req.method !== 'DELETE') return send(res, 415, { erro: 'Use JSON' });
+        }
+        try { return p.startsWith('/api/auth/') ? await ONE_AUTH.routes(req, res, p) : await ONE_API.handle(req, res, p); }
+        catch (e) {
+          if (e instanceof HttpError) return send(res, e.status, { erro: e.message, ...(e.extra || {}) });
+          if (/constraint/i.test(e.message || '')) { console.error(e); return send(res, 409, { erro: 'Os dados não passaram na validação do banco' }); }
+          throw e;
+        }
+      }
+      if (!authed(req, q)) return send(res, 401, { erro: 'Faça login para continuar' });
+      if (p === '/api/status') { const s = ONE_AUTH.session(req); return send(res, 200, { server: true, protegido: !!APP_KEY, user: s ? ONE_AUTH.pubUser(s.user) : null, canais: status() }); }
       if (p === '/api/orders') { const since = +q.since || 0; return send(res, 200, { agora: Date.now(), pedidos: Object.values(db.orders).filter(o => o.upd > since) }); }
       if (p === '/api/log') return send(res, 200, db.log.slice(0, 50));
       if (A[ch] && act === 'connect') {
-        if (!A[ch].ok()) return redirect(res, `/#conexoes?erro=${encodeURIComponent(`Credenciais da ${A[ch].nome} não configuradas no servidor`)}`);
-        if (A[ch].pede === 'shop' && !/^[a-z0-9-]+\.myshopify\.com$/.test(q.shop || '')) return redirect(res, `/#conexoes?erro=${encodeURIComponent('Informe a loja no formato sualoja.myshopify.com')}`);
+        if (!A[ch].ok()) return redirect(res, `/entrar#conexoes?erro=${encodeURIComponent(`Credenciais da ${A[ch].nome} não configuradas no servidor`)}`);
+        if (A[ch].pede === 'shop' && !/^[a-z0-9-]+\.myshopify\.com$/.test(q.shop || '')) return redirect(res, `/entrar#conexoes?erro=${encodeURIComponent('Informe a loja no formato sualoja.myshopify.com')}`);
         return redirect(res, A[ch].authUrl(newState(ch, q.shop ? { shop: q.shop } : {}), q));
       }
       if (A[ch] && act === 'keys' && req.method === 'POST') {
@@ -463,13 +504,21 @@ http.createServer(async (req, res) => {
       if (A[ch] && act === 'disconnect' && req.method === 'POST') { delete db.acc[ch]; save(); log(ch, 'Desconectado'); return send(res, 200, { ok: 1 }); }
       return send(res, 404, { erro: 'Rota não encontrada' });
     }
+    // página pública (Google), app em /entrar, robots, sitemap e verificação de saúde
+    if (p === '/' && req.method === 'GET') { if (ONE_AUTH.session(req)) return redirect(res, '/entrar'); return ONE_SITE.home(req, res); }
+    if (p === '/robots.txt') return ONE_SITE.robots(req, res);
+    if (p === '/sitemap.xml') return ONE_SITE.sitemap(req, res);
+    if (p === '/healthz') { ONE_DB.get('SELECT 1'); return send(res, 200, { ok: true }); }
+    if (p === '/index.html') return redirect(res, '/entrar');
     // arquivos do app
-    let f = path.normalize(path.join(__dirname, p === '/' ? 'index.html' : decodeURIComponent(p)));
-    if (!f.startsWith(__dirname) || f.startsWith(DATA_DIR) || /server\.js$|package\.json$/.test(f)) return send(res, 404, 'not found', { 'content-type': 'text/plain' });
+    let f; try { f = path.normalize(path.join(PUBLIC_DIR, p === '/entrar' ? 'index.html' : decodeURIComponent(p))); } catch (e) { return send(res, 400, 'bad request', { 'content-type': 'text/plain' }); }
+    if (!f.startsWith(PUBLIC_DIR + path.sep) || /package\.json$/.test(f)) return send(res, 404, 'not found', { 'content-type': 'text/plain' });
     fs.readFile(f, (e, data) => {
       if (e) return send(res, 404, 'not found', { 'content-type': 'text/plain' });
-      res.writeHead(200, { 'content-type': MIME[path.extname(f)] || 'application/octet-stream', 'cache-control': /index\.html$|sw\.js$/.test(f) ? 'no-cache' : 'public, max-age=3600' });
+      res.writeHead(200, { 'content-type': MIME[path.extname(f)] || 'application/octet-stream', 'cache-control': /\.(html|js|css|webmanifest)$/.test(f) ? 'no-cache' : 'public, max-age=3600', ...SECURITY_HEADERS,
+        ...(p === '/entrar' ? { 'x-robots-tag': 'noindex, nofollow' } : {}),
+        ...(/\.html$/.test(f) ? { 'content-security-policy': "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'" } : {}) });
       res.end(data);
     });
-  } catch (e) { console.error(e); send(res, 500, { erro: e.message }); }
-}).listen(PORT, () => console.log(`BOUT Gestão em ${PUBLIC_URL} (porta ${PORT})${APP_KEY ? '' : ' — ATENÇÃO: defina APP_KEY para proteger a API'}`));
+  } catch (e) { console.error(e); send(res, 500, { erro: 'Erro interno. Tente de novo em instantes.' }); }
+}).listen(PORT, () => { ONE_JOBS.start(DATA_DIR); console.log(`BOUT Business em ${PUBLIC_URL} (porta ${PORT})${APP_KEY ? '' : ' — ATENÇÃO: defina APP_KEY para proteger o primeiro cadastro'}`); });

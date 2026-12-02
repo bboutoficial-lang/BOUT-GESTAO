@@ -1,0 +1,373 @@
+// Shell do aplicativo: navegação, rotas, busca universal, notificações, ações rápidas e troca de empresa.
+import { api, get, post, put } from './api.js';
+import { $, $$, esc, icon, BOUT_MARK, toast, toastError, fmtRel, modal, skeleton, errorBox, empty } from './ui.js';
+import { applyBranding, applyDefault } from './theme.js';
+
+/* ---------- rotas ---------- */
+export const ROUTES = [
+  { path: 'inicio', title: 'Início', icon: 'layout-dashboard', module: 'dashboard', perm: 'dashboard.view', load: () => import('./pages/dashboard.js') },
+  { path: 'meu-dia', title: 'Meu Dia', icon: 'sun', module: 'my_day', perm: 'my_day.view', load: () => import('./pages/meu-dia.js') },
+  { path: 'clientes', title: 'Clientes', icon: 'users', module: 'customers', perm: 'customers.view', load: () => import('./pages/clientes.js') },
+  { path: 'tarefas', title: 'Tarefas', icon: 'check-square', module: 'tasks', perm: 'tasks.view', load: () => import('./pages/tarefas.js') },
+  { path: 'modulos', title: 'Módulos', icon: 'grid', fixed: true, load: () => import('./pages/modulos.js') },
+  { path: 'configuracoes', title: 'Configurações', icon: 'settings', fixed: true, load: () => import('./pages/configuracoes.js') },
+  { path: 'ajuda', title: 'Central de ajuda', icon: 'help-circle', fixed: true, load: () => import('./pages/ajuda.js') },
+  { path: 'admin', title: 'Painel BOUT', icon: 'shield', admin: true, load: () => import('./pages/admin.js') },
+];
+const MAIN_NAV = ['inicio', 'meu-dia', 'clientes', 'tarefas'];
+
+export const S = { boot: null };
+let root, cleanup = null, renderSeq = 0;
+
+export const can = p => !!S.boot && (S.boot.permissions || []).includes(p);
+export const moduleActive = k => !!S.boot && (S.boot.modules || []).some(m => m.key === k && m.active);
+export const label = (r) => (r.module && S.boot.labels && S.boot.labels[r.module]) || r.title;
+export const routeOk = r => (r.admin ? !!(S.boot && S.boot.user.platformAdmin) : r.fixed || ((!r.module || moduleActive(r.module)) && (!r.perm || can(r.perm))));
+const routeBy = p => ROUTES.find(r => r.path === p);
+export const navigate = h => { location.hash = '#/' + h.replace(/^#?\/?/, ''); };
+
+function parseHash() {
+  const h = location.hash.replace(/^#\/?/, '');
+  const [pathPart, qs = ''] = h.split('?');
+  const parts = pathPart.split('/').filter(Boolean);
+  return { path: parts[0] || '', rest: parts.slice(1), query: new URLSearchParams(qs) };
+}
+function defaultRoute() { return (MAIN_NAV.map(routeBy).find(routeOk) || routeBy('modulos')).path; }
+
+/* ---------- inicialização ---------- */
+export async function loadBoot() {
+  S.boot = await get('/bootstrap');
+  if (S.boot.branding) applyBranding(S.boot.branding); else applyDefault();
+  return S.boot;
+}
+export async function refresh(rerender = true) {
+  await loadBoot();
+  renderShell();
+  if (rerender) route();
+}
+
+export async function startApp() {
+  root = document.getElementById('app');
+  root.hidden = false;
+  root.innerHTML = `<div class="page" style="padding-top:80px">${skeleton(4)}</div>`;
+  try { await loadBoot(); }
+  catch (e) { root.innerHTML = errorBox(e); root.querySelector('[data-retry]').onclick = startApp; return; }
+  window.addEventListener('hashchange', route);
+  document.addEventListener('keydown', globalKeys);
+  renderShell();
+  route();
+}
+export function stopApp() {
+  window.removeEventListener('hashchange', route);
+  document.removeEventListener('keydown', globalKeys);
+  if (root) { root.innerHTML = ''; root.hidden = true; }
+  S.boot = null;
+}
+
+function globalKeys(e) {
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); openCommand(); }
+}
+
+/* ---------- empresa sem vínculo ---------- */
+function renderNoCompany() {
+  const b = S.boot;
+  root.innerHTML = `<div class="ob"><div class="ob-box card" style="max-width:520px;padding:28px">
+    <div class="ob-top"><span class="co-logo">${BOUT_MARK}</span><b>BOUT Business</b></div>
+    <h2>Você ainda não faz parte de uma empresa</h2>
+    <p class="lead">Peça ao responsável pela sua empresa um convite para ${esc(b.user.email)}${b.canCreateCompany ? ', ou crie uma empresa agora' : ''}.</p>
+    <form id="nc" class="stack">${b.canCreateCompany ? '<label class="field"><span>Nome da empresa</span><input class="input" name="name" required maxlength="120"></label>' : ''}
+    <div class="row"><button class="btn secondary" type="button" id="ncOut">${icon('log-out')}Sair</button>${b.canCreateCompany ? '<button class="btn primary" style="margin-left:auto">Criar empresa</button>' : ''}</div></form></div></div>`;
+  $('#ncOut').onclick = logout;
+  $('#nc').onsubmit = async e => {
+    e.preventDefault();
+    try { await post('/api/auth/companies', { name: e.target.name.value }); await refresh(); } catch (x) { toastError(x); }
+  };
+}
+
+/* ---------- shell ---------- */
+function navPrefs() { return Object.assign({ favorites: [], order: [], collapsed: false }, S.boot.prefs && S.boot.prefs.nav); }
+async function saveNav(p) { S.boot.prefs.nav = p; try { await put('/preferences/nav', p); } catch (e) { toastError(e); } }
+
+function orderedNav() {
+  const p = navPrefs();
+  const items = MAIN_NAV.map(routeBy).filter(routeOk);
+  const idx = k => { const i = p.order.indexOf(k); return i < 0 ? 99 + MAIN_NAV.indexOf(k) : i; };
+  return items.sort((a, b) => idx(a.path) - idx(b.path));
+}
+
+export function renderShell() {
+  const b = S.boot;
+  if (!b.company) return renderNoCompany();
+  if (!b.company.onboarded && can('settings.company') && !location.hash.startsWith('#/onboarding')) navigate('onboarding');
+  const p = navPrefs(), br = b.branding || {};
+  const name = br.displayName || b.company.name;
+  const logo = br.logo ? `<img src="${esc(br.logo)}" alt="">` : br.icon ? `<img src="${esc(br.icon)}" alt="">` : BOUT_MARK;
+  const nav = orderedNav(), favs = p.favorites.map(routeBy).filter(r => r && routeOk(r));
+  const item = (r, opts = {}) => `<a class="nav-item" href="#/${r.path}" data-path="${r.path}" title="${esc(label(r))}">${icon(r.icon)}<span class="nl">${esc(label(r))}</span>${opts.fav !== false
+    ? `<button class="fav ${p.favorites.includes(r.path) ? 'on' : ''}" data-fav="${r.path}" aria-label="${p.favorites.includes(r.path) ? 'Remover dos favoritos' : 'Adicionar aos favoritos'}">${icon('star')}</button>
+       <span class="mv"><button data-mv="${r.path}|-1" aria-label="Mover para cima">${icon('chevron-up')}</button><button data-mv="${r.path}|1" aria-label="Mover para baixo">${icon('chevron-down')}</button></span>` : ''}</a>`;
+  const showMfaBanner = b.company.requireMfaAdmins && ['owner', 'admin'].includes(b.role.key) && !b.user.mfa;
+  const showVerify = !b.user.emailVerified && b.mail;
+  const keepPage = $('#page'); // preserva a página aberta ao redesenhar menu e topo
+  const tab4 = moduleActive('intelligence') ? { href: '#/intelligence', ic: 'sparkles', t: 'Intelligence' } : null;
+  root.innerHTML = `<div class="shell ${p.collapsed ? 'collapsed' : ''}" id="shell">
+    <aside class="sb" id="sb" aria-label="Menu principal">
+      <div class="sb-top"><button class="co-btn" id="coBtn" aria-haspopup="menu"><span class="co-logo">${logo}</span><span class="co-txt"><b>${esc(name)}</b><small>${esc(b.role.name)}${b.plan ? ' · ' + esc(b.plan.name) : ''}</small></span>${icon('chevrons-up-down')}</button></div>
+      <nav class="sb-nav">
+        ${favs.length ? `<div class="sb-sec">Favoritos</div>${favs.map(r => item(r, { fav: false })).join('')}` : ''}
+        <div class="sb-sec">Menu</div>${nav.map(r => item(r)).join('') || '<p class="hint" style="padding:0 10px">Nenhum módulo liberado para você.</p>'}
+      </nav>
+      <div class="sb-foot">
+        ${['modulos', 'configuracoes', 'ajuda', 'admin'].map(routeBy).filter(routeOk).map(r => item(r, { fav: false })).join('')}
+        <button class="nav-item btnlike" id="orgBtn" title="Organizar menu">${icon('sliders')}<span class="nl">Organizar menu</span></button>
+        <div class="pw">${BOUT_MARK}<span>Powered by BOUT</span></div>
+      </div>
+    </aside>
+    <div class="sb-scrim" id="sbScrim"></div>
+    <div class="main">
+      <header class="top">
+        <button class="icon-btn mob-only" id="menuBtn" aria-label="Abrir menu">${icon('menu')}</button>
+        <button class="icon-btn collapse-btn" id="colBtn" aria-label="${p.collapsed ? 'Expandir menu' : 'Recolher menu'}" title="Recolher menu">${icon('panel-left')}</button>
+        <h1 id="pageTitle"></h1>
+        <button class="search-btn" id="searchBtn" aria-label="Buscar (Ctrl+K)">${icon('search')}<span>Buscar ou ir para…</span><kbd>${/Mac|iPhone|iPad/.test(navigator.platform) ? '⌘' : 'Ctrl'} K</kbd></button>
+        ${quickActions().length ? `<button class="icon-btn" id="qaBtn" aria-label="Ações rápidas" title="Ações rápidas">${icon('plus')}</button>` : ''}
+        <button class="icon-btn" id="bellBtn" aria-label="Notificações">${icon('bell')}${b.unread ? `<span class="dot">${b.unread > 9 ? '9+' : b.unread}</span>` : ''}</button>
+        <button class="avatar" id="meBtn" aria-label="Sua conta">${esc(initials(b.user.name))}</button>
+      </header>
+      ${showMfaBanner ? `<div class="banner">${icon('shield')}<span>Sua empresa exige verificação em duas etapas para administradores.</span><a class="btn secondary sm" href="#/configuracoes/seguranca">Ativar agora</a></div>` : ''}
+      ${b.plan && b.plan.status === 'past_due' && can('billing.manage') ? `<div class="banner">${icon('alert-triangle')}<span>Há mensalidade em atraso.</span><a class="btn secondary sm" href="#/configuracoes/plano">Ver faturas</a></div>` : ''}
+      ${showVerify ? `<div class="banner">${icon('mail')}<span>Confirme seu e-mail ${esc(b.user.email)} pelo link que enviamos.</span><button class="btn secondary sm" id="resendV">Reenviar</button></div>` : ''}
+      <main id="page" tabindex="-1"></main>
+    </div>
+    <nav class="tabbar" aria-label="Navegação rápida">
+      ${routeOk(routeBy('inicio')) ? `<a href="#/inicio" data-tab="inicio">${icon('layout-dashboard')}Início</a>` : `<a href="#/modulos" data-tab="modulos">${icon('grid')}Módulos</a>`}
+      ${routeOk(routeBy('meu-dia')) ? `<a href="#/meu-dia" data-tab="meu-dia">${icon('sun')}Meu Dia</a>` : routeOk(routeBy('clientes')) ? `<a href="#/clientes" data-tab="clientes">${icon('users')}Clientes</a>` : `<a href="#/configuracoes" data-tab="configuracoes">${icon('settings')}Ajustes</a>`}
+      ${quickActions().length ? `<button class="plus" id="qaTab" aria-label="Ações rápidas"><span>${icon('plus')}</span>Ações</button>` : `<a href="#/ajuda" data-tab="ajuda">${icon('help-circle')}Ajuda</a>`}
+      ${tab4 ? `<a href="${tab4.href}">${icon(tab4.ic)}${tab4.t}</a>` : `<button id="searchTab">${icon('search')}Buscar</button>`}
+      <button id="menuTab">${icon('menu')}Menu</button>
+    </nav>
+  </div>`;
+
+  if (keepPage) { $('#page').replaceWith(keepPage); const r = routeBy(parseHash().path); if (r) $('#pageTitle').textContent = label(r); markActive(); }
+  const shell = $('#shell');
+  const closeMenu = () => shell.classList.remove('menu-open');
+  $('#menuBtn').onclick = $('#menuTab').onclick = () => shell.classList.add('menu-open');
+  $('#sbScrim').onclick = closeMenu;
+  $('#sb').addEventListener('click', e => { if (e.target.closest('a.nav-item') && !e.target.closest('button')) closeMenu(); });
+  $('#colBtn').onclick = () => { const np = { ...navPrefs(), collapsed: !navPrefs().collapsed }; shell.classList.toggle('collapsed', np.collapsed); saveNav(np); };
+  $('#searchBtn').onclick = () => openCommand();
+  const st = $('#searchTab'); if (st) st.onclick = () => openCommand();
+  $('#bellBtn').onclick = e => openNotifications(e.currentTarget);
+  $('#meBtn').onclick = e => openMe(e.currentTarget);
+  $('#coBtn').onclick = e => openCompanies(e.currentTarget);
+  const qa = $('#qaBtn'); if (qa) qa.onclick = e => openQuick(e.currentTarget);
+  const qt = $('#qaTab'); if (qt) qt.onclick = e => openQuick(e.currentTarget, true);
+  const rv = $('#resendV'); if (rv) rv.onclick = async () => { try { await post('/api/auth/verify/resend'); toast('Link reenviado. Confira seu e-mail.', { tone: 'success' }); } catch (x) { toastError(x); } };
+  $('#orgBtn').onclick = () => { const sb = $('#sb'); sb.classList.toggle('organizing'); $('#orgBtn .nl').textContent = sb.classList.contains('organizing') ? 'Concluir organização' : 'Organizar menu'; };
+  $('#sb').addEventListener('click', e => {
+    const f = e.target.closest('[data-fav]');
+    if (f) { e.preventDefault(); e.stopPropagation(); const np = navPrefs(); const k = f.dataset.fav; np.favorites = np.favorites.includes(k) ? np.favorites.filter(x => x !== k) : [...np.favorites, k]; saveNav(np).then(() => { renderShell(); markActive(); }); return; }
+    const m = e.target.closest('[data-mv]');
+    if (m) {
+      e.preventDefault(); e.stopPropagation();
+      const [k, d] = m.dataset.mv.split('|'); const order = orderedNav().map(r => r.path); const i = order.indexOf(k), j = i + Number(d);
+      if (j < 0 || j >= order.length) return;
+      [order[i], order[j]] = [order[j], order[i]];
+      saveNav({ ...navPrefs(), order }).then(() => { renderShell(); markActive(); $('#sb').classList.add('organizing'); $('#orgBtn .nl').textContent = 'Concluir organização'; const nb = $(`[data-mv="${k}|${d}"]`); nb && nb.focus(); });
+    }
+  });
+}
+const initials = n => String(n || '?').split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0]).join('').toUpperCase();
+
+function markActive() {
+  const { path } = parseHash();
+  $$('.nav-item').forEach(a => a.classList.toggle('on', a.dataset.path === path));
+  $$('.tabbar [data-tab]').forEach(a => a.classList.toggle('on', a.dataset.tab === path));
+}
+
+/* ---------- roteador ---------- */
+export async function route() {
+  if (!S.boot || !S.boot.company) return;
+  const { path, rest, query } = parseHash();
+  const seq = ++renderSeq;
+  if (cleanup) { try { cleanup(); } catch (_) {} cleanup = null; }
+  if (path === 'onboarding') {
+    if (!can('settings.company')) return navigate(defaultRoute());
+    const mod = await import('./pages/onboarding.js');
+    if (seq !== renderSeq) return;
+    root.innerHTML = '<div id="ob"></div>';
+    cleanup = await mod.default({ root: $('#ob'), app: API });
+    return;
+  }
+  if (!$('#shell')) renderShell();
+  let r = routeBy(path);
+  if (!r) return navigate(defaultRoute());
+  const page = $('#page');
+  if (!routeOk(r)) {
+    page.innerHTML = `<div class="page">${empty('lock', 'Página indisponível', r.module && !moduleActive(r.module) ? 'Este módulo não está ativo na sua empresa.' : 'Você não tem permissão para acessar esta página.', `<a class="btn secondary" href="#/${defaultRoute()}">Voltar ao início</a>`)}</div>`;
+    $('#pageTitle').textContent = label(r); markActive(); return;
+  }
+  $('#pageTitle').textContent = label(r);
+  document.title = `${label(r)} · ${(S.boot.branding && S.boot.branding.displayName) || S.boot.company.name}`;
+  markActive();
+  page.innerHTML = `<div class="page">${skeleton(5)}</div>`;
+  try {
+    const mod = await r.load();
+    if (seq !== renderSeq) return;
+    page.innerHTML = '<div class="page"></div>';
+    cleanup = await mod.default({ root: page.firstElementChild, rest, query, app: API, route: r });
+    if (seq === renderSeq && document.activeElement === document.body) page.focus({ preventScroll: true });
+  } catch (e) {
+    if (seq !== renderSeq) return;
+    console.error(e);
+    page.innerHTML = `<div class="page">${errorBox(e)}</div>`;
+    page.querySelector('[data-retry]').onclick = route;
+  }
+}
+
+/* ---------- popovers ---------- */
+let openPop = null;
+function popover(anchor, html, { align = 'right', onMount } = {}) {
+  closePop();
+  const p = document.createElement('div');
+  p.className = 'pop'; p.innerHTML = html; p.setAttribute('role', 'menu');
+  document.body.append(p);
+  const r = anchor.getBoundingClientRect(), pw = p.offsetWidth, ph = p.offsetHeight;
+  let left = align === 'right' ? r.right - pw : r.left;
+  left = Math.max(12, Math.min(left, innerWidth - pw - 12));
+  let top = r.bottom + 8;
+  if (top + ph > innerHeight - 12) top = Math.max(12, r.top - ph - 8);
+  p.style.left = left + 'px'; p.style.top = top + 'px';
+  const off = e => { if (!p.contains(e.target) && !anchor.contains(e.target)) closePop(); };
+  const key = e => { if (e.key === 'Escape') { closePop(); anchor.focus(); } };
+  setTimeout(() => { document.addEventListener('pointerdown', off); document.addEventListener('keydown', key); });
+  openPop = { el: p, off, key };
+  const first = p.querySelector('button,a'); first && first.focus();
+  onMount && onMount(p);
+  return p;
+}
+function closePop() {
+  if (!openPop) return;
+  document.removeEventListener('pointerdown', openPop.off); document.removeEventListener('keydown', openPop.key);
+  openPop.el.remove(); openPop = null;
+}
+
+function openCompanies(anchor) {
+  const b = S.boot;
+  popover(anchor, `<div class="pop-h">Suas empresas</div>${b.companies.map(c => `<button class="pop-item ${c.id === b.company.id ? 'on' : ''}" data-co="${c.id}">${icon('building')}<span class="grow">${esc(c.name)}<small>${esc(c.role)}</small></span>${c.id === b.company.id ? icon('check', 'check') : ''}</button>`).join('')}
+    ${b.canCreateCompany ? `<div class="pop-sep"></div><button class="pop-item" data-new>${icon('plus')}Criar outra empresa</button>` : ''}`, { align: 'left', onMount: p => {
+    p.addEventListener('click', async e => {
+      const c = e.target.closest('[data-co]');
+      if (c && c.dataset.co !== b.company.id) { closePop(); try { await post('/api/auth/switch', { companyId: c.dataset.co }); location.hash = '#/'; await refresh(); toast('Empresa alterada'); } catch (x) { toastError(x); } }
+      if (e.target.closest('[data-new]')) { closePop(); newCompanyDialog(); }
+    });
+  } });
+}
+function newCompanyDialog() {
+  const m = modal({ title: 'Criar outra empresa', size: 'sm', body: `<form id="ncf" class="stack"><label class="field"><span>Nome da empresa</span><input class="input" name="name" required maxlength="120"></label><p class="hint">Você será o proprietário. Os dados das empresas ficam totalmente separados.</p></form>`,
+    actions: '<button class="btn secondary" data-close>Cancelar</button><button class="btn primary" form="ncf">Criar</button>' });
+  m.el.querySelector('form').onsubmit = async e => {
+    e.preventDefault();
+    try { await post('/api/auth/companies', { name: e.target.name.value }); m.close(); location.hash = '#/onboarding'; await refresh(); } catch (x) { toastError(x); }
+  };
+}
+
+function openMe(anchor) {
+  const u = S.boot.user;
+  popover(anchor, `<div class="pop-item" style="pointer-events:none"><span class="avatar">${esc(initials(u.name))}</span><span class="grow"><b>${esc(u.name)}</b><small>${esc(u.email)}</small></span></div><div class="pop-sep"></div>
+    <a class="pop-item" href="#/configuracoes/seguranca">${icon('shield')}Senha e segurança</a>
+    ${can('settings.appearance') ? `<a class="pop-item" href="#/configuracoes/aparencia">${icon('palette')}Aparência e identidade</a>` : ''}
+    <a class="pop-item" href="#/ajuda">${icon('help-circle')}Central de ajuda</a><div class="pop-sep"></div>
+    <button class="pop-item" id="outBtn">${icon('log-out')}Sair</button>`, { onMount: p => {
+    p.addEventListener('click', e => { if (e.target.closest('a')) closePop(); });
+    p.querySelector('#outBtn').onclick = () => { closePop(); logout(); };
+  } });
+}
+
+export async function logout() {
+  try { await post('/api/auth/logout'); } catch (_) {}
+  window.dispatchEvent(new CustomEvent('bout:logout'));
+}
+
+async function openNotifications(anchor) {
+  const p = popover(anchor, `<div class="ntf-h"><b>Notificações</b><button class="btn ghost sm" id="nAll">Marcar todas como lidas</button></div><div id="nList">${skeleton(3)}</div>`);
+  p.classList.add('ntf');
+  const draw = list => {
+    $('#nList', p).innerHTML = list.length ? list.map(n => `<a class="ntf-i ${n.read_at ? '' : 'unread'}" href="${esc(n.link || '#/meu-dia')}" data-n="${n.id}"><span class="grow"><b>${esc(n.title)}</b><span>${esc(n.body || '')}</span></span><time>${fmtRel(n.created_at)}</time></a>`).join('')
+      : empty('bell', 'Nenhuma notificação', 'Avisos sobre tarefas e equipe aparecem aqui.');
+  };
+  try { draw(await get('/notifications')); } catch (e) { $('#nList', p).innerHTML = errorBox(e, false); }
+  $('#nAll', p).onclick = async () => { try { await post('/notifications/read', { all: true }); S.boot.unread = 0; const d = $('#bellBtn .dot'); d && d.remove(); draw(await get('/notifications')); } catch (x) { toastError(x); } };
+  p.addEventListener('click', e => {
+    const a = e.target.closest('[data-n]'); if (!a) return;
+    post('/notifications/read', { ids: [a.dataset.n] }).then(() => { if (S.boot.unread) S.boot.unread--; const d = $('#bellBtn .dot'); if (d) { if (S.boot.unread) d.textContent = S.boot.unread; else d.remove(); } }).catch(() => {});
+    closePop();
+  });
+}
+
+/* ---------- ações rápidas ---------- */
+function quickActions() {
+  const L = [];
+  if (moduleActive('customers') && can('customers.manage')) L.push({ k: 'customer', t: 'Cadastrar cliente', ic: 'users', run: async () => (await import('./pages/clientes.js')).openCustomerForm(API) });
+  if (moduleActive('tasks') && can('tasks.manage')) L.push({ k: 'task', t: 'Criar tarefa', ic: 'check-square', run: async () => (await import('./pages/tarefas.js')).openTaskForm(API) });
+  if (moduleActive('dashboard') && can('dashboard.view')) L.push({ k: 'kpi', t: 'Consultar indicadores', ic: 'bar-chart', run: () => navigate('inicio') });
+  return L;
+}
+function openQuick(anchor, up) {
+  const L = quickActions();
+  popover(anchor, `<div class="pop-h">Ações rápidas</div>${L.map(a => `<button class="pop-item" data-qa="${a.k}">${icon(a.ic)}${esc(a.t)}</button>`).join('')}
+    <div class="pop-sep"></div><a class="pop-item" href="#/modulos">${icon('grid')}<span class="grow">Mais ações chegam com novos módulos<small>Vendas, despesas, agendamentos, propostas e produtos</small></span></a>`, { align: up ? 'left' : 'right', onMount: p => {
+    p.addEventListener('click', e => { const b = e.target.closest('[data-qa]'); if (b) { closePop(); L.find(a => a.k === b.dataset.qa).run(); } else if (e.target.closest('a')) closePop(); });
+  } });
+}
+
+/* ---------- busca universal (Ctrl/⌘ + K) ---------- */
+function openCommand() {
+  if ($('.cmdk')) return;
+  closePop();
+  const w = document.createElement('div');
+  w.className = 'cmdk';
+  w.innerHTML = `<div class="cmdk-box" role="dialog" aria-label="Buscar"><div class="cmdk-in">${icon('search')}<input placeholder="Buscar páginas, clientes, tarefas ou ações…" aria-label="Buscar" autocomplete="off"><kbd>Esc</kbd></div><div class="cmdk-list" role="listbox"></div></div>`;
+  document.body.append(w);
+  const input = $('input', w), list = $('.cmdk-list', w);
+  const prev = document.activeElement;
+  const close = () => { w.remove(); prev && prev.focus && prev.focus(); };
+  const pages = ROUTES.filter(routeOk).map(r => ({ g: 'Páginas', t: label(r), ic: r.icon, run: () => navigate(r.path) }));
+  const settings = [['empresa', 'Dados da empresa', 'building', 'settings.company'], ['aparencia', 'Aparência e identidade', 'palette', 'settings.appearance'], ['equipe', 'Equipe e convites', 'users', 'team.manage'], ['funcoes', 'Funções e permissões', 'shield', 'roles.manage'], ['unidades', 'Unidades', 'map-pin', null], ['seguranca', 'Senha e segurança', 'lock', null], ['auditoria', 'Registro de alterações', 'history', 'audit.view']]
+    .filter(s => !s[3] || can(s[3])).map(([k, t, ic]) => ({ g: 'Configurações', t, ic, run: () => navigate('configuracoes/' + k) }));
+  const actions = quickActions().map(a => ({ g: 'Ações rápidas', t: a.t, ic: a.ic, run: a.run }));
+  let items = [], sel = 0, timer, ctrl;
+  const norm = s => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+  const draw = () => {
+    let g = '';
+    list.innerHTML = items.length ? items.map((it, i) => { const head = it.g !== g ? `<div class="cmdk-g">${esc(it.g)}</div>` : ''; g = it.g; return `${head}<button class="cmdk-i ${i === sel ? 'sel' : ''}" data-i="${i}" role="option" aria-selected="${i === sel}">${icon(it.ic)}<span>${esc(it.t)}</span>${it.sub ? `<small>${esc(it.sub)}</small>` : ''}</button>`; }).join('')
+      : `<div class="empty">${icon('search')}<b>Nada encontrado</b></div>`;
+    const s = $('.sel', list); s && s.scrollIntoView({ block: 'nearest' });
+  };
+  const update = () => {
+    const q = norm(input.value.trim());
+    const local = [...actions, ...pages, ...settings].filter(it => !q || norm(it.t).includes(q));
+    items = local; sel = 0; draw();
+    clearTimeout(timer);
+    if (q.length >= 2) timer = setTimeout(async () => {
+      try {
+        ctrl && ctrl.abort(); ctrl = new AbortController();
+        const r = await get('/search?q=' + encodeURIComponent(input.value.trim()), { signal: ctrl.signal });
+        items = [...local, ...r.customers.map(c => ({ g: 'Clientes', t: c.name, sub: c.email || '', ic: 'user', run: () => navigate('clientes?id=' + c.id) })),
+          ...r.tasks.map(t => ({ g: 'Tarefas', t: t.title, sub: t.status === 'done' ? 'Concluída' : '', ic: 'check-square', run: () => navigate('tarefas?id=' + t.id) }))];
+        draw();
+      } catch (_) {}
+    }, 180);
+  };
+  input.addEventListener('input', update);
+  w.addEventListener('keydown', e => {
+    if (e.key === 'Escape') { e.preventDefault(); close(); }
+    if (e.key === 'ArrowDown') { e.preventDefault(); sel = Math.min(items.length - 1, sel + 1); draw(); }
+    if (e.key === 'ArrowUp') { e.preventDefault(); sel = Math.max(0, sel - 1); draw(); }
+    if (e.key === 'Enter' && items[sel]) { e.preventDefault(); const it = items[sel]; close(); it.run(); }
+  });
+  w.addEventListener('click', e => { if (e.target === w) return close(); const b = e.target.closest('[data-i]'); if (b) { const it = items[+b.dataset.i]; close(); it.run(); } });
+  update(); input.focus();
+}
+
+export const API = { S, can, moduleActive, navigate, refresh, route, label, logout, api, get, post, put };

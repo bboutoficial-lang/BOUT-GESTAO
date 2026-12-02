@@ -1,0 +1,37 @@
+# Changelog
+
+## [0.2.1] · 01/12/2026 · Novo nome: BOUT Business
+### Alterado
+- O aplicativo passa a se chamar **BOUT Business** (antes BOUT ONE) em login, página pública, menus, e-mails, PWA e documentação. Nomes internos (arquivo do banco `bout-one.db`, cookie de sessão) foram mantidos para não perder dados nem desconectar ninguém.
+
+## [0.2.0] · 01/12/2026 · Google, pagamentos e automações
+### Adicionado
+- Página pública em `/` renderizada no servidor (SEO, dados estruturados, FAQ, planos do banco), `robots.txt`, `sitemap.xml`, `GOOGLE_SITE_VERIFICATION`, botão de contato por `CONTACT_WHATSAPP`/`CONTACT_EMAIL`.
+- Pagamentos Asaas: assinatura mensal e cobrança única (migration `002_billing`), Configurações › Plano e pagamentos, webhook `/api/billing/webhook`.
+- Painel BOUT para administradores da plataforma.
+- Rotinas automáticas (`server/jobs.js`), backup diário verificado, `/healthz`, deploy automático no `render.yaml`.
+- Permissão `billing.manage`.
+- 7 testes novos (`tests/billing.test.js`).
+### Alterado
+- O app passou para `/entrar`. Convites e e-mails apontam para `/entrar#...`; links antigos são encaminhados.
+- `scripts/backup.js` usa `server/backup.js`.
+
+## [0.1.0] · 01/12/2026 · BOUT ONE etapa 1 (fundação)
+### Adicionado
+- Banco principal SQLite com migration `001_core` (multiempresa, funções, permissões, módulos, planos, temas, clientes, tarefas, notificações, auditoria).
+- API v1 com autorização no servidor (plano + módulo + permissão + registro).
+- Autenticação: cadastro de empresa, "manter conectado", MFA TOTP, recuperação de senha e verificação por e-mail (com provedor), convites, troca de empresa, troca de senha.
+- App interno novo: shell com menu lateral, favoritos, organização do menu, busca universal, notificações, ações rápidas, seletor de empresa, central de ajuda e barra inferior no celular.
+- Onboarding inteligente, Aparência e identidade (BOUT Studio), central de módulos, dashboard personalizável, Meu Dia, Clientes, Tarefas, configurações (empresa, unidades, equipe, funções, segurança, registro de alterações).
+- Testes de integração (`npm test`) e backup verificado (`npm run backup`).
+- Documentação: PROJECT_SPEC, ARCHITECTURE, DESIGN_SYSTEM, DATABASE, ROADMAP, PROGRESS, CLAUDE.md, README, .env.example.
+
+### Alterado
+- O app interno do BOUT Gestão v7 foi substituído. A tela de login mantém o layout da v7 (textos ajustados para BOUT ONE).
+- Arquivos públicos movidos para `public/`. O servidor agora exige Node 22.13+.
+- `/api/status`, `/api/orders` e conexões das integrações passam a exigir administrador da plataforma ou `APP_KEY`.
+
+### Preservado
+- Integrações com marketplaces e WhatsApp da v7 (`server.js`, `data/db.json`).
+- Contas e senhas da v7 (migradas automaticamente).
+- `legacy/index-v7.html` e `legacy/README-v7.md` para consulta.
