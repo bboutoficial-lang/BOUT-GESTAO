@@ -12,7 +12,7 @@ cp .env.example .env        # opcional: ajuste as variáveis
 npm start                   # http://localhost:3000
 npm test                    # testes de integração da API
 ```
-No primeiro acesso, crie a conta do proprietário (se `APP_KEY` estiver definida, ela será pedida). Em seguida, o onboarding configura a empresa.
+No primeiro acesso, crie a conta do proprietário (com uma verificação simples de conta matemática, o captcha). A primeira conta vira administradora da plataforma. Em seguida, o onboarding configura a empresa.
 
 ## Publicar no Render (atualizando o BOUT Gestão já publicado)
 1. Envie esta pasta para o mesmo repositório do BOUT Gestão (substituindo os arquivos antigos).

@@ -220,13 +220,27 @@ test('limite de tentativas de login', async () => {
 });
 
 /* ===================================================================== */
-test('cadastro fechado após o primeiro usuário, com APP_KEY no primeiro acesso', async () => {
-  const s = await startServer({ APP_KEY: 'chave-super-secreta' });
+test('primeiro acesso sem APP_KEY, com captcha; cadastro fecha após o primeiro usuário', async () => {
+  const s = await startServer({ APP_KEY: 'chave-super-secreta', CAPTCHA: '' });
   try {
     const me = await client(s.base).get('/api/auth/me');
-    assert.equal(me.data.needsKey, true);
-    assert.equal((await signup(client(s.base), 'X', 'x@x.com', 'X', { key: 'errada' })).status, 401);
-    assert.equal((await signup(client(s.base), 'Dono', 'dono@x.com', 'X', { key: 'chave-super-secreta' })).status, 200);
+    assert.equal(me.data.firstAccess, true);
+    assert.equal(me.data.captcha, true);
+    assert.equal((await signup(client(s.base), 'X', 'x@x.com', 'X')).status, 400, 'sem captcha não cadastra');
+    const c = await client(s.base).get('/api/auth/captcha');
+    assert.equal(c.status, 200);
+    assert.match(c.data.image, /^data:image\/svg\+xml;base64,/);
+    const svg = Buffer.from(c.data.image.split(',')[1], 'base64').toString();
+    const chars = [...svg.matchAll(/>([^<])<\/text>/g)].map(m => m[1]).join('');
+    const [, a, o, b] = /^(\d+)([+-])(\d+)=\?$/.exec(chars);
+    const answer = o === '+' ? +a + +b : a - b;
+    assert.equal((await signup(client(s.base), 'X', 'x@x.com', 'X', { captchaToken: c.data.token, captchaAnswer: String(answer + 1) })).status, 400, 'resposta errada');
+    assert.equal((await signup(client(s.base), 'X', 'x@x.com', 'X', { captchaToken: c.data.token, captchaAnswer: String(answer) })).status, 400, 'desafio é de uso único');
+    const c2 = await client(s.base).get('/api/auth/captcha');
+    const chars2 = [...Buffer.from(c2.data.image.split(',')[1], 'base64').toString().matchAll(/>([^<])<\/text>/g)].map(m => m[1]).join('');
+    const [, a2, o2, b2] = /^(\d+)([+-])(\d+)=\?$/.exec(chars2);
+    const ok = await signup(client(s.base), 'Dono', 'dono@x.com', 'X', { captchaToken: c2.data.token, captchaAnswer: String(o2 === '+' ? +a2 + +b2 : a2 - b2), key: undefined });
+    assert.equal(ok.status, 200, 'primeiro acesso não pede APP_KEY');
     assert.equal((await signup(client(s.base), 'Y', 'y@x.com', 'Y')).status, 403, 'cadastro público fechado');
   } finally { s.stop(); }
 });

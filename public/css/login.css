@@ -81,3 +81,10 @@ body.lock #login{display:grid}body.lock{overflow:hidden}
 .lg-note b{color:#fff}
 .lg-ok{color:#4ff0a8}
 .lg-code input{letter-spacing:.5em;text-align:center;font-size:20px;font-weight:650}
+
+/* captcha do cadastro */
+.lg-cap .cap{display:flex;align-items:center;gap:10px}
+.lg-cap img{height:56px;width:180px;border-radius:13px;border:1px solid #ffffff1c;background:#ffffff08;display:block}
+.cap-new{width:44px;height:44px;border-radius:12px;border:1px solid #ffffff1c;background:#ffffff08;color:#a6a6b4;display:grid;place-items:center;cursor:pointer;transition:color .2s,border-color .2s}
+.cap-new:hover{color:#ffd21f;border-color:#ffd21f}
+.cap-new svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}

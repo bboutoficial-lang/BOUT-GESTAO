@@ -1,13 +1,15 @@
 # BOUT Business · Progresso
 
-Atualizado em 01/12/2026 (etapa 2).
+Atualizado em 02/12/2026 (etapa 2 + ajuste do primeiro acesso).
 
 ## Concluído
 - [x] Documentação do projeto (este conjunto de arquivos + prompt master em `docs/`)
 - [x] Banco principal com migrations, restrições e índices (SQLite nativo)
 - [x] Catálogo de módulos, permissões, planos (valores do prompt) e funções padrão
+- [x] Publicado em https://boutbusiness.com.br (Render, 02/12/2026)
 - [x] Login preservado da v7 + criar conta da empresa, manter conectado, recuperar senha*, verificação de e-mail*, convites, MFA (TOTP), sair
-- [x] Migração automática das contas da v7 (mesma senha)
+- [x] Migração automática das contas da v7 (mesma senha). Observação: no servidor publicado a v7 não tinha contas no servidor (eram guardadas no navegador), então não houve contas a migrar
+- [x] Primeiro acesso e cadastro com captcha próprio (sem APP_KEY)
 - [x] Multiempresa: isolamento no servidor, unidades, convites, troca de empresa, funções, permissões individuais, suspensão, auditoria
 - [x] Onboarding em 5 etapas com 17 modelos de segmento, recomendação de módulos e tema
 - [x] Temas: 6 predefinidos + personalizado, HEX/RGB, prévia em tempo real, contraste WCAG, salvar/cancelar/restaurar/duplicar/excluir, logo, ícone, nome comercial, modo claro/escuro/automático

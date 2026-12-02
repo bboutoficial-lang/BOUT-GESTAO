@@ -24,6 +24,8 @@ function setMode(mode, extra = {}) {
   $('#lgS').textContent = mode.startsWith('invite') ? `Você foi convidado para ${state.info.invite.company} como ${state.info.invite.role}.` : s;
   $('#lgB .lb-t').textContent = b;
   l.querySelectorAll('[data-modes]').forEach(n => { n.hidden = !n.dataset.modes.split(' ').includes(mode); });
+  if ((mode === 'signup' || mode === 'setup') && state.info.captcha !== false) loadCaptcha();
+  if (state.info.captcha === false) l.querySelector('.lg-cap').hidden = true;
   const pw = l.querySelector('[name=password]');
   pw.autocomplete = ['login', 'invite-login'].includes(mode) ? 'current-password' : 'new-password';
   $('#lgPwL').textContent = mode === 'reset' ? 'Nova senha' : 'Senha';
@@ -39,12 +41,18 @@ function setMode(mode, extra = {}) {
   setTimeout(() => { const f = [...l.querySelectorAll('.lg-fields input')].find(i => !i.closest('[hidden]') && !i.readOnly && i.type !== 'checkbox'); try { f && f.focus(); } catch (_) {} }, 350);
 }
 function err(m) { const c = $('#lgF'); $('#lgE').textContent = m; if (m) { c.classList.remove('shake'); void c.offsetWidth; c.classList.add('shake'); } }
+async function loadCaptcha() {
+  const f = $('#lgF'); f.captchaAnswer.value = ''; f.captchaToken.value = '';
+  if (state.info.captcha === false) return;
+  try { const c = await api('/api/auth/captcha'); f.captchaToken.value = c.token; $('#lgCapImg').src = c.image; }
+  catch (e) { err('Não foi possível carregar a verificação. Toque em ↻ para tentar de novo.'); }
+}
 function note(html) { const n = $('#lgN'); n.hidden = !html; n.innerHTML = html; }
 
-export function showLogin({ signupOpen, needsKey, hash }) {
+export function showLogin({ signupOpen, firstAccess, captcha, hash }) {
   document.body.classList.add('lock');
   document.getElementById('app').hidden = true;
-  state.info.signupOpen = signupOpen;
+  state.info.signupOpen = signupOpen; state.info.captcha = captcha;
   return new Promise(async resolve => {
     state.resolve = resolve;
     const m = /^#(convite|redefinir|verificar)\/([\w-]+)/.exec(hash || '');
@@ -62,7 +70,7 @@ export function showLogin({ signupOpen, needsKey, hash }) {
         return setMode(inv.hasAccount ? 'invite-login' : 'invite-new');
       } catch (e) { err(e.message); history.replaceState(null, '', location.pathname); }
     }
-    if (needsKey) { note('Este servidor ainda não tem contas. Crie a conta do proprietário usando a <b>APP_KEY</b> definida no servidor.'); return setMode('setup'); }
+    if (firstAccess) { note('Ainda não há contas. A primeira conta criada será a do <b>proprietário</b> da plataforma.'); return setMode('setup'); }
     setMode('login');
   });
 }
@@ -89,6 +97,7 @@ async function submit(e) {
   if (['signup', 'setup', 'invite-new', 'reset'].includes(mode) && (d.password || '').length < 8) return err('A senha precisa ter 8 caracteres ou mais');
   if (['login', 'invite-login'].includes(mode) && !d.password) return err('Digite a senha');
   if (mode === 'mfa' && !/^\d{6}$/.test(d.code || '')) return err('Digite os 6 números do código');
+  if (['signup', 'setup'].includes(mode) && state.info.captcha !== false && !/^-?\d+$/.test((d.captchaAnswer || '').trim())) return err('Responda a conta da verificação');
   btn.classList.add('load'); btn.disabled = true;
   const stop = () => { btn.classList.remove('load'); btn.disabled = false; };
   try {
@@ -108,7 +117,7 @@ async function submit(e) {
     }
     if (mode === 'signup' || mode === 'setup' || mode === 'invite-new') {
       const r = await post('/api/auth/signup', { name: d.name, email: mode === 'invite-new' ? state.info.invite.email : d.email, password: d.password,
-        companyName: d.companyName, key: d.key, remember: d.remember, invite: mode === 'invite-new' ? state.info.invite.token : undefined });
+        companyName: d.companyName, captchaToken: d.captchaToken, captchaAnswer: d.captchaAnswer, remember: d.remember, invite: mode === 'invite-new' ? state.info.invite.token : undefined });
       if (mode === 'invite-new') history.replaceState(null, '', location.pathname);
       return done(r.user);
     }
@@ -123,12 +132,13 @@ async function submit(e) {
       setMode('login'); note('<span class="lg-ok">Senha alterada.</span> Entre com a nova senha.');
       return;
     }
-  } catch (x) { stop(); err(x.message); }
+  } catch (x) { stop(); err(x.message); if (['signup', 'setup'].includes(mode)) loadCaptcha(); }
 }
 
 export function initLogin() {
   $('#lgF').addEventListener('submit', submit);
   $('#lgEye').onclick = () => { const i = $('#lgF [name=password]'); i.type = i.type === 'password' ? 'text' : 'password'; };
+  $('#lgCapNew').onclick = () => loadCaptcha();
   $('#lgForgot').onclick = () => { err(''); note(''); setMode('forgot'); };
   $('#lgF [name=password]').addEventListener('input', e => {
     if (!['signup', 'setup', 'reset', 'invite-new'].includes(state.mode)) return;

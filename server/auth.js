@@ -8,6 +8,7 @@ const { createCompany } = require('./seed');
 const totp = require('./totp');
 const mail = require('./mail');
 const audit = require('./audit');
+const captcha = require('./captcha');
 
 const COOKIE = 'bout_one';
 const LONG_DAYS = 30, SHORT_HOURS = 12;
@@ -17,11 +18,10 @@ const hashPw = (pw, salt) => crypto.scryptSync(String(pw), salt, 64).toString('h
 const pwOk = (pw, u) => { const a = Buffer.from(hashPw(pw, u.password_salt), 'hex'), b = Buffer.from(u.password_hash, 'hex'); return a.length === b.length && crypto.timingSafeEqual(a, b); };
 const newPw = pw => { const salt = crypto.randomBytes(16).toString('hex'); return { salt, hash: hashPw(pw, salt) }; };
 const env = () => ({ PUBLIC_URL: (process.env.PUBLIC_URL || '').replace(/\/$/, ''), APP_KEY: process.env.APP_KEY || '' });
-const safeEq = (a, b) => { const x = Buffer.from(String(a)), y = Buffer.from(String(b)); return x.length === y.length && crypto.timingSafeEqual(x, y); };
 
 const anyUser = () => !!D.get('SELECT 1 FROM users LIMIT 1');
 const signupOpen = () => process.env.ALLOW_SIGNUP === '1' || !anyUser();
-const needsKey = () => !anyUser() && !!env().APP_KEY && process.env.ALLOW_SIGNUP !== '1';
+const firstAccess = () => !anyUser();
 
 function pubUser(u) {
   return { id: u.id, name: u.name, email: u.email, emailVerified: !!u.email_verified_at, mfa: !!u.mfa_enabled_at, platformAdmin: !!u.is_platform_admin };
@@ -102,8 +102,13 @@ async function routes(req, res, p) {
 
   if (p === '/api/auth/me' && M === 'GET') {
     const s = session(req);
-    if (!s) return send(res, 401, { signupOpen: signupOpen(), needsKey: needsKey(), mail: mail.configured() });
+    if (!s) return send(res, 401, { signupOpen: signupOpen(), firstAccess: firstAccess(), captcha: captcha.enabled(), mail: mail.configured() });
     return send(res, 200, { user: pubUser(s.user), companies: userCompanies(s.user.id), activeCompanyId: s.active_company_id, mail: mail.configured(), canCreateCompany: signupOpen() || !!s.user.is_platform_admin });
+  }
+
+  if (p === '/api/auth/captcha' && M === 'GET') {
+    rateLimit('captcha:' + ip, 60, 15 * 6e4);
+    return send(res, 200, captcha.issue(), { 'cache-control': 'no-store' });
   }
 
   if (p === '/api/auth/signup' && M === 'POST') {
@@ -112,7 +117,7 @@ async function routes(req, res, p) {
     const inv = b.invite ? inviteByToken(b.invite) : null;
     if (b.invite && !inv) fail(400, 'Convite inválido ou expirado');
     if (!inv && !signupOpen()) fail(403, 'O cadastro de novas empresas está fechado. Peça um convite.');
-    if (!inv && needsKey() && !safeEq(b.key || '', env().APP_KEY)) fail(401, 'Chave do app (APP_KEY) incorreta');
+    if (!inv && !captcha.check(b.captchaToken, b.captchaAnswer)) fail(400, 'Resposta da verificação incorreta. Tente a nova conta.');
     const name = V.str(b.name, { name: 'Nome', required: true, max: 80 });
     const email = V.email(b.email);
     if (inv && inv.email.toLowerCase() !== email) fail(400, 'Use o mesmo e-mail que recebeu o convite');

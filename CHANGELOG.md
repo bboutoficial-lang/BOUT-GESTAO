@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.2.2] · 02/12/2026 · Primeiro acesso sem APP_KEY, com captcha
+### Alterado
+- O primeiro acesso e o cadastro de empresa não pedem mais a `APP_KEY`. No lugar, há uma verificação simples (conta matemática em imagem, com botão para gerar outra), feita pelo próprio servidor, sem serviço externo.
+### Adicionado
+- `server/captcha.js` e rota `GET /api/auth/captcha` (desafio assinado, expira em 10 min, uso único). Variável `CAPTCHA=off` só para testes.
+
 ## [0.2.1] · 01/12/2026 · Novo nome: BOUT Business
 ### Alterado
 - O aplicativo passa a se chamar **BOUT Business** (antes BOUT ONE) em login, página pública, menus, e-mails, PWA e documentação. Nomes internos (arquivo do banco `bout-one.db`, cookie de sessão) foram mantidos para não perder dados nem desconectar ninguém.

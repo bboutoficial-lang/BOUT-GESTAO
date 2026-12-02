@@ -12,7 +12,7 @@ async function startServer(env = {}, setup) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bout-one-'));
   if (setup) setup(dir);
   const port = portSeq++;
-  const proc = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', 'server.js'], { cwd: ROOT, env: { ...process.env, DATA_DIR: dir, PORT: String(port), PUBLIC_URL: `http://localhost:${port}`, APP_KEY: '', ALLOW_SIGNUP: '', RESEND_API_KEY: '', JOBS_ENABLED: '0', ASAAS_API_KEY: '', ASAAS_WEBHOOK_TOKEN: '', ...env }, stdio: ['ignore', 'pipe', 'pipe'] });
+  const proc = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', 'server.js'], { cwd: ROOT, env: { ...process.env, DATA_DIR: dir, PORT: String(port), PUBLIC_URL: `http://localhost:${port}`, APP_KEY: '', ALLOW_SIGNUP: '', RESEND_API_KEY: '', JOBS_ENABLED: '0', ASAAS_API_KEY: '', ASAAS_WEBHOOK_TOKEN: '', CAPTCHA: 'off', ...env }, stdio: ['ignore', 'pipe', 'pipe'] });
   let out = ''; proc.stdout.on('data', d => { out += d; }); proc.stderr.on('data', d => { out += d; });
   proc.unref(); proc.stdout.unref(); proc.stderr.unref(); // não segura o processo de teste
   for (let i = 0; i < 60; i++) { if (out.includes('BOUT Business em')) break; await new Promise(r => setTimeout(r, 100)); }
