@@ -62,3 +62,10 @@ create policy customers_tenant on customers
 
 ## Backups e recuperação
 `npm run backup` gera cópia consistente (`VACUUM INTO`) em `DATA_DIR/backups/`, verifica a integridade da cópia e mantém as 14 mais recentes. Para restaurar: pare o serviço, substitua `bout-one.db` pela cópia e inicie de novo. No Render, ative também os snapshots do disco.
+
+## BOUT IA (migration 005)
+| Tabela | Chave de empresa | Uso |
+|---|---|---|
+| `ai_conversations` | `company_id` | Conversas de cada pessoa com a BOUT IA (arquiváveis) |
+| `ai_messages` | `company_id` | Perguntas e respostas; `counted=1` marca a pergunta que consumiu crédito |
+| `companies.ai_monthly_limit` | — | Créditos sob medida (NULL = limite do plano em `plans.ai_monthly_limit`) |
