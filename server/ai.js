@@ -1,0 +1,240 @@
+'use strict';
+// BOUT IA: perguntas em português respondidas com os dados reais da empresa.
+// A IA (Anthropic) nunca acessa o banco diretamente: ela pede "ferramentas" e o servidor executa cada consulta
+// com as MESMAS regras do app (empresa ativa, módulo ativo e permissão da pessoa). Contas são feitas pelo servidor.
+// Créditos: 1 pergunta respondida = 1 crédito, renovados todo mês conforme o plano (ou limite sob medida da empresa).
+const D = require('./db');
+const { fail, readJson, ipOf, rateLimit, V } = require('./http');
+const { can, need } = require('./access');
+const audit = require('./audit');
+
+const cfg = () => ({
+  key: process.env.ANTHROPIC_API_KEY || '',
+  base: (process.env.ANTHROPIC_BASE_URL || 'https://api.anthropic.com').replace(/\/$/, ''),
+  model: process.env.AI_MODEL || 'claude-haiku-5-5',
+});
+const configured = () => !!cfg().key;
+const FALLBACK_LIMIT = 300; // Enterprise sem limite definido no Painel BOUT
+const TZ_OFFSET = -3 * 36e5; // meses contados no horário de Brasília
+const localNow = () => new Date(Date.now() + TZ_OFFSET);
+const monthStartUtc = () => { const n = localNow(); return new Date(Date.UTC(n.getUTCFullYear(), n.getUTCMonth(), 1) - TZ_OFFSET).toISOString(); };
+const nextMonthLabel = () => { const n = localNow(); const d = new Date(Date.UTC(n.getUTCFullYear(), n.getUTCMonth() + 1, 1)); return d.toISOString().slice(0, 10).split('-').reverse().join('/'); };
+const today = () => localNow().toISOString().slice(0, 10);
+
+/* ---------- créditos ---------- */
+function limitOf(companyId) {
+  const c = D.get('SELECT ai_monthly_limit FROM companies WHERE id=?', companyId);
+  if (c && c.ai_monthly_limit != null) return c.ai_monthly_limit;
+  const p = D.get('SELECT p.id, p.ai_monthly_limit FROM subscriptions s JOIN plans p ON p.id=s.plan_id WHERE s.company_id=?', companyId);
+  if (!p) return 0;
+  return p.ai_monthly_limit != null ? p.ai_monthly_limit : p.id === 'enterprise' ? FALLBACK_LIMIT : 0;
+}
+const usedOf = companyId => D.get('SELECT count(*) n FROM ai_messages WHERE company_id=? AND counted=1 AND created_at >= ?', companyId, monthStartUtc()).n;
+const credits = companyId => { const limit = limitOf(companyId), used = usedOf(companyId); return { limit, used, left: Math.max(0, limit - used), renews: nextMonthLabel() }; };
+
+/* ---------- calculadora segura (sem eval) ---------- */
+function calc(expr) {
+  const src = String(expr || '').replace(/,/g, '.').replace(/\s+/g, '');
+  if (!src || src.length > 200 || !/^[\d.+\-*/()%^]+$/.test(src)) throw new Error('Expressão inválida: use números e + - * / ( ) % ^');
+  let i = 0;
+  const peek = () => src[i], eat = ch => { if (src[i] === ch) { i++; return true; } return false; };
+  function num() {
+    const m = /^\d+(\.\d+)?|^\.\d+/.exec(src.slice(i)); if (!m) throw new Error('Número esperado');
+    i += m[0].length; let v = Number(m[0]);
+    if (eat('%')) v /= 100; // 10% = 0,1
+    return v;
+  }
+  function atom() {
+    if (eat('-')) return -atom();
+    if (eat('+')) return atom();
+    if (eat('(')) { const v = add(); if (!eat(')')) throw new Error('Parêntese sem fechar'); return v; }
+    return num();
+  }
+  function pow() { const b = atom(); return eat('^') ? Math.pow(b, pow()) : b; }
+  function mul() { let v = pow(); for (;;) { if (eat('*')) v *= pow(); else if (eat('/')) { const d = pow(); if (d === 0) throw new Error('Divisão por zero'); v /= d; } else return v; } }
+  function add() { let v = mul(); for (;;) { if (eat('+')) v += mul(); else if (eat('-')) v -= mul(); else return v; } }
+  const v = add(); if (i !== src.length || peek() !== undefined) throw new Error('Expressão inválida');
+  if (!Number.isFinite(v)) throw new Error('Resultado inválido');
+  return Math.round(v * 1e6) / 1e6;
+}
+
+/* ---------- ferramentas (cada uma checa módulo + permissão da pessoa) ---------- */
+const taskScope = ctx => (can(ctx, 'tasks.view_all') ? { sql: '', args: [] } : { sql: ' AND (t.assignee_user_id=? OR t.created_by=?)', args: [ctx.user.id, ctx.user.id] });
+const TOOLS = [
+  { name: 'resumo_empresa', perm: null,
+    description: 'Números gerais da empresa: clientes ativos, novos clientes no mês, tarefas abertas, atrasadas e concluídas no mês. Use para perguntas gerais ("como está a empresa?").',
+    input_schema: { type: 'object', properties: {} },
+    run(ctx) {
+      const cid = ctx.company.id, out = { empresa: ctx.company.name, hoje: today() }, m = monthStartUtc();
+      if (can(ctx, 'customers.view')) out.clientes = { ativos: D.get('SELECT count(*) n FROM customers WHERE company_id=? AND archived_at IS NULL', cid).n, novos_no_mes: D.get('SELECT count(*) n FROM customers WHERE company_id=? AND created_at >= ?', cid, m).n };
+      if (can(ctx, 'tasks.view')) {
+        const s = taskScope(ctx), base = `FROM tasks t WHERE t.company_id=? AND t.archived_at IS NULL${s.sql}`, a = [cid, ...s.args];
+        out.tarefas = { escopo: can(ctx, 'tasks.view_all') ? 'equipe toda' : 'só as suas',
+          abertas: D.get(`SELECT count(*) n ${base} AND t.status IN ('open','in_progress')`, ...a).n,
+          atrasadas: D.get(`SELECT count(*) n ${base} AND t.status IN ('open','in_progress') AND t.due_date < ?`, ...a, today()).n,
+          concluidas_no_mes: D.get(`SELECT count(*) n ${base} AND t.status='done' AND t.completed_at >= ?`, ...a, m).n };
+      }
+      return out;
+    } },
+  { name: 'buscar_clientes', perm: 'customers.view',
+    description: 'Lista ou procura clientes por nome, e-mail, telefone ou documento. Sem termo, traz os mais recentes. Também informa o total.',
+    input_schema: { type: 'object', properties: { termo: { type: 'string', description: 'Parte do nome, e-mail, telefone ou documento' }, limite: { type: 'integer', minimum: 1, maximum: 20 } } },
+    run(ctx, i) {
+      const cid = ctx.company.id, lim = Math.min(20, Math.max(1, parseInt(i.limite, 10) || 10)), t = String(i.termo || '').trim().slice(0, 80);
+      const where = 'company_id=? AND archived_at IS NULL' + (t ? ' AND (name LIKE ? OR email LIKE ? OR phone LIKE ? OR document LIKE ?)' : '');
+      const a = t ? [cid, `%${t}%`, `%${t}%`, `%${t}%`, `%${t}%`] : [cid];
+      return { total: D.get(`SELECT count(*) n FROM customers WHERE ${where}`, ...a).n,
+        clientes: D.all(`SELECT name AS nome, email, phone AS telefone, substr(created_at,1,10) AS cadastrado_em FROM customers WHERE ${where} ORDER BY created_at DESC LIMIT ?`, ...a, lim) };
+    } },
+  { name: 'listar_tarefas', perm: 'tasks.view',
+    description: 'Lista tarefas. filtro: "abertas", "atrasadas", "hoje" (vencem hoje), "semana" (próximos 7 dias), "minhas" (abertas e atribuídas a quem pergunta) ou "concluidas" (concluídas no mês).',
+    input_schema: { type: 'object', properties: { filtro: { type: 'string', enum: ['abertas', 'atrasadas', 'hoje', 'semana', 'minhas', 'concluidas'] }, limite: { type: 'integer', minimum: 1, maximum: 30 } }, required: ['filtro'] },
+    run(ctx, i) {
+      const s = taskScope(ctx), t = today(), lim = Math.min(30, Math.max(1, parseInt(i.limite, 10) || 15));
+      let where = `t.company_id=? AND t.archived_at IS NULL${s.sql}`; const a = [ctx.company.id, ...s.args];
+      const open = " AND t.status IN ('open','in_progress')";
+      const f = i.filtro;
+      if (f === 'abertas') where += open;
+      else if (f === 'atrasadas') { where += open + ' AND t.due_date < ?'; a.push(t); }
+      else if (f === 'hoje') { where += open + ' AND t.due_date = ?'; a.push(t); }
+      else if (f === 'semana') { where += open + ' AND t.due_date BETWEEN ? AND ?'; a.push(t, new Date(Date.parse(t) + 6 * 864e5).toISOString().slice(0, 10)); }
+      else if (f === 'minhas') { where += open + ' AND t.assignee_user_id=?'; a.push(ctx.user.id); }
+      else if (f === 'concluidas') { where += " AND t.status='done' AND t.completed_at >= ?"; a.push(monthStartUtc()); }
+      else throw new Error('Filtro inválido');
+      return { hoje: t, escopo: can(ctx, 'tasks.view_all') ? 'equipe toda' : 'só as suas', total: D.get(`SELECT count(*) n FROM tasks t WHERE ${where}`, ...a).n,
+        tarefas: D.all(`SELECT t.title AS titulo, t.status, t.priority AS prioridade, t.due_date AS prazo, u.name AS responsavel, c.name AS cliente
+          FROM tasks t LEFT JOIN users u ON u.id=t.assignee_user_id LEFT JOIN customers c ON c.id=t.customer_id WHERE ${where}
+          ORDER BY t.due_date IS NULL, t.due_date LIMIT ?`, ...a, lim) };
+    } },
+  { name: 'meu_dia', perm: 'my_day.view',
+    description: 'O dia de quem pergunta: tarefas atrasadas, que vencem hoje, concluídas hoje e anotações pendentes.',
+    input_schema: { type: 'object', properties: {} },
+    run(ctx) {
+      const cid = ctx.company.id, uid = ctx.user.id, t = today();
+      const q = cond => D.all(`SELECT title AS titulo, priority AS prioridade, due_date AS prazo FROM tasks WHERE company_id=? AND assignee_user_id=? AND archived_at IS NULL AND ${cond} LIMIT 20`, cid, uid, t);
+      return { hoje: t, atrasadas: q("status IN ('open','in_progress') AND due_date < ?"), vencem_hoje: q("status IN ('open','in_progress') AND due_date = ?"),
+        concluidas_hoje: D.get("SELECT count(*) n FROM tasks WHERE company_id=? AND assignee_user_id=? AND status='done' AND substr(completed_at,1,10)=?", cid, uid, t).n,
+        anotacoes_pendentes: D.all('SELECT body AS texto FROM user_notes WHERE company_id=? AND user_id=? AND done_at IS NULL ORDER BY created_at DESC LIMIT 10', cid, uid).map(r => r.texto) };
+    } },
+  { name: 'calcular', perm: null,
+    description: 'Calcula uma expressão matemática com precisão. SEMPRE use para qualquer conta (somas, médias, porcentagens, margem, lucro, comparações). Aceita + - * / ( ) ^ e % (10% = 0,1). Use ponto ou vírgula como decimal.',
+    input_schema: { type: 'object', properties: { expressao: { type: 'string', description: 'Ex.: (1500-900)/1500*100' } }, required: ['expressao'] },
+    run(ctx, i) { return { expressao: i.expressao, resultado: calc(i.expressao) }; } },
+];
+const MODULE_OF = { 'customers.view': 'customers', 'tasks.view': 'tasks', 'my_day.view': 'my_day' };
+const toolsFor = ctx => TOOLS.filter(t => !t.perm || (can(ctx, t.perm) && ctx.modules.active.has(MODULE_OF[t.perm])));
+
+function systemPrompt(ctx, tools) {
+  const mods = [...ctx.modules.active].join(', ');
+  return `Você é a BOUT IA, assistente do BOUT Business (sistema de gestão da BOUT Marketing & Consulting).
+Responda sempre em português do Brasil, de forma curta, clara e prática, para alguém que não é técnico.
+Empresa: ${ctx.company.name}. Pessoa: ${ctx.user.name} (${ctx.membership.role_name}). Hoje é ${today().split('-').reverse().join('/')} (horário de Brasília).
+Módulos ativos: ${mods || 'nenhum'}. Ferramentas que você pode usar: ${tools.map(t => t.name).join(', ')}.
+Regras:
+- Use SOMENTE dados obtidos pelas ferramentas. Nunca invente números, nomes, datas ou valores.
+- Para QUALQUER conta, use a ferramenta "calcular" e mostre o resultado dela.
+- Se a pergunta for sobre algo que ainda não existe no app (agenda/agendamentos, financeiro, estoque, vendas, etc.) ou que a pessoa não tem permissão de ver, diga isso com honestidade e explique o que você consegue responder hoje.
+- Você só consulta e explica. Não diga que criou, alterou ou apagou nada.
+- Valores em reais no formato R$ 1.234,56. Datas no formato dd/mm/aaaa.`;
+}
+
+async function anthropic(body) {
+  const c = cfg();
+  let r;
+  try {
+    r = await fetch(c.base + '/v1/messages', { method: 'POST', headers: { 'x-api-key': c.key, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' }, body: JSON.stringify({ model: c.model, max_tokens: 1024, ...body }), signal: AbortSignal.timeout(60000) });
+  } catch (e) { fail(502, 'A BOUT IA não respondeu agora. Tente de novo em instantes (nenhum crédito foi usado).'); }
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok) { console.error('[ai]', r.status, data.error && data.error.message); fail(502, 'A BOUT IA está indisponível no momento. Nenhum crédito foi usado.'); }
+  return data;
+}
+
+// Executa a conversa com ferramentas (máx. 6 rodadas). Retorna texto final, ferramentas usadas e tokens.
+async function answer(ctx, history, question) {
+  const tools = toolsFor(ctx);
+  const messages = [...history, { role: 'user', content: question }];
+  const used = []; let tin = 0, tout = 0;
+  for (let round = 0; round < 6; round++) {
+    const res = await anthropic({ system: systemPrompt(ctx, tools), tools: tools.map(({ name, description, input_schema }) => ({ name, description, input_schema })), messages });
+    tin += (res.usage && res.usage.input_tokens) || 0; tout += (res.usage && res.usage.output_tokens) || 0;
+    const content = Array.isArray(res.content) ? res.content : [];
+    const calls = content.filter(b => b.type === 'tool_use');
+    if (res.stop_reason !== 'tool_use' || !calls.length) {
+      const text = content.filter(b => b.type === 'text').map(b => b.text).join('\n').trim();
+      if (!text) fail(502, 'A BOUT IA não conseguiu responder. Nenhum crédito foi usado.');
+      return { text: text.slice(0, 8000), used, tin, tout };
+    }
+    messages.push({ role: 'assistant', content });
+    const results = calls.map(call => {
+      const tool = tools.find(t => t.name === call.name);
+      let out, isError = false;
+      try { if (!tool) throw new Error('Ferramenta não disponível para esta pessoa'); out = tool.run(ctx, call.input || {}); used.push(call.name); }
+      catch (e) { out = { erro: e.message }; isError = true; }
+      return { type: 'tool_result', tool_use_id: call.id, content: JSON.stringify(out).slice(0, 20000), ...(isError ? { is_error: true } : {}) };
+    });
+    messages.push({ role: 'user', content: results });
+  }
+  fail(502, 'A pergunta ficou complexa demais. Tente dividir em partes (nenhum crédito foi usado).');
+}
+
+/* ---------- rotas ---------- */
+function register(on) {
+  const convOf = (ctx, id) => { const c = D.get('SELECT * FROM ai_conversations WHERE id=? AND company_id=? AND user_id=? AND archived_at IS NULL', id, ctx.company.id, ctx.user.id); if (!c) fail(404, 'Conversa não encontrada'); return c; };
+
+  on('GET', '/ai', ctx => {
+    need(ctx, 'ai.use');
+    return { configured: configured(), credits: credits(ctx.company.id), tools: toolsFor(ctx).map(t => t.name),
+      conversations: D.all('SELECT id, title, updated_at FROM ai_conversations WHERE company_id=? AND user_id=? AND archived_at IS NULL ORDER BY updated_at DESC LIMIT 30', ctx.company.id, ctx.user.id) };
+  });
+  on('GET', '/ai/conversations/:id', (ctx, req, P) => {
+    need(ctx, 'ai.use');
+    const c = convOf(ctx, P.id);
+    return { id: c.id, title: c.title, messages: D.all('SELECT id, role, content, tools_used, created_at FROM ai_messages WHERE conversation_id=? ORDER BY created_at, rowid', c.id)
+      .map(m => ({ ...m, tools_used: m.tools_used ? JSON.parse(m.tools_used) : [] })) };
+  });
+  on('POST', '/ai/conversations/:id/archive', (ctx, req, P) => {
+    need(ctx, 'ai.use');
+    const c = convOf(ctx, P.id);
+    D.run('UPDATE ai_conversations SET archived_at=?, updated_at=? WHERE id=?', D.now(), D.now(), c.id);
+    return { ok: true };
+  });
+  on('POST', '/ai/ask', async (ctx, req) => {
+    need(ctx, 'ai.use');
+    if (!configured()) fail(503, 'A BOUT IA ainda não foi configurada neste servidor.');
+    rateLimit('ai:' + ctx.user.id, 20, 6e4);
+    const b = await readJson(req);
+    const question = V.str(b.question, { name: 'Pergunta', required: true, min: 2, max: 2000 });
+    const cr = credits(ctx.company.id);
+    if (cr.left <= 0) fail(402, `Os créditos da BOUT IA deste mês acabaram (${cr.limit} perguntas). Eles renovam em ${cr.renews}.`);
+    const conv = b.conversationId ? convOf(ctx, String(b.conversationId)) : null;
+    const history = conv ? D.all('SELECT role, content FROM ai_messages WHERE conversation_id=? ORDER BY created_at DESC, rowid DESC LIMIT 10', conv.id).reverse().map(m => ({ role: m.role, content: m.content })) : [];
+    const r = await answer(ctx, history, question);
+    // Grava só depois da resposta: o crédito é consumido apenas por pergunta respondida
+    const out = D.tx(() => {
+      if (usedOf(ctx.company.id) >= limitOf(ctx.company.id)) fail(402, 'Os créditos da BOUT IA deste mês acabaram.');
+      const t = D.now(); let cid = conv && conv.id;
+      if (!cid) { cid = D.uuid(); D.run('INSERT INTO ai_conversations (id, company_id, user_id, title, created_at, updated_at) VALUES (?,?,?,?,?,?)', cid, ctx.company.id, ctx.user.id, question.replace(/\s+/g, ' ').slice(0, 80), t, t); }
+      else D.run('UPDATE ai_conversations SET updated_at=? WHERE id=?', t, cid);
+      D.run('INSERT INTO ai_messages (id, company_id, conversation_id, user_id, role, content, counted, created_at) VALUES (?,?,?,?,?,?,1,?)', D.uuid(), ctx.company.id, cid, ctx.user.id, 'user', question, t);
+      const aid = D.uuid();
+      D.run('INSERT INTO ai_messages (id, company_id, conversation_id, user_id, role, content, counted, tools_used, tokens_in, tokens_out, created_at) VALUES (?,?,?,?,?,?,0,?,?,?,?)',
+        aid, ctx.company.id, cid, ctx.user.id, 'assistant', r.text, JSON.stringify([...new Set(r.used)]), r.tin, r.tout, new Date(Date.now() + 1).toISOString());
+      return { conversationId: cid, message: { id: aid, role: 'assistant', content: r.text, tools_used: [...new Set(r.used)] } };
+    });
+    return { ...out, credits: credits(ctx.company.id) };
+  });
+
+  // Painel BOUT: créditos sob medida por empresa (Enterprise ou ajuste comercial)
+  on('PUT', '/admin/companies/:id/ai-limit', async (ctx, req, P) => {
+    if (!ctx.user.is_platform_admin) fail(403, 'Área exclusiva da equipe BOUT');
+    const co = D.get('SELECT id, ai_monthly_limit FROM companies WHERE id=?', P.id); if (!co) fail(404, 'Empresa não encontrada');
+    const b = await readJson(req);
+    let v = null;
+    if (b.limit !== null && b.limit !== '' && b.limit !== undefined) { v = Number(b.limit); if (!Number.isInteger(v) || v < 0 || v > 100000) fail(400, 'Informe um número de perguntas entre 0 e 100.000, ou deixe vazio para usar o do plano'); }
+    D.run('UPDATE companies SET ai_monthly_limit=?, updated_at=? WHERE id=?', v, D.now(), co.id);
+    audit.log({ companyId: co.id, userId: ctx.user.id, action: 'ai_limit', entity: 'company', entityId: co.id, ip: ipOf(req), changes: { ai_monthly_limit: [co.ai_monthly_limit, v] } });
+    return { ok: true, credits: credits(co.id) };
+  });
+}
+
+module.exports = { register, credits, calc, configured };

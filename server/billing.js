@@ -229,9 +229,11 @@ function register(on) {
   const admin = ctx => { if (!ctx.user.is_platform_admin) fail(403, 'Área exclusiva da equipe BOUT'); };
   on('GET', '/admin/overview', ctx => {
     admin(ctx);
-    const all = D.all(`SELECT c.id, c.name, c.segment, c.created_at, c.archived_at, s.plan_id, p.name AS plan, p.price_cents, s.status, s.gateway_subscription_id IS NOT NULL AND s.canceled_at IS NULL AS recurring,
+    const all = D.all(`SELECT c.id, c.name, c.segment, c.created_at, c.archived_at, c.ai_monthly_limit AS ai_custom, s.plan_id, p.name AS plan, p.price_cents, s.status, s.gateway_subscription_id IS NOT NULL AND s.canceled_at IS NULL AS recurring,
       s.past_due_since, (SELECT count(*) FROM memberships m WHERE m.company_id=c.id AND m.status='active') AS members, bp.legal_name IS NOT NULL AS has_profile
       FROM companies c JOIN subscriptions s ON s.company_id=c.id JOIN plans p ON p.id=s.plan_id LEFT JOIN billing_profiles bp ON bp.company_id=c.id ORDER BY c.created_at DESC`);
+    const ai = require('./ai');
+    for (const c of all) c.ai = ai.credits(c.id);
     const companies = all.filter(c => !c.archived_at), archived = all.filter(c => c.archived_at);
     const paying = companies.filter(c => c.status === 'active' && c.recurring && c.price_cents);
     const mrr = paying.reduce((a, c) => a + c.price_cents, 0);

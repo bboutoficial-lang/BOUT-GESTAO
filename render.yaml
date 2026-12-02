@@ -37,6 +37,8 @@ services:
         generateValue: true
       - key: GOOGLE_SITE_VERIFICATION
         sync: false
+      - key: ANTHROPIC_API_KEY
+        sync: false
       - key: CONTACT_WHATSAPP
         sync: false
       - key: CONTACT_EMAIL

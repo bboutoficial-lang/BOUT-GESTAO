@@ -716,6 +716,7 @@ on('GET', '/audit', (ctx, req) => {
 /* ================= pagamentos e Painel BOUT ================= */
 require('./billing').register(on);
 require('./jobs').register(on);
+require('./ai').register(on);
 
 /* ================= despacho ================= */
 async function handle(req, res, p) {

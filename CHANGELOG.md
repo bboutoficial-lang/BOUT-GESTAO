@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.3.0] · 02/12/2026 · BOUT IA
+### Adicionado
+- Módulo **BOUT IA** (`intelligence`), em todos os planos, com créditos mensais: START 30, ESSENTIAL 100, GROWTH 300 perguntas; ENTERPRISE sob medida (Painel BOUT › Créditos IA). Migration `005_ai`.
+- A IA responde com os dados reais da empresa por meio de ferramentas executadas no servidor com as permissões de quem pergunta: resumo da empresa, clientes, tarefas, Meu Dia e calculadora exata (`server/ai.js`).
+- Página `#/ia` com conversas, sugestões e contador de créditos; botão da BOUT IA na barra superior. Permissão `ai.use`.
+- 1 pergunta respondida = 1 crédito; erro não consome crédito; créditos renovam no dia 1 (horário de Brasília).
+- Variáveis `ANTHROPIC_API_KEY` e `AI_MODEL` (padrão `claude-haiku-5-5`).
+
 ## [0.2.4] · 02/12/2026 · Cobrança automática no cartão
 ### Adicionado
 - Na assinatura, a empresa escolhe **Cartão de crédito automático** (Asaas `CREDIT_CARD`: o cartão é informado uma vez na página do Asaas e as mensalidades seguintes são cobradas sozinhas) ou **Pix, boleto ou cartão a cada mês** (`UNDEFINED`). Migration `004_card_auto`.

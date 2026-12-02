@@ -9,12 +9,13 @@ export const ROUTES = [
   { path: 'meu-dia', title: 'Meu Dia', icon: 'sun', module: 'my_day', perm: 'my_day.view', load: () => import('./pages/meu-dia.js') },
   { path: 'clientes', title: 'Clientes', icon: 'users', module: 'customers', perm: 'customers.view', load: () => import('./pages/clientes.js') },
   { path: 'tarefas', title: 'Tarefas', icon: 'check-square', module: 'tasks', perm: 'tasks.view', load: () => import('./pages/tarefas.js') },
+  { path: 'ia', title: 'BOUT IA', icon: 'sparkles', module: 'intelligence', perm: 'ai.use', load: () => import('./pages/ia.js') },
   { path: 'modulos', title: 'Módulos', icon: 'grid', fixed: true, load: () => import('./pages/modulos.js') },
   { path: 'configuracoes', title: 'Configurações', icon: 'settings', fixed: true, load: () => import('./pages/configuracoes.js') },
   { path: 'ajuda', title: 'Central de ajuda', icon: 'help-circle', fixed: true, load: () => import('./pages/ajuda.js') },
   { path: 'admin', title: 'Painel BOUT', icon: 'shield', admin: true, load: () => import('./pages/admin.js') },
 ];
-const MAIN_NAV = ['inicio', 'meu-dia', 'clientes', 'tarefas'];
+const MAIN_NAV = ['inicio', 'meu-dia', 'clientes', 'tarefas', 'ia'];
 
 export const S = { boot: null };
 let root, cleanup = null, renderSeq = 0;
@@ -130,6 +131,7 @@ export function renderShell() {
         <button class="icon-btn collapse-btn" id="colBtn" aria-label="${p.collapsed ? 'Expandir menu' : 'Recolher menu'}" title="Recolher menu">${icon('panel-left')}</button>
         <h1 id="pageTitle"></h1>
         <button class="search-btn" id="searchBtn" aria-label="Buscar (Ctrl+K)">${icon('search')}<span>Buscar ou ir para…</span><kbd>${/Mac|iPhone|iPad/.test(navigator.platform) ? '⌘' : 'Ctrl'} K</kbd></button>
+        ${routeOk(routeBy('ia')) ? `<a class="icon-btn" href="#/ia" aria-label="Pergunte à BOUT IA" title="Pergunte à BOUT IA">${icon('sparkles')}</a>` : ''}
         ${quickActions().length ? `<button class="icon-btn" id="qaBtn" aria-label="Ações rápidas" title="Ações rápidas">${icon('plus')}</button>` : ''}
         <button class="icon-btn" id="bellBtn" aria-label="Notificações">${icon('bell')}${b.unread ? `<span class="dot">${b.unread > 9 ? '9+' : b.unread}</span>` : ''}</button>
         <button class="avatar" id="meBtn" aria-label="Sua conta">${esc(initials(b.user.name))}</button>
