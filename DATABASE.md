@@ -143,3 +143,12 @@ Gatilhos `sch_appt_conflict_ins/upd` impedem, no próprio banco, dois agendament
 | `prj_checklist` / `prj_comments` / `prj_attachments` | `company_id` | Checklist, comentários e arquivos (base64, até 3 MB) da tarefa |
 | `prj_events` | `company_id` | Histórico de projetos e tarefas (trigger impede alteração) |
 
+## BOUT People (migration 014)
+| Tabela | Escopo | Conteúdo |
+|---|---|---|
+| `ppl_positions` | `company_id` | Cargos com área, funções e responsabilidades |
+| `ppl_employees` | `company_id` | Colaboradores: cargo, gestor direto (organograma), usuário ligado (único), situação, vínculo, jornada, disponibilidade, comissão padrão (centésimos de %) |
+| `ppl_goals` | `company_id` | Metas individuais (`employee_id`) ou coletivas (nulo), alvo e realizado inteiros |
+| `ppl_commissions` | `company_id` | Comissões, repasses e bônus; `fin_entry_id` único ao pagar |
+| `ppl_meetings` / `ppl_feedbacks` / `ppl_trainings` | `company_id` | Reuniões individuais, feedbacks e treinamentos com validade |
+

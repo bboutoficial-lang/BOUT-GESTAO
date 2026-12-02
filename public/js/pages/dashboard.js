@@ -28,6 +28,7 @@ const CARDS = {
   followups: { t: 'Follow-ups', ic: 'bell', size: 2, ...CRM },
   appointments: { t: 'Próximos agendamentos', ic: 'calendar', size: 2, module: 'schedule', moduleName: 'BOUT Schedule', fperm: 'schedule.view' },
   projects: { t: 'Projetos', ic: 'folder-kanban', size: 2, module: 'projects', moduleName: 'BOUT Projects', fperm: 'projects.view' },
+  people: { t: 'Equipe', ic: 'id-card', size: 1, module: 'people', moduleName: 'BOUT People', fperm: 'people.view' },
   service_orders: { t: 'Ordens de serviço', ic: 'wrench', size: 2, module: 'operations', moduleName: 'BOUT Operations', fperm: 'operations.view' },
   stock_low: { t: 'Estoque abaixo do mínimo', ic: 'package', size: 2, module: 'stock', moduleName: 'BOUT Stock', fperm: 'stock.view' },
   kpis: { t: 'Indicadores de desempenho', ic: 'bar-chart', size: 2, ...FUT('reports', 'BOUT Reports') },
@@ -57,7 +58,7 @@ export default async function render({ root, app }) {
   const finOn = moduleActive('finance') && can('finance.view');
   const schOn = moduleActive('schedule') && can('schedule.view');
   const crmOn = moduleActive('crm') && can('crm.view'), stkOn = moduleActive('stock') && can('stock.view');
-  const defaults = [...(schOn ? ['appointments'] : []), ...(crmOn ? ['sales', 'conversion', 'followups'] : []), ...(finOn ? ['revenue', 'net_profit', 'payables', 'receivables', 'cash_flow'] : []), ...(stkOn ? ['stock_low'] : []), ...(moduleActive('operations') && can('operations.view') ? ['service_orders'] : []), ...(moduleActive('projects') && can('projects.view') ? ['projects'] : []), ...DEFAULT];
+  const defaults = [...(schOn ? ['appointments'] : []), ...(crmOn ? ['sales', 'conversion', 'followups'] : []), ...(finOn ? ['revenue', 'net_profit', 'payables', 'receivables', 'cash_flow'] : []), ...(stkOn ? ['stock_low'] : []), ...(moduleActive('operations') && can('operations.view') ? ['service_orders'] : []), ...(moduleActive('projects') && can('projects.view') ? ['projects'] : []), ...(moduleActive('people') && can('people.view') ? ['people'] : []), ...DEFAULT];
   const cards = () => (pref.cards && pref.cards.length ? pref.cards : defaults).filter(visible);
   const save = async () => { try { S.boot.prefs.dashboard = await put('/preferences/dashboard', { cards: pref.cards || [], preset: pref.preset }); } catch (e) { toastError(e); } };
   const hour = new Date().getHours();
@@ -120,6 +121,10 @@ export default async function render({ root, app }) {
         const K = D.projects;
         return `<div class="card-h">${icon(c.ic)}<h3>${esc(c.t)}</h3>${K.late_tasks ? `<span class="badge destructive">${K.late_tasks} atrasada${K.late_tasks > 1 ? 's' : ''}</span>` : ''}<a class="hint" href="#/projetos">ver todos</a></div>
           ${K.projects.length ? `<div class="list">${K.projects.map(p => `<a href="#/projetos?id=${p.id}"><span class="t1">${esc(p.name)}</span><span class="hint ${p.late ? 'dn' : ''}">${p.due_date ? fmtDate(p.due_date) : ''}</span><b class="num">${p.pct}%</b></a>`).join('')}</div>` : empty('folder-kanban', 'Nenhum projeto em andamento', 'Crie projetos e acompanhe o progresso aqui.')}`;
+      }
+      case 'people': {
+        const K = D.people, n = Object.entries(K.employees).filter(([k]) => k !== 'terminated').reduce((a, [, v]) => a + v, 0);
+        return kpi(c, `<span class="num">${n}</span>`, `<span>${K.goals_done}/${K.goals_active} metas atingidas${K.trainings_expired ? ` · <span class="dn">${K.trainings_expired} treinamento(s) vencido(s)</span>` : ''}</span>`);
       }
       case 'service_orders': {
         const K = D.operations;

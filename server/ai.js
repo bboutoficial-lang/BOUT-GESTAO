@@ -183,6 +183,18 @@ const TOOLS = [
       const termo = String(i.termo || '').trim().slice(0, 80);
       return { projetos: require('./projects').listProjects(ctx, { status: termo ? 'all' : 'open', q: termo }).slice(0, 20).map(p => ({ nome: p.name, cliente: p.customer, responsavel: p.owner, situacao: p.status_label, prazo: p.due_date, atrasado: p.late, tarefas_total: p.progress.total, tarefas_concluidas: p.progress.done, tarefas_atrasadas: p.progress.late, progresso_pct: p.progress.pct })) };
     } },
+  { name: 'equipe', perm: 'people.view',
+    description: 'Equipe (BOUT People): colaboradores com cargo, área, gestor direto, situação, vínculo e jornada; metas atuais (individuais e coletivas, com alvo, realizado e % — valores em centavos quando o tipo é money); resumo com treinamentos vencidos e comissões pendentes (centavos). Com termo busca por nome, cargo ou área.',
+    input_schema: { type: 'object', properties: { termo: { type: 'string' } } },
+    run(ctx, i) {
+      const cid = ctx.company.id, t = String(i.termo || '').trim().slice(0, 80), Pp = require('./people'), today = Pp.today();
+      const emps = D.all(`SELECT e.name, e.status, e.contract, e.schedule, e.hire_date, p.name AS cargo, p.department AS area, m.name AS gestor FROM ppl_employees e LEFT JOIN ppl_positions p ON p.id=e.position_id LEFT JOIN ppl_employees m ON m.id=e.manager_id
+        WHERE e.company_id=? AND e.archived_at IS NULL${t ? ' AND (e.name LIKE ? OR p.name LIKE ? OR p.department LIKE ?)' : ''} ORDER BY e.name LIMIT 40`, cid, ...(t ? [`%${t}%`, `%${t}%`, `%${t}%`] : []));
+      const metas = D.all('SELECT g.title, g.unit, g.target_value, g.current_value, g.end_date, e.name AS colaborador FROM ppl_goals g LEFT JOIN ppl_employees e ON e.id=g.employee_id WHERE g.company_id=? AND g.archived_at IS NULL AND g.end_date >= ? LIMIT 30', cid, today)
+        .map(g => ({ ...g, colaborador: g.colaborador || 'Coletiva', pct: Math.round(g.current_value / g.target_value * 100) }));
+      const s = Pp.summary(ctx);
+      return { colaboradores: emps, metas, treinamentos_vencidos: s.trainings_expired, ...(can(ctx, 'people.pay') ? { comissoes_pendentes_centavos: s.commissions_pending_cents } : {}) };
+    } },
   { name: 'vendas_pdv', perm: 'pdv.manage',
     description: 'Vendas no balcão (BOUT PDV), valores em centavos e quantidades em milésimos: total vendido, número de vendas, ticket médio, descontos, devoluções, vendas por forma de pagamento, por vendedor (com comissão), por dia e produtos mais vendidos no período (padrão: mês atual).',
     input_schema: { type: 'object', properties: { de: { type: 'string', description: 'AAAA-MM-DD' }, ate: { type: 'string', description: 'AAAA-MM-DD' } } },
@@ -201,7 +213,7 @@ const TOOLS = [
     input_schema: { type: 'object', properties: { expressao: { type: 'string', description: 'Ex.: (1500-900)/1500*100' } }, required: ['expressao'] },
     run(ctx, i) { return { expressao: i.expressao, resultado: calc(i.expressao) }; } },
 ];
-const MODULE_OF = { 'customers.view': 'customers', 'tasks.view': 'tasks', 'my_day.view': 'my_day', 'finance.view': 'finance', 'schedule.view': 'schedule', 'crm.view': 'crm', 'stock.view': 'stock', 'pdv.manage': 'pdv', 'operations.view': 'operations', 'projects.view': 'projects' };
+const MODULE_OF = { 'customers.view': 'customers', 'tasks.view': 'tasks', 'my_day.view': 'my_day', 'finance.view': 'finance', 'schedule.view': 'schedule', 'crm.view': 'crm', 'stock.view': 'stock', 'pdv.manage': 'pdv', 'operations.view': 'operations', 'projects.view': 'projects', 'people.view': 'people' };
 const toolsFor = ctx => TOOLS.filter(t => !t.perm || (can(ctx, t.perm) && ctx.modules.active.has(MODULE_OF[t.perm])));
 
 function systemPrompt(ctx, tools) {

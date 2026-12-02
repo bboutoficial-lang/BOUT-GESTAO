@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.11.0] · 02/12/2026 · BOUT People
+### Adicionado
+- Módulo **BOUT People** (`#/pessoas`), plano GROWTH. Migration `014_people`; permissões `people.view`, `people.manage` (gestor) e `people.pay` (financeiro).
+- **Colaboradores** com cargo, gestor direto, situação (ativo, férias, afastado, desligado), vínculo, admissão, jornada, disponibilidade, horas por semana, comissão padrão e ligação opcional a um usuário do sistema.
+- **Cargos** com área, funções e responsabilidades. **Organograma** pelo gestor direto (sem ciclos; ao arquivar alguém, a equipe dele sobe para o gestor acima).
+- **Metas individuais e coletivas** (quantidade, valor ou percentual) com progresso.
+- **Comissões, repasses e bônus**: valor calculado pela base × percentual; o pagamento vira despesa paga no BOUT Finance (uma vez só); cancelamento.
+- **Reuniões individuais**, **feedbacks** e **treinamentos** com validade (vencidos geram recomendação no Início).
+- **Desempenho** dos últimos 90 dias: tarefas entregues, no prazo, abertas e atrasadas, histórico de entregas, vendas no PDV e OS entregues (quando esses módulos estão ativos) e metas.
+- Card "Equipe" no Início, ação rápida "Cadastrar colaborador" e consulta `equipe` na BOUT IA.
+
 ## [0.10.0] · 02/12/2026 · BOUT Projects
 ### Adicionado
 - Módulo **BOUT Projects** (`#/projetos`), plano START. Migration `013_projects` (novas colunas em `tasks`: projeto, tarefa principal, posição, início e recorrência); permissões `projects.view` e `projects.manage` (gestor, comercial, profissional, marketing).

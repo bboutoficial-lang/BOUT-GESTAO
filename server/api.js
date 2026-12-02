@@ -630,7 +630,7 @@ on('POST', '/notifications/read', async (ctx, req) => {
 
 /* ================= dashboard ================= */
 const CARD_IDS = ['customers_total', 'customers_new', 'tasks_open', 'tasks_overdue', 'tasks_done', 'customers_chart', 'tasks_priority', 'tasks_upcoming', 'recommendations',
-  'revenue', 'net_profit', 'margin', 'cash_flow', 'sales', 'goals', 'conversion', 'payables', 'receivables', 'appointments', 'followups', 'kpis', 'stock_low', 'service_orders', 'projects'];
+  'revenue', 'net_profit', 'margin', 'cash_flow', 'sales', 'goals', 'conversion', 'payables', 'receivables', 'appointments', 'followups', 'kpis', 'stock_low', 'service_orders', 'projects', 'people'];
 
 function period(q) {
   const parse = v => (/^\d{4}-\d{2}-\d{2}$/.test(v || '') ? v : null);
@@ -683,6 +683,7 @@ on('GET', '/dashboard', (ctx, req) => {
         WHERE a.company_id=? AND a.status IN ('scheduled','confirmed') AND a.ends_at >= ?${scopeSql} ORDER BY a.starts_at LIMIT 6`, cid, now, ...(mine || [])) };
   }
   if (can(ctx, 'stock.view')) out.data.stock = require('./stock').dashboardData(ctx);
+  if (can(ctx, 'people.view')) out.data.people = require('./people').summary(ctx);
   if (can(ctx, 'projects.view')) out.data.projects = require('./projects').dashboardData(ctx);
   if (can(ctx, 'operations.view')) out.data.operations = require('./operations').dashboardData(ctx);
   if (can(ctx, 'crm.view')) out.data.crm = require('./crm').dashboardData(ctx, P.from, P.to);
@@ -695,6 +696,8 @@ on('GET', '/dashboard', (ctx, req) => {
   if (df && df.receivables_overdue_count) rec.push({ tone: 'warning', title: `${df.receivables_overdue_count} recebimento${df.receivables_overdue_count > 1 ? 's' : ''} em atraso`, body: 'Cobre os clientes ou registre o recebimento.', link: '#/financeiro?aba=lancamentos&tipo=income&status=overdue' });
   const dst = out.data.stock;
   if (dst && dst.low_count) rec.push({ tone: 'warning', title: `${dst.low_count} produto${dst.low_count > 1 ? 's' : ''} abaixo do estoque mínimo`, body: 'Veja as sugestões de reposição e faça o pedido de compra.', link: '#/estoque?aba=relatorios' });
+  const dpp = out.data.people;
+  if (dpp && dpp.trainings_expired) rec.push({ tone: 'warning', title: `${dpp.trainings_expired} treinamento${dpp.trainings_expired > 1 ? 's' : ''} vencido${dpp.trainings_expired > 1 ? 's' : ''}`, body: 'Renove as certificações da equipe.', link: '#/pessoas' });
   const dpj = out.data.projects;
   if (dpj && dpj.late_tasks) rec.push({ tone: 'warning', title: `${dpj.late_tasks} tarefa${dpj.late_tasks > 1 ? 's' : ''} de projeto atrasada${dpj.late_tasks > 1 ? 's' : ''}`, body: 'Reveja prazos ou responsáveis no Kanban.', link: '#/projetos' });
   const dop = out.data.operations;
@@ -758,6 +761,7 @@ require('./stock').register(on);
 require('./pdv').register(on);
 require('./operations').register(on);
 require('./projects').register(on);
+require('./people').register(on);
 
 /* ================= despacho ================= */
 async function handle(req, res, p) {
