@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.16.0] · 02/12/2026 · BOUT Pet: fotos, acompanhamento pelo tutor e agendamento online
+### Adicionado
+- **Foto do pet** na ficha, na lista e nos cartões do quadro do dia (comprimida no navegador).
+- **Fotos do atendimento** (até 8, pela câmera do celular), retiráveis (arquivadas).
+- **Link de acompanhamento** `/acompanhar-pet/<código>` para o tutor: situação passo a passo (atualiza sozinha), serviço, horário e as fotos quando o pet fica pronto; sem telefone nem dados internos. Botões "Enviar link" e "Avisar tutor" (com o link das fotos) pelo WhatsApp.
+- **Agendamento online** `/petshop/<endereço>`: o tutor escolhe serviço, dia e horário livre (expediente por dia da semana, intervalo, atendimentos ao mesmo tempo e antecedência mínima configuráveis) e informa nome, WhatsApp e pet. Tutor reconhecido pelo telefone e pet pelo nome (nada é revelado ao visitante); se não existir, é cadastrado. Entra no quadro com a marca "Online". Link e QR Code na aba "Agendamento online".
+- Migration `019_pet_online`.
+
 ## [0.15.0] · 02/12/2026 · BOUT Restaurant: cardápio digital por QR, fotos e pedido pela mesa
 ### Adicionado
 - **Fotos dos pratos** no cardápio (comprimidas no navegador, JPG/PNG/WEBP até ~330 KB), servidas por `/api/public/cardapio-foto/<id>` com cache; aparecem no cardápio, no lançamento de pedidos e no cardápio digital.

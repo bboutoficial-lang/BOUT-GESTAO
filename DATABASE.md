@@ -183,3 +183,8 @@ Gatilhos `sch_appt_conflict_ins/upd` impedem, no próprio banco, dois agendament
 
 ## BOUT Restaurant · QR (migration 018)
 - `rst_items.photo_data` (data URL da foto), `rst_settings.menu_token` (link geral) e `qr_orders` (pedidos pelo QR ligados), `rst_tables.qr_token` (QR da mesa) e `call_at` (chamada de garçom), `rst_order_items.source` (`staff` ou `qr`).
+
+## BOUT Pet · online (migration 019)
+- `pet_pets.photo_data`, `pet_visits.track_token` (link do tutor) e `source` (`staff` ou `online`).
+- `pet_visit_photos` (`company_id`, atendimento, foto, `archived_at`).
+- `pet_settings` (`company_id` PK): agendamento online ligado, endereço (`slug` único), intervalo, atendimentos simultâneos, antecedência mínima, horários por dia da semana (JSON) e aviso.

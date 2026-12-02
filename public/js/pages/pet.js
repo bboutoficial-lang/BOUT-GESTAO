@@ -1,5 +1,6 @@
 // BOUT Pet: atendimentos do dia (banho, tosa, consulta...), pets por tutor, carteira de vacinas, lembretes e serviços.
 import { get, post, put } from '../api.js';
+import { qrSvg } from '../qr.js';
 import { $, $$, esc, icon, empty, errorBox, skeleton, drawer, modal, toast, toastError, busy, opts, badge, fmtDateFull, localToday, confirmDialog } from '../ui.js';
 
 const brl = c => (c === null || c === undefined ? '—' : (c / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }));
@@ -17,6 +18,29 @@ const TONE = { scheduled: 'neutral', checked_in: 'accent', in_progress: 'warning
 const COLS = ['scheduled', 'checked_in', 'in_progress', 'ready', 'delivered'];
 const ACT = { checked_in: 'Chegou', in_progress: 'Iniciar', ready: 'Pronto', delivered: 'Entregar', canceled: 'Cancelar', no_show: 'Não veio', scheduled: 'Reagendar' };
 const changed = () => window.dispatchEvent(new CustomEvent('bout:data'));
+const avatar = (id, upd) => `/api/public/pet-avatar/${id}?v=${encodeURIComponent(upd || '')}`;
+function compress(file) {
+  return new Promise((ok, bad) => {
+    if (!/^image\/(png|jpeg|webp)$/.test(file.type)) return bad(new Error('Use uma foto JPG, PNG ou WEBP'));
+    const img = new Image(), url = URL.createObjectURL(file);
+    img.onload = () => { const k = Math.min(1, 1000 / Math.max(img.width, img.height)), c = document.createElement('canvas'); c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+      c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); URL.revokeObjectURL(url); let q = 0.82, d = c.toDataURL('image/jpeg', q); while (d.length > 440000 && q > 0.4) { q -= 0.1; d = c.toDataURL('image/jpeg', q); } ok(d); };
+    img.onerror = () => { URL.revokeObjectURL(url); bad(new Error('Não foi possível ler a foto')); };
+    img.src = url;
+  });
+}
+const readyMsg = v => `Olá, ${v.tutor}! O(a) ${v.pet} já está pronto(a) para buscar. 🐾${v.track_url ? ` Veja as fotos: ${v.track_url}` : ''}`;
+function visitPhotos(v, S, done) {
+  const m = modal({ title: `Fotos · ${v.pet}`, size: 'lg', body: `<div id="ph">${skeleton(2)}</div>${S.can.manage ? `<label class="btn primary sm" style="margin-top:10px">${icon('upload')}Adicionar foto<input type="file" accept="image/png,image/jpeg,image/webp" capture="environment" multiple hidden data-f></label>` : ''}<p class="hint" style="margin-top:8px">O tutor vê as fotos no link de acompanhamento quando o pet fica pronto.</p>`, actions: '<button class="btn secondary" data-close>Fechar</button>' });
+  const load = async () => {
+    try { const r = await get(`/pet/visits/${v.id}/photos`); $('#ph', m.el).innerHTML = r.rows.length ? `<div class="grid g4">${r.rows.map(f => `<div style="position:relative"><img src="${f.url}" alt="" style="width:100%;aspect-ratio:1;object-fit:cover;border-radius:10px">${S.can.manage ? `<button class="icon-btn" data-x="${f.id}" aria-label="Retirar foto" style="position:absolute;top:4px;right:4px;background:var(--card)">${icon('trash')}</button>` : ''}</div>`).join('')}</div>` : '<p class="hint">Nenhuma foto ainda.</p>';
+      $$('[data-x]', m.el).forEach(b => b.onclick = async () => { try { await post(`/pet/visit-photos/${b.dataset.x}/archive`); load(); done && done(); } catch (x) { toastError(x); } }); }
+    catch (x) { toastError(x); }
+  };
+  const inp = $('[data-f]', m.el);
+  if (inp) inp.onchange = async e => { for (const file of e.target.files) { try { await post(`/pet/visits/${v.id}/photos`, { photo: await compress(file) }); } catch (x) { toastError(x); break; } } e.target.value = ''; load(); done && done(); };
+  load();
+}
 let SET = null;
 async function setup(force) { if (!SET || force) SET = await get('/pet/setup'); return SET; }
 
@@ -51,17 +75,23 @@ export async function openPet(app, id = null, onSaved, preset = {}) {
       <label class="field full"><span>Alergias</span><input class="input" name="allergies" maxlength="1000" value="${esc(p.allergies)}" placeholder="Ex.: shampoo com perfume, frango" ${dis}></label>
       <label class="field full"><span>Temperamento</span><input class="input" name="temperament" maxlength="500" value="${esc(p.temperament)}" placeholder="Ex.: medroso com secador, morde nas patas" ${dis}></label>
       <label class="field full"><span>Observações</span><textarea class="textarea" name="notes" maxlength="4000" ${dis}>${esc(p.notes)}</textarea></label>
+      <div class="field full"><span>Foto do pet</span><div class="row" style="gap:10px;align-items:center"><img data-ph src="${p.has_photo ? avatar(id, p.updated_at) : ''}" alt="" style="width:88px;height:88px;object-fit:cover;border-radius:50%;${p.has_photo ? '' : 'display:none'}">
+        ${M ? `<label class="btn secondary sm">${icon('upload')}Escolher foto<input type="file" accept="image/png,image/jpeg,image/webp" data-file hidden></label>${p.has_photo ? '<button type="button" class="btn secondary sm" data-rmph>Remover</button>' : ''}` : ''}</div></div>
     </form>
     ${id ? petDetail(p, S) : ''}</div>`,
     footer: M ? `${id ? `<button class="btn secondary" id="pArc">${icon('archive')}Arquivar</button><span class="grow"></span>` : ''}<button class="btn secondary" data-close>Fechar</button><button class="btn primary" id="pSave">Salvar</button>` : '<button class="btn secondary" data-close>Fechar</button>' });
   const f = $('#pF', d.el);
   if (M) tutorPicker($('#tutor', d.el), app, p.tutor || (p.customer_id && preset.tutor_name ? { id: p.customer_id, name: preset.tutor_name } : null));
   else $('#tutor', d.el).innerHTML = `<p>${esc(p.tutor ? p.tutor.name : '')}</p>`;
+  const fileIn = $('[data-file]', d.el), phImg = $('[data-ph]', d.el);
+  if (fileIn) fileIn.onchange = async e => { const file = e.target.files[0]; if (!file) return; try { const dta = await compress(file); f.dataset.photo = dta; phImg.src = dta; phImg.style.display = ''; } catch (x) { toastError(x); } };
+  const rmph = $('[data-rmph]', d.el); if (rmph) rmph.onclick = () => { f.dataset.photo = ''; phImg.style.display = 'none'; rmph.remove(); };
   const sv = $('#pSave', d.el);
   if (sv) sv.onclick = async ev => {
     const w = parseKg(f.weight.value); if (Number.isNaN(w)) return toast('Peso inválido', { tone: 'error' });
     const b = { name: f.name.value, species: f.species.value, customer_id: f.customer_id.value || null, breed: f.breed.value, size: f.size.value || null, sex: f.sex.value || null, birth_date: f.birth_date.value || null,
       weight_g: w, neutered: f.neutered.value === '' ? null : f.neutered.value, coat: f.coat.value, allergies: f.allergies.value, temperament: f.temperament.value, notes: f.notes.value };
+    if (f.dataset.photo !== undefined) b.photo = f.dataset.photo || null;
     busy(ev.currentTarget, true);
     try { if (id) await put('/pet/pets/' + id, b); else await post('/pet/pets', b); toast('Pet salvo'); d.close(); changed(); onSaved && onSaved(); }
     catch (x) { toastError(x); } finally { busy(ev.currentTarget, false); }
@@ -163,7 +193,7 @@ async function moveVisit(v, to, S, done) {
 /* ---------- página ---------- */
 export default async function render({ root, query, app, route }) {
   let S; try { S = await setup(true); } catch (e) { root.innerHTML = errorBox(e, false); return; }
-  const TABS = [['hoje', 'Atendimentos', 'calendar'], ['pets', 'Pets', 'paw-print'], ['lembretes', 'Vacinas e lembretes', 'bell'], ['servicos', 'Serviços', 'sliders']];
+  const TABS = [['hoje', 'Atendimentos', 'calendar'], ['pets', 'Pets', 'paw-print'], ['lembretes', 'Vacinas e lembretes', 'bell'], ['servicos', 'Serviços', 'sliders'], ...(S.can.settings ? [['online', 'Agendamento online', 'globe']] : [])];
   const st = { tab: TABS.some(t => t[0] === query.get('aba')) ? query.get('aba') : 'hoje', date: S.today, q: '' };
   root.innerHTML = `<div class="ph"><div><h2>${esc(app.label(route))}</h2><p>Banho, tosa e consultas do dia, pets por tutor, vacinas e pacotes.</p></div>
     <div class="actions">${S.can.manage ? `<button class="btn secondary" id="nP">${icon('plus')}Novo pet</button><button class="btn primary" id="nV">${icon('plus')}Novo atendimento</button>` : ''}</div></div>
@@ -172,16 +202,18 @@ export default async function render({ root, query, app, route }) {
   async function show() {
     $$('[data-tab]', root).forEach(b => b.classList.toggle('on', b.dataset.tab === st.tab));
     history.replaceState(null, '', `#/${route.path}?aba=${st.tab}`);
-    try { S = await setup(true); await ({ hoje, pets, lembretes, servicos })[st.tab](); } catch (e) { box.innerHTML = errorBox(e); const r = $('[data-retry]', box); if (r) r.onclick = show; }
+    try { S = await setup(true); await ({ hoje, pets, lembretes, servicos, online })[st.tab](); } catch (e) { box.innerHTML = errorBox(e); const r = $('[data-retry]', box); if (r) r.onclick = show; }
   }
   async function hoje() {
     const r = await get('/pet/visits?date=' + st.date), by = s => r.rows.filter(v => v.status === s), closed = r.rows.filter(v => ['canceled', 'no_show'].includes(v.status));
-    const card = v => `<div class="crm-card" style="cursor:default"><div class="row" style="justify-content:space-between;gap:6px"><b>${esc(v.scheduled_at.slice(11))} · ${esc(v.pet)}</b>${v.late ? badge('Atrasado', 'destructive') : ''}</div>
+    const card = v => `<div class="crm-card" style="cursor:default"><div class="row" style="justify-content:space-between;gap:6px">${v.pet_has_photo ? `<img src="${avatar(v.pet_id, v.pet_updated_at)}" alt="" style="width:34px;height:34px;border-radius:50%;object-fit:cover;flex:none">` : ''}<b style="flex:1">${esc(v.scheduled_at.slice(11))} · ${esc(v.pet)}</b>${v.late ? badge('Atrasado', 'destructive') : ''}${v.source === 'online' ? badge('Online', 'accent') : ''}</div>
       <span class="hint">${esc(v.title)} · ${esc(v.tutor)}${v.professional ? ' · ' + esc(v.professional) : ''}</span>
       ${v.allergies ? `<span class="hint dn">Alergia: ${esc(v.allergies)}</span>` : ''}${v.temperament ? `<span class="hint">${esc(v.temperament)}</span>` : ''}${v.notes ? `<span class="hint">${esc(v.notes)}</span>` : ''}
       <div class="row" style="gap:4px;flex-wrap:wrap;margin-top:4px">${v.pickup ? badge('Leva e traz', 'accent') : ''}${v.package_id ? badge(`Pacote ${v.used_sessions}/${v.total_sessions}`, 'neutral') : `<span class="num hint">${brl(v.price_cents)}</span>`}</div>
       ${S.can.manage ? `<div class="row" style="gap:4px;flex-wrap:wrap;margin-top:6px">${S.next[v.status].map(to => `<button class="btn ${['canceled', 'no_show'].includes(to) ? 'secondary' : 'primary'} sm" data-mv="${v.id}" data-to="${to}">${ACT[to]}</button>`).join('')}
-        ${v.status === 'ready' && wa(v.tutor_phone, `Olá, ${v.tutor}! O(a) ${v.pet} já está pronto(a) para buscar. 🐾`) ? `<a class="btn secondary sm" target="_blank" rel="noopener" href="${wa(v.tutor_phone, `Olá, ${v.tutor}! O(a) ${v.pet} já está pronto(a) para buscar. 🐾`)}">Avisar tutor</a>` : ''}
+        ${v.status === 'ready' && wa(v.tutor_phone, readyMsg(v)) ? `<a class="btn secondary sm" target="_blank" rel="noopener" href="${wa(v.tutor_phone, readyMsg(v))}">Avisar tutor</a>` : ''}
+        ${['checked_in', 'in_progress', 'ready', 'delivered'].includes(v.status) ? `<button class="btn secondary sm" data-ph="${v.id}">Fotos${v.photos ? ` (${v.photos})` : ''}</button>` : ''}
+        ${['scheduled', 'checked_in', 'in_progress'].includes(v.status) && v.track_url && wa(v.tutor_phone, '') ? `<a class="btn secondary sm" target="_blank" rel="noopener" href="${wa(v.tutor_phone, `Olá, ${v.tutor}! Acompanhe o atendimento do(a) ${v.pet} por aqui: ${v.track_url}`)}">Enviar link</a>` : ''}
         ${['scheduled', 'checked_in', 'in_progress', 'ready'].includes(v.status) ? `<button class="btn secondary sm" data-ed="${v.id}">Editar</button>` : ''}</div>` : ''}</div>`;
     box.innerHTML = `<div class="toolbar"><input class="input" type="date" id="dd" value="${st.date}" style="width:auto"><button class="btn secondary sm" id="dT">Hoje</button><span class="grow"></span><span class="hint">${r.rows.length} atendimento(s)</span></div>
       ${r.rows.length ? `<div class="crm-board">${COLS.map(s => `<div class="crm-col"><header><b>${S.statuses[s]}</b><span class="hint">${by(s).length}</span></header>${by(s).map(card).join('')}</div>`).join('')}</div>
@@ -191,12 +223,13 @@ export default async function render({ root, query, app, route }) {
     $('#dT', box).onclick = () => { st.date = S.today; hoje(); };
     $$('[data-mv]', box).forEach(b => b.onclick = () => moveVisit(r.rows.find(v => v.id === b.dataset.mv), b.dataset.to, S, hoje));
     $$('[data-ed]', box).forEach(b => b.onclick = () => openVisit(app, r.rows.find(v => v.id === b.dataset.ed), hoje));
+    $$('[data-ph]', box).forEach(b => b.onclick = () => visitPhotos(r.rows.find(v => v.id === b.dataset.ph), S, hoje));
     const n2 = $('#nV2', box); if (n2) n2.onclick = () => openVisit(app, null, hoje, { scheduled_at: `${st.date}T09:00` });
   }
   async function pets() {
     const r = await get('/pet/pets?q=' + encodeURIComponent(st.q));
     box.innerHTML = `<div class="toolbar"><input class="input" type="search" id="qq" placeholder="Pet, tutor, telefone ou raça" value="${esc(st.q)}"></div>
-      ${r.rows.length ? `<div class="table-wrap"><table class="t"><thead><tr><th>Pet</th><th>Tutor</th><th class="hm">Último atendimento</th><th class="hm">Próxima dose</th></tr></thead><tbody>${r.rows.map(p => `<tr class="click" data-id="${p.id}" tabindex="0"><td><b style="font-weight:550">${esc(p.name)}</b><div class="hint">${esc(p.species_label)}${p.breed ? ' · ' + esc(p.breed) : ''}${p.age_months !== null ? ' · ' + age(p.age_months) : ''}</div></td><td>${esc(p.tutor)}${p.tutor_phone ? `<div class="hint">${esc(p.tutor_phone)}</div>` : ''}</td><td class="hm">${p.last_visit ? fmtDateFull(p.last_visit.slice(0, 10)) : '—'}</td><td class="hm">${p.next_dose ? badge(fmtDateFull(p.next_dose), p.next_dose < S.today ? 'destructive' : 'neutral') : '—'}</td></tr>`).join('')}</tbody></table></div>`
+      ${r.rows.length ? `<div class="table-wrap"><table class="t"><thead><tr><th>Pet</th><th>Tutor</th><th class="hm">Último atendimento</th><th class="hm">Próxima dose</th></tr></thead><tbody>${r.rows.map(p => `<tr class="click" data-id="${p.id}" tabindex="0"><td><div class="row" style="gap:10px">${p.has_photo ? `<img src="${avatar(p.id, p.updated_at)}" alt="" loading="lazy" style="width:36px;height:36px;border-radius:50%;object-fit:cover">` : ''}<div><b style="font-weight:550">${esc(p.name)}</b><div class="hint">${esc(p.species_label)}${p.breed ? ' · ' + esc(p.breed) : ''}${p.age_months !== null ? ' · ' + age(p.age_months) : ''}</div></div></div></td><td>${esc(p.tutor)}${p.tutor_phone ? `<div class="hint">${esc(p.tutor_phone)}</div>` : ''}</td><td class="hm">${p.last_visit ? fmtDateFull(p.last_visit.slice(0, 10)) : '—'}</td><td class="hm">${p.next_dose ? badge(fmtDateFull(p.next_dose), p.next_dose < S.today ? 'destructive' : 'neutral') : '—'}</td></tr>`).join('')}</tbody></table></div>`
         : empty('paw-print', st.q ? 'Nenhum pet encontrado' : 'Nenhum pet cadastrado', 'Cadastre os pets ligados ao tutor (cliente).', S.can.manage && !st.q ? `<button class="btn primary" id="nP2">${icon('plus')}Cadastrar pet</button>` : '')}`;
     let tm; $('#qq', box).oninput = e => { clearTimeout(tm); tm = setTimeout(() => { st.q = e.target.value.trim(); pets().then(() => { const i = $('#qq', box); i.focus(); i.setSelectionRange(i.value.length, i.value.length); }); }, 300); };
     $$('tr[data-id]', box).forEach(tr => { const go = () => openPet(app, tr.dataset.id, show); tr.onclick = go; tr.onkeydown = e => { if (e.key === 'Enter') go(); }; });
@@ -232,6 +265,29 @@ export default async function render({ root, query, app, route }) {
     };
     const n = $('#nS', box); if (n) n.onclick = () => form(null);
     $$('[data-s]', box).forEach(tr => tr.onclick = () => form(L.find(s => s.id === tr.dataset.s)));
+  }
+  async function online() {
+    const C = S.settings, url = C.slug ? S.booking_base + C.slug : null, WD = ['Domingo', 'Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado'];
+    box.innerHTML = `<div class="grid g3" style="align-items:start"><section class="card" style="grid-column:span 2"><div class="card-h"><h3>Agendamento online de banho e tosa</h3></div>
+      <form id="oF" class="form-grid" novalidate>
+        <label class="field"><span>Agendamento online</span><select class="select" name="on">${opts([['1', 'Ativado'], ['0', 'Desativado']], C.online_enabled ? '1' : '0')}</select></label>
+        <label class="field"><span>Endereço do link *</span><input class="input" name="slug" maxlength="40" value="${esc(C.slug)}" placeholder="ex.: petshop-da-paula"></label>
+        <label class="field"><span>Intervalo entre horários</span><select class="select" name="slot">${opts([15, 20, 30, 45, 60, 90, 120].map(n => [n, n + ' min']), C.slot_min)}</select></label>
+        <label class="field"><span>Atendimentos ao mesmo tempo</span><input class="input num" name="cap" inputmode="numeric" value="${C.capacity}"></label>
+        <label class="field"><span>Antecedência mínima (horas)</span><input class="input num" name="notice_h" inputmode="numeric" value="${C.min_notice_min / 60}"></label>
+        <label class="field full"><span>Aviso para o tutor</span><input class="input" name="notice" maxlength="500" value="${esc(C.notice)}" placeholder="Ex.: chegue 10 minutos antes; vacinas em dia"></label>
+        <div class="field full"><span>Horário de atendimento</span>${WD.map((n, i) => { const h = (C.hours[i] || [])[0]; return `<div class="row" style="gap:8px;margin:4px 0"><label style="width:110px" class="row"><input type="checkbox" data-on="${i}" ${h ? 'checked' : ''}> ${n}</label><input class="input" type="time" data-a="${i}" value="${h ? h[0] : '08:00'}" style="width:auto"><span class="hint">até</span><input class="input" type="time" data-b="${i}" value="${h ? h[1] : '18:00'}" style="width:auto"></div>`; }).join('')}</div>
+      </form><div class="row" style="margin-top:12px"><span class="grow"></span><button class="btn primary" id="oS">Salvar</button></div></section>
+      <section class="card"><div class="card-h"><h3>Link e QR Code</h3></div>${url && C.online_enabled ? `<div style="width:180px;margin:0 auto">${qrSvg(url, 180)}</div><p class="hint" style="word-break:break-all;text-align:center">${esc(url)}</p><div class="row" style="gap:6px;justify-content:center;flex-wrap:wrap"><a class="btn secondary sm" href="${esc(url)}" target="_blank" rel="noopener">Abrir</a><button class="btn secondary sm" id="oC">Copiar link</button></div><p class="hint" style="margin-top:8px">Coloque no Instagram, no WhatsApp ou imprima o QR no balcão. Os agendamentos entram no quadro com a marca "Online".</p>` : '<p class="hint">Ative e defina o endereço para gerar o link.</p>'}</section></div>`;
+    $('#oS', box).onclick = async ev => {
+      const f = $('#oF', box), hours = {};
+      for (let i = 0; i < 7; i++) if ($(`[data-on="${i}"]`, box).checked) hours[i] = [[$(`[data-a="${i}"]`, box).value, $(`[data-b="${i}"]`, box).value]];
+      const h = Number(String(f.notice_h.value).replace(',', '.')); if (!Number.isFinite(h) || h < 0 || h > 168) return toast('Antecedência inválida', { tone: 'error' });
+      busy(ev.currentTarget, true);
+      try { await put('/pet/settings', { online_enabled: f.on.value === '1', slug: f.slug.value, slot_min: Number(f.slot.value), capacity: f.cap.value, min_notice_min: Math.round(h * 60), notice: f.notice.value, hours }); toast('Agendamento online salvo'); show(); }
+      catch (x) { toastError(x); } finally { busy(ev.currentTarget, false); }
+    };
+    const cp = $('#oC', box); if (cp) cp.onclick = async () => { try { await navigator.clipboard.writeText(url); toast('Link copiado'); } catch (_) { toast('Copie o link manualmente'); } };
   }
   $$('[data-tab]', root).forEach(b => b.onclick = () => { st.tab = b.dataset.tab; show(); });
   const nP = $('#nP', root); if (nP) nP.onclick = () => openPet(app, null, show);
