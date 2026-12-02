@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.2.4] · 02/12/2026 · Cobrança automática no cartão
+### Adicionado
+- Na assinatura, a empresa escolhe **Cartão de crédito automático** (Asaas `CREDIT_CARD`: o cartão é informado uma vez na página do Asaas e as mensalidades seguintes são cobradas sozinhas) ou **Pix, boleto ou cartão a cada mês** (`UNDEFINED`). Migration `004_card_auto`.
+- Trocar a forma de cobrança de uma assinatura ativa (`PUT /billing/payment-mode`), sem gerar cobrança extra.
+- O BOUT Business continua sem receber nem guardar dados de cartão.
+
 ## [0.2.3] · 02/12/2026 · Arquivar empresa e trocar e-mail
 ### Adicionado
 - Painel BOUT: **Arquivar** e **Restaurar** empresa (migration `003_company_archive`). A empresa sai das listas, dos números e do acesso dos membros; nenhum dado é apagado. Bloqueado se houver assinatura recorrente ativa ou cobrança em aberto no Asaas.

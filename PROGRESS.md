@@ -12,6 +12,8 @@ Atualizado em 02/12/2026 (etapa 2 + ajuste do primeiro acesso).
 - [x] Primeiro acesso e cadastro com captcha próprio (sem APP_KEY)
 - [x] Asaas sandbox homologado de ponta a ponta (assinatura → pagamento → webhook → plano ativo → cancelamento), 02/12/2026
 - [x] Arquivar/restaurar empresa no Painel BOUT; troca de e-mail da conta
+- [x] Cobrança automática no cartão de crédito (opcional, por assinatura)
+- [x] Google Search Console validado (tag HTML) e sitemap enviado, 02/12/2026
 - [x] Multiempresa: isolamento no servidor, unidades, convites, troca de empresa, funções, permissões individuais, suspensão, auditoria
 - [x] Onboarding em 5 etapas com 17 modelos de segmento, recomendação de módulos e tema
 - [x] Temas: 6 predefinidos + personalizado, HEX/RGB, prévia em tempo real, contraste WCAG, salvar/cancelar/restaurar/duplicar/excluir, logo, ícone, nome comercial, modo claro/escuro/automático

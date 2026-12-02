@@ -186,3 +186,23 @@ test('página pública para o Google, robots, sitemap e app fora do índice', as
   const logged = await fetch(S.base + '/', { redirect: 'manual', headers: { cookie: own.cookie() } });
   assert.equal(logged.status, 302); assert.equal(logged.headers.get('location'), '/entrar');
 });
+
+test('cobrança automática no cartão: assinatura CREDIT_CARD e troca da forma de cobrança', async () => {
+  const c = client(S.base);
+  await c.post('/api/auth/signup', { name: 'Cartão', email: 'dono@cartao.com', password: 'SenhaSegura123', companyName: 'Cartão Auto', remember: true });
+  assert.equal((await c.put('/billing/profile', { legal_name: 'Cartão Auto Ltda', cpf_cnpj: '529.982.247-25', email: 'fin@cartao.com' })).status, 200);
+  const start = (await c.get('/billing')).data.plans.find(p => p.price_cents);
+  const r = await c.post('/billing/subscribe', { planId: start.id, confirm: true, expectedCents: start.price_cents, mode: 'card_auto' });
+  assert.equal(r.status, 200);
+  const subId = Object.keys(fake.subs).pop();
+  assert.equal(fake.subs[subId].billingType, 'CREDIT_CARD', 'assinatura criada com cobrança automática no cartão');
+  assert.equal(fake.subs[subId].value, start.price_cents / 100);
+  assert.ok(!JSON.stringify(fake.subs[subId]).includes('creditCard"'), 'nenhum dado de cartão passa pelo BOUT Business');
+  assert.equal((await c.get('/billing')).data.subscription.payment_mode, 'card_auto');
+  assert.equal((await c.put('/billing/payment-mode', { mode: 'manual' })).status, 400, 'exige confirmação');
+  assert.equal((await c.put('/billing/payment-mode', { mode: 'manual', confirm: true })).status, 200);
+  assert.equal(fake.subs[subId].billingType, 'UNDEFINED');
+  assert.equal((await c.get('/billing')).data.subscription.payment_mode, 'manual');
+  assert.equal((await c.put('/billing/payment-mode', { mode: 'manual', confirm: true })).status, 400, 'já é a forma atual');
+  assert.equal(Object.values(fake.payments).filter(p => p.subscription === subId).length, 1, 'trocar a forma não gera cobrança extra');
+});

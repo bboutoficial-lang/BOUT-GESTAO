@@ -12,6 +12,7 @@ const { need } = require('./access');
 const today = () => new Date().toISOString().slice(0, 10);
 const addMonth = d => { const x = new Date(d + 'T12:00:00Z'); x.setUTCMonth(x.getUTCMonth() + 1); return x.toISOString().slice(0, 10); };
 const cents = v => Math.round(Number(v) * 100);
+const MODE = { manual: 'UNDEFINED', card_auto: 'CREDIT_CARD' };
 const STATUS = { PENDING: 'pending', AWAITING_RISK_ANALYSIS: 'pending', CONFIRMED: 'paid', RECEIVED: 'paid', RECEIVED_IN_CASH: 'paid', OVERDUE: 'overdue', REFUNDED: 'refunded', REFUND_REQUESTED: 'refunded', CHARGEBACK_REQUESTED: 'refunded' };
 
 /* ---------- validação de CPF/CNPJ ---------- */
@@ -135,7 +136,7 @@ function register(on) {
     const s = subOf(ctx.company.id);
     return { configured: gw.configured(), environment: gw.environment(), profile: pubProfile(profileOf(ctx.company.id)),
       subscription: s && { plan_id: s.plan_id, plan: (D.get('SELECT name FROM plans WHERE id=?', s.plan_id) || {}).name, status: s.status, pending_plan_id: s.pending_plan_id,
-        current_period_end: s.current_period_end, canceled_at: s.canceled_at, past_due_since: s.past_due_since, recurring: !!s.gateway_subscription_id && !s.canceled_at },
+        current_period_end: s.current_period_end, canceled_at: s.canceled_at, past_due_since: s.past_due_since, recurring: !!s.gateway_subscription_id && !s.canceled_at, payment_mode: s.payment_mode || 'manual' },
       plans: plansOut(), charges: chargesOf(ctx.company.id) };
   });
 
@@ -178,16 +179,34 @@ function register(on) {
       const open = D.get("SELECT invoice_url FROM charges WHERE company_id=? AND kind='subscription' AND status IN ('pending','overdue') ORDER BY due_date LIMIT 1", ctx.company.id);
       return { changed: true, invoiceUrl: open ? open.invoice_url : null };
     }
+    const mode = b.mode === 'card_auto' ? 'card_auto' : 'manual';
     const customer = await ensureCustomer(profile, ctx.company.id);
-    const created = await gw.createSubscription({ customer, cents: plan.price_cents, dueDate: today(), description: desc, ref: ctx.company.id });
-    D.run("UPDATE subscriptions SET gateway='asaas', gateway_subscription_id=?, pending_plan_id=?, canceled_at=NULL, updated_at=? WHERE id=?", created.id, plan.id, D.now(), sub.id);
-    audit.log({ companyId: ctx.company.id, userId: ctx.user.id, action: 'subscribe', entity: 'subscription', entityId: sub.id, ip: ipOf(req), changes: { plan: plan.id, amount_cents: plan.price_cents } });
+    const created = await gw.createSubscription({ customer, cents: plan.price_cents, dueDate: today(), description: desc, ref: ctx.company.id, billingType: MODE[mode] });
+    D.run("UPDATE subscriptions SET gateway='asaas', gateway_subscription_id=?, pending_plan_id=?, payment_mode=?, canceled_at=NULL, updated_at=? WHERE id=?", created.id, plan.id, mode, D.now(), sub.id);
+    audit.log({ companyId: ctx.company.id, userId: ctx.user.id, action: 'subscribe', entity: 'subscription', entityId: sub.id, ip: ipOf(req), changes: { plan: plan.id, amount_cents: plan.price_cents, payment_mode: mode } });
     let invoiceUrl = null;
     try {
       const pays = await gw.subscriptionPayments(created.id);
       for (const p of (pays.data || [])) { const c = applyPayment(p); if (c && !invoiceUrl && c.status !== 'paid') invoiceUrl = c.invoice_url; }
     } catch (e) { console.error('[billing] não foi possível buscar a primeira mensalidade agora:', e.message); }
     return { created: true, invoiceUrl };
+  });
+
+  // Troca a forma de cobrança da assinatura existente (cartão automático ⇄ Pix/boleto/cartão a cada fatura). Não gera cobrança extra.
+  on('PUT', '/billing/payment-mode', async (ctx, req) => {
+    need(ctx, 'billing.manage');
+    if (!gw.configured()) fail(503, 'Pagamentos ainda não configurados neste servidor');
+    const b = await readJson(req);
+    const mode = b.mode === 'card_auto' ? 'card_auto' : b.mode === 'manual' ? 'manual' : null; if (!mode) fail(400, 'Forma de cobrança inválida');
+    const sub = subOf(ctx.company.id);
+    if (!sub.gateway_subscription_id || sub.canceled_at) fail(400, 'Não há assinatura recorrente ativa');
+    if ((sub.payment_mode || 'manual') === mode) fail(400, 'Esta já é a forma de cobrança da assinatura');
+    if (b.confirm !== true) fail(400, 'Confirme a troca da forma de cobrança');
+    await gw.updateSubscription(sub.gateway_subscription_id, { billingType: MODE[mode] });
+    D.run('UPDATE subscriptions SET payment_mode=?, updated_at=? WHERE id=?', mode, D.now(), sub.id);
+    audit.log({ companyId: ctx.company.id, userId: ctx.user.id, action: 'payment_mode', entity: 'subscription', entityId: sub.id, ip: ipOf(req), changes: { payment_mode: [sub.payment_mode || 'manual', mode] } });
+    const open = D.get("SELECT invoice_url FROM charges WHERE company_id=? AND kind='subscription' AND status IN ('pending','overdue') ORDER BY due_date LIMIT 1", ctx.company.id);
+    return { ok: true, mode, invoiceUrl: open ? open.invoice_url : null };
   });
 
   on('POST', '/billing/cancel', async (ctx, req) => {

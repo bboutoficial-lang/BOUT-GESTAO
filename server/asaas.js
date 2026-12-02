@@ -1,6 +1,6 @@
 'use strict';
 // Adaptador do gateway Asaas (API v3). Só HTTP nativo; nenhum dado de cartão passa pelo BOUT Business:
-// o pagador escolhe Pix, boleto ou cartão na página de pagamento do próprio Asaas (invoiceUrl).
+// o pagador escolhe Pix, boleto ou cartão (ou cadastra o cartão para cobrança automática) na página do próprio Asaas (invoiceUrl).
 // Docs: https://docs.asaas.com
 
 const BASES = { sandbox: 'https://api-sandbox.asaas.com/v3', production: 'https://api.asaas.com/v3' };
@@ -37,9 +37,10 @@ module.exports = {
   name: 'asaas', configured, environment, GatewayError,
   createCustomer: p => call('POST', '/customers', { name: p.legal_name, cpfCnpj: p.cpf_cnpj, email: p.email, mobilePhone: p.phone || undefined, externalReference: p.company_id }),
   updateCustomer: (id, p) => call('PUT', `/customers/${id}`, { name: p.legal_name, cpfCnpj: p.cpf_cnpj, email: p.email, mobilePhone: p.phone || undefined }),
-  // Assinatura mensal: o pagador escolhe a forma de pagamento (UNDEFINED) em cada fatura
-  createSubscription: ({ customer, cents, dueDate, description, ref }) => call('POST', '/subscriptions', { customer, billingType: 'UNDEFINED', value: reais(cents), nextDueDate: dueDate, cycle: 'MONTHLY', description, externalReference: ref }),
-  updateSubscription: (id, { cents, description }) => call('PUT', `/subscriptions/${id}`, { value: reais(cents), description, updatePendingPayments: true }),
+  // Assinatura mensal. UNDEFINED: o pagador escolhe Pix, boleto ou cartão em cada fatura.
+  // CREDIT_CARD (cobrança automática): o pagador informa o cartão uma vez na página do Asaas e as próximas mensalidades são cobradas sozinhas.
+  createSubscription: ({ customer, cents, dueDate, description, ref, billingType = 'UNDEFINED' }) => call('POST', '/subscriptions', { customer, billingType, value: reais(cents), nextDueDate: dueDate, cycle: 'MONTHLY', description, externalReference: ref }),
+  updateSubscription: (id, { cents, description, billingType }) => call('PUT', `/subscriptions/${id}`, { ...(cents != null ? { value: reais(cents) } : {}), ...(description ? { description } : {}), ...(billingType ? { billingType } : {}), updatePendingPayments: true }),
   cancelSubscription: id => call('DELETE', `/subscriptions/${id}`),
   subscriptionPayments: id => call('GET', `/subscriptions/${id}/payments`),
   // Cobrança única
