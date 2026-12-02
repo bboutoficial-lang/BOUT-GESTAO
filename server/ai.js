@@ -166,12 +166,25 @@ const TOOLS = [
       const a = St.analytics(cid, from, t);
       return { produtos: prods, filtro: termo ? 'busca' : 'abaixo do mínimo', valor_estoque_centavos: a.stock_value_cents, curva_abc: a.abc.slice(0, 15), reposicao: a.restock.slice(0, 15) };
     } },
+  { name: 'vendas_pdv', perm: 'pdv.manage',
+    description: 'Vendas no balcão (BOUT PDV), valores em centavos e quantidades em milésimos: total vendido, número de vendas, ticket médio, descontos, devoluções, vendas por forma de pagamento, por vendedor (com comissão), por dia e produtos mais vendidos no período (padrão: mês atual).',
+    input_schema: { type: 'object', properties: { de: { type: 'string', description: 'AAAA-MM-DD' }, ate: { type: 'string', description: 'AAAA-MM-DD' } } },
+    run(ctx, i) {
+      const t = new Date(Date.now() - 3 * 36e5).toISOString().slice(0, 10);
+      const de = /^\d{4}-\d{2}-\d{2}$/.test(i.de || '') ? i.de : t.slice(0, 8) + '01', ate = /^\d{4}-\d{2}-\d{2}$/.test(i.ate || '') ? i.ate : t;
+      const cid = ctx.company.id, a = [cid, de, ate], base = "FROM pdv_sales s WHERE s.company_id=? AND s.status='completed' AND date(s.created_at,'-3 hours') BETWEEN ? AND ?";
+      const tot = D.get(`SELECT count(*) n, COALESCE(sum(total_cents),0) v, COALESCE(sum(discount_cents),0) d ${base}`, ...a);
+      return { de, ate, vendas: tot.n, total_centavos: tot.v, descontos_centavos: tot.d, ticket_medio_centavos: tot.n ? Math.round(tot.v / tot.n) : null,
+        por_forma: D.all(`SELECT p.method AS forma, sum(p.amount_cents) AS centavos FROM pdv_payments p JOIN pdv_sales s ON s.id=p.sale_id WHERE s.company_id=? AND s.status='completed' AND date(s.created_at,'-3 hours') BETWEEN ? AND ? GROUP BY p.method`, ...a),
+        por_vendedor: D.all(`SELECT u.name AS vendedor, count(*) vendas, sum(s.total_cents) centavos, sum(s.total_cents*s.commission_bp/10000) comissao_centavos FROM pdv_sales s LEFT JOIN users u ON u.id=s.seller_user_id WHERE s.company_id=? AND s.status='completed' AND date(s.created_at,'-3 hours') BETWEEN ? AND ? GROUP BY s.seller_user_id`, ...a),
+        mais_vendidos: D.all(`SELECT i.description AS produto, sum(i.qty_m - i.returned_m) qtd_m, sum(i.total_cents) centavos FROM pdv_sale_items i JOIN pdv_sales s ON s.id=i.sale_id WHERE s.company_id=? AND s.status='completed' AND date(s.created_at,'-3 hours') BETWEEN ? AND ? GROUP BY i.product_id ORDER BY centavos DESC LIMIT 10`, ...a) };
+    } },
   { name: 'calcular', perm: null,
     description: 'Calcula uma expressão matemática com precisão. SEMPRE use para qualquer conta (somas, médias, porcentagens, margem, lucro, comparações). Aceita + - * / ( ) ^ e % (10% = 0,1). Use ponto ou vírgula como decimal.',
     input_schema: { type: 'object', properties: { expressao: { type: 'string', description: 'Ex.: (1500-900)/1500*100' } }, required: ['expressao'] },
     run(ctx, i) { return { expressao: i.expressao, resultado: calc(i.expressao) }; } },
 ];
-const MODULE_OF = { 'customers.view': 'customers', 'tasks.view': 'tasks', 'my_day.view': 'my_day', 'finance.view': 'finance', 'schedule.view': 'schedule', 'crm.view': 'crm', 'stock.view': 'stock' };
+const MODULE_OF = { 'customers.view': 'customers', 'tasks.view': 'tasks', 'my_day.view': 'my_day', 'finance.view': 'finance', 'schedule.view': 'schedule', 'crm.view': 'crm', 'stock.view': 'stock', 'pdv.manage': 'pdv' };
 const toolsFor = ctx => TOOLS.filter(t => !t.perm || (can(ctx, t.perm) && ctx.modules.active.has(MODULE_OF[t.perm])));
 
 function systemPrompt(ctx, tools) {

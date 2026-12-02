@@ -113,3 +113,13 @@ Gatilhos `sch_appt_conflict_ins/upd` impedem, no próprio banco, dois agendament
 | `stk_purchases` / `stk_purchase_items` | `company_id` | Pedidos de compra numerados, frete, recebimento e `fin_entry_id` único |
 | `stk_inventories` / `stk_inventory_items` | `company_id` | Inventários por unidade com quantidade esperada e contada |
 | `stk_categories`, `stk_suppliers` | `company_id` | Categorias e fornecedores |
+
+## BOUT PDV (migration 011)
+| Tabela | Chave de empresa | Uso |
+|---|---|---|
+| `pdv_settings` | `company_id` | Desconto máximo, comissão, estoque negativo, rodapé do comprovante, conta e prazo por forma de pagamento |
+| `pdv_registers` | `company_id` | Caixas: abertura, fundo de troco, fechamento com valor esperado e contado (um aberto por operador e unidade) |
+| `pdv_cash_moves` | `company_id` | Sangrias e suprimentos |
+| `pdv_sales` / `pdv_sale_items` | `company_id` | Vendas numeradas, total = subtotal − desconto (CHECK), quem autorizou o desconto, comissão, cancelamento; itens com quantidade devolvida |
+| `pdv_payments` | `company_id` | Pagamentos por forma, valor recebido, parcelas e `fin_entry_id` |
+| `pdv_returns` | `company_id` | Trocas e devoluções com itens, valor e forma de reembolso |

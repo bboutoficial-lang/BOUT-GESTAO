@@ -593,3 +593,19 @@ kbd{font:11px/1 Geist,system-ui;padding:4px 6px;border-radius:6px;border:1px sol
 .stk-it{display:grid;grid-template-columns:1fr 100px 120px 32px;gap:8px;align-items:center;margin-bottom:8px}
 #itab td .input{display:inline-block}
 @media (max-width:760px){.stk-it{grid-template-columns:1fr 80px 100px 28px}}
+
+/* ---------- PDV ---------- */
+.pdv{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:16px;align-items:start}
+.pdv-left{display:grid;gap:12px;min-height:420px;align-content:start}
+.pdv-scan{display:flex;gap:8px;align-items:center}.pdv-scan>.i{width:22px;height:22px;color:var(--muted-foreground);flex:none}.pdv-scan #scan{flex:1;height:44px;font-size:15px}
+.pdv-cart td{vertical-align:middle}.pdv-cart .input{height:32px}
+.pdv-right{display:grid;gap:12px;position:sticky;top:12px}
+.pdv-total{display:flex;justify-content:space-between;align-items:baseline;padding:14px 16px;border-radius:12px;background:var(--muted)}
+.pdv-total span{color:var(--muted-foreground);font-weight:550}.pdv-total b{font-size:28px;font-weight:700;letter-spacing:-.02em}
+.pdv-meth{display:flex;flex-wrap:wrap;gap:6px}
+.pdv-troco{font-size:15px}.pdv-troco b{color:var(--success,var(--primary))}
+.pdv-go{height:48px;font-size:15px}
+.pdv-done{text-align:center;padding:8px 0}.pdv-done>b{font-size:32px;font-weight:700;display:block}
+.pdv-ret{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:6px 0;border-bottom:1px solid var(--border)}
+.pdv-mrow{display:grid;grid-template-columns:150px 1fr 80px auto;gap:8px;align-items:center;margin:6px 0}
+@media (max-width:900px){.pdv{grid-template-columns:1fr}.pdv-right{position:static}.pdv-mrow{grid-template-columns:1fr 1fr}}

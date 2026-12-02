@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.8.0] · 02/12/2026 · BOUT PDV
+### Adicionado
+- Módulo **BOUT PDV** (`#/pdv`). Migration `011_pdv`; permissões `pdv.sell` (vendedor, recepção) e `pdv.manage` (gestor).
+- **Caixa**: abertura com fundo de troco, suprimento, sangria e fechamento com conferência (esperado × contado e diferença); um caixa aberto por operador e unidade.
+- **Venda**: leitor de código de barras ou busca por nome/SKU, quantidades fracionadas, desconto (acima do limite exige e-mail e senha de um gestor), cliente e vendedor, várias formas de pagamento na mesma venda, troco só em dinheiro, atalho F2.
+- **Integrações internas na mesma transação**: baixa no estoque e recebimento no financeiro (dinheiro/Pix recebidos na hora; débito e crédito a receber no prazo configurado).
+- **Vendas**: lista por dia, comprovante **não fiscal** para impressão, cancelamento com motivo (volta estoque e cancela o financeiro), troca e devolução parcial.
+- **Relatórios**: vendido, ticket médio, descontos, devoluções, por forma de pagamento, por vendedor com comissão e produtos mais vendidos.
+- Rotas `/pdv/products` e `/pdv/lookup` para o vendedor buscar produtos sem acesso ao módulo de estoque (sem expor custo). Ação rápida "Nova venda (PDV)". BOUT IA: consulta `vendas_pdv`.
+
 ## [0.7.0] · 02/12/2026 · BOUT Stock (Estoque)
 ### Adicionado
 - Módulo **BOUT Stock** (`#/estoque`), plano GROWTH. Migration `010_stock`; permissões `stock.view`, `stock.manage` e `stock.purchase` (função Estoquista recebe as três).

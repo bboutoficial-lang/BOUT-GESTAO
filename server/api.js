@@ -740,6 +740,7 @@ require('./finance').register(on);
 require('./schedule').register(on);
 require('./crm').register(on);
 require('./stock').register(on);
+require('./pdv').register(on);
 
 /* ================= despacho ================= */
 async function handle(req, res, p) {
