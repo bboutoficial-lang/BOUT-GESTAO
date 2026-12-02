@@ -724,8 +724,14 @@ async function handle(req, res, p) {
   for (const r of routes) {
     if (r.method !== req.method) continue;
     const m = p.match(r.re); if (!m) continue;
-    const ctx = context(s.user, s.active_company_id);
-    if (!ctx.company && s.active_company_id) D.run('UPDATE sessions SET active_company_id=NULL WHERE id=?', s.id); // vínculo removido ou suspenso
+    let ctx = context(s.user, s.active_company_id);
+    if (!ctx.company) {
+      // Sem empresa ativa (vínculo removido, suspenso ou empresa arquivada): abre a próxima empresa disponível da pessoa
+      const next = D.get(`SELECT m.company_id FROM memberships m JOIN companies c ON c.id=m.company_id
+        WHERE m.user_id=? AND m.status='active' AND c.archived_at IS NULL ORDER BY c.name LIMIT 1`, s.user.id);
+      D.run('UPDATE sessions SET active_company_id=? WHERE id=?', next ? next.company_id : null, s.id);
+      if (next) ctx = context(s.user, next.company_id);
+    }
     const params = Object.fromEntries(Object.entries(m.groups || {}).map(([k, v]) => [k, decodeURIComponent(v)]));
     const out = await r.handler(ctx, req, params, res);
     return send(res, 200, out === undefined ? { ok: true } : out);

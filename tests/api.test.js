@@ -266,3 +266,34 @@ test('migração das contas do BOUT Gestão v7 e acesso às integrações herdad
     assert.equal((await e.get('/api/orders')).status, 401, 'integrações herdadas só para o administrador da plataforma');
   } finally { s.stop(); }
 });
+
+test('Painel BOUT arquiva e restaura empresa; troca de e-mail da conta', async () => {
+  const s = await startServer({ ALLOW_SIGNUP: '1' });
+  try {
+    const adm = client(s.base);
+    await signup(adm, 'Admin', 'admin@plat.com', 'Plataforma');
+    const other = client(s.base);
+    await signup(other, 'Cliente', 'cli@x.com', 'Empresa Teste');
+    const ov = (await adm.get('/admin/overview')).data;
+    const target = ov.companies.find(c => c.name === 'Empresa Teste');
+    assert.equal((await other.get('/admin/overview')).status, 403, 'só admin da plataforma');
+    assert.equal((await adm.post(`/admin/companies/${target.id}/archive`, {})).status, 400, 'exige confirmação');
+    assert.equal((await adm.post(`/admin/companies/${target.id}/archive`, { confirm: true })).status, 200);
+    const ov2 = (await adm.get('/admin/overview')).data;
+    assert.ok(!ov2.companies.some(c => c.id === target.id), 'sai da lista e dos números');
+    assert.ok(ov2.archived.some(c => c.id === target.id), 'aparece em arquivadas');
+    assert.equal(ov2.metrics.companies, 1);
+    assert.equal((await other.get('/api/auth/me')).data.companies.length, 0, 'membro perde o acesso');
+    assert.equal((await adm.post(`/admin/companies/${target.id}/archive`, { restore: true })).status, 200);
+    assert.equal((await other.get('/api/auth/me')).data.companies.length, 1, 'restaurada, sem perder dados');
+
+    // e-mail
+    assert.equal((await adm.post('/api/auth/email', { email: 'novo@plat.com', password: 'errada' })).status, 401);
+    assert.equal((await adm.post('/api/auth/email', { email: 'cli@x.com', password: 'SenhaSegura123' })).status, 409, 'e-mail de outra conta');
+    const ok = await adm.post('/api/auth/email', { email: 'Novo@Plat.com', password: 'SenhaSegura123' });
+    assert.equal(ok.status, 200);
+    assert.equal(ok.data.email, 'novo@plat.com');
+    const relog = await client(s.base).post('/api/auth/login', { email: 'novo@plat.com', password: 'SenhaSegura123' });
+    assert.equal(relog.status, 200, 'entra com o novo e-mail');
+  } finally { s.stop(); }
+});

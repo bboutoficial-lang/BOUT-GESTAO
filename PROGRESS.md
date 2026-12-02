@@ -10,6 +10,8 @@ Atualizado em 02/12/2026 (etapa 2 + ajuste do primeiro acesso).
 - [x] Login preservado da v7 + criar conta da empresa, manter conectado, recuperar senha*, verificação de e-mail*, convites, MFA (TOTP), sair
 - [x] Migração automática das contas da v7 (mesma senha). Observação: no servidor publicado a v7 não tinha contas no servidor (eram guardadas no navegador), então não houve contas a migrar
 - [x] Primeiro acesso e cadastro com captcha próprio (sem APP_KEY)
+- [x] Asaas sandbox homologado de ponta a ponta (assinatura → pagamento → webhook → plano ativo → cancelamento), 02/12/2026
+- [x] Arquivar/restaurar empresa no Painel BOUT; troca de e-mail da conta
 - [x] Multiempresa: isolamento no servidor, unidades, convites, troca de empresa, funções, permissões individuais, suspensão, auditoria
 - [x] Onboarding em 5 etapas com 17 modelos de segmento, recomendação de módulos e tema
 - [x] Temas: 6 predefinidos + personalizado, HEX/RGB, prévia em tempo real, contraste WCAG, salvar/cancelar/restaurar/duplicar/excluir, logo, ícone, nome comercial, modo claro/escuro/automático
@@ -29,7 +31,7 @@ Atualizado em 02/12/2026 (etapa 2 + ajuste do primeiro acesso).
 
 ## Pendente / limitações conhecidas
 - [ ] Provedor de e-mail não configurado (nada é enviado até configurar)
-- [ ] Pagamentos **não testados contra o Asaas real** (o ambiente de desenvolvimento não acessa a internet). Homologar no sandbox antes de produção; conferir especialmente `billingType: UNDEFINED` em assinaturas
+- [ ] Pagamentos homologados no sandbox; falta repetir na conta de produção (antes: **não testados contra o Asaas real**) (o ambiente de desenvolvimento não acessa a internet). Homologar no sandbox antes de produção; conferir especialmente `billingType: UNDEFINED` em assinaturas
 - [ ] Domínio próprio, Search Console e envio do sitemap (dependem de ações do proprietário)
 - [ ] Preços e benefícios dos planos editáveis pelo Painel BOUT (hoje no banco, sem tela)
 - [ ] Bloqueio por inadimplência não é automático (decisão de negócio pendente): só avisos e faixa no app

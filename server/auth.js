@@ -28,7 +28,7 @@ function pubUser(u) {
 }
 const userCompanies = userId => D.all(`SELECT c.id, c.name, r.name AS role, r.key AS role_key, c.onboarding_completed_at IS NOT NULL AS onboarded
   FROM memberships m JOIN companies c ON c.id = m.company_id JOIN roles r ON r.id = m.role_id
-  WHERE m.user_id=? AND m.status='active' ORDER BY c.name`, userId);
+  WHERE m.user_id=? AND m.status='active' AND c.archived_at IS NULL ORDER BY c.name`, userId);
 
 /* ---------- sessões ---------- */
 function startSession(res, req, user, persistent) {
@@ -223,7 +223,7 @@ async function routes(req, res, p) {
 
   if (p === '/api/auth/switch' && M === 'POST') {
     const b = await readJson(req);
-    if (!D.get("SELECT 1 FROM memberships WHERE company_id=? AND user_id=? AND status='active'", String(b.companyId || ''), u.id)) fail(403, 'Você não tem acesso a esta empresa');
+    if (!D.get("SELECT 1 FROM memberships m JOIN companies c ON c.id=m.company_id WHERE m.company_id=? AND m.user_id=? AND m.status='active' AND c.archived_at IS NULL", String(b.companyId || ''), u.id)) fail(403, 'Você não tem acesso a esta empresa');
     D.run('UPDATE sessions SET active_company_id=? WHERE id=?', b.companyId, s.id);
     return send(res, 200, { ok: true });
   }
@@ -234,6 +234,19 @@ async function routes(req, res, p) {
     const id = createCompany({ name: V.str(b.name, { name: 'Nome da empresa', required: true, max: 120 }), ownerId: u.id });
     D.run('UPDATE sessions SET active_company_id=? WHERE id=?', id, s.id);
     return send(res, 200, { ok: true, companyId: id });
+  }
+
+  if (p === '/api/auth/email' && M === 'POST') {
+    rateLimit('email:' + u.id, 6, 15 * 6e4);
+    const b = await readJson(req);
+    if (!pwOk(String(b.password || ''), u)) fail(401, 'Senha atual incorreta');
+    const email = V.email(b.email);
+    if (email === u.email) fail(400, 'Este já é o seu e-mail');
+    if (D.get('SELECT 1 FROM users WHERE email=? AND id<>?', email, u.id)) fail(409, 'Este e-mail já está em uso por outra conta');
+    D.run('UPDATE users SET email=?, email_verified_at=NULL, updated_at=? WHERE id=?', email, D.now(), u.id);
+    audit.log({ userId: u.id, action: 'change_email', entity: 'user', entityId: u.id, ip, changes: { email: [u.email, email] } });
+    const verifySent = await sendVerification(D.get('SELECT * FROM users WHERE id=?', u.id)).catch(() => false);
+    return send(res, 200, { ok: true, email, verifySent });
   }
 
   if (p === '/api/auth/password' && M === 'POST') {

@@ -32,7 +32,8 @@ function context(user, companyId) {
   const membership = D.get(`SELECT m.*, r.key AS role_key, r.name AS role_name FROM memberships m JOIN roles r ON r.id = m.role_id
     WHERE m.company_id=? AND m.user_id=? AND m.status='active'`, companyId, user.id);
   if (!membership) return { user, company: null };
-  const company = D.get('SELECT * FROM companies WHERE id=?', companyId);
+  const company = D.get('SELECT * FROM companies WHERE id=? AND archived_at IS NULL', companyId);
+  if (!company) return { user, company: null };
   const mods = companyModules(companyId);
   const permMod = PERM_MODULE();
   const raw = memberPermissions(membership);

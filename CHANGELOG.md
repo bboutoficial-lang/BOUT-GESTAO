@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.2.3] · 02/12/2026 · Arquivar empresa e trocar e-mail
+### Adicionado
+- Painel BOUT: **Arquivar** e **Restaurar** empresa (migration `003_company_archive`). A empresa sai das listas, dos números e do acesso dos membros; nenhum dado é apagado. Bloqueado se houver assinatura recorrente ativa ou cobrança em aberto no Asaas.
+- Configurações › Senha e segurança: **trocar o e-mail de acesso** (pede a senha atual; o e-mail volta a ficar não confirmado).
+### Alterado
+- Se a empresa ativa da sessão deixa de existir para a pessoa, o app abre a próxima empresa disponível em vez da tela "sem empresa".
+
 ## [0.2.2] · 02/12/2026 · Primeiro acesso sem APP_KEY, com captcha
 ### Alterado
 - O primeiro acesso e o cadastro de empresa não pedem mais a `APP_KEY`. No lugar, há uma verificação simples (conta matemática em imagem, com botão para gerar outra), feita pelo próprio servidor, sem serviço externo.

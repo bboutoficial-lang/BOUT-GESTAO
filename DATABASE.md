@@ -9,7 +9,7 @@ Convenções: IDs `TEXT` (UUID) · datas `TEXT` ISO-8601 UTC · dinheiro em **ce
 | Tabela | Escopo | Descrição |
 |---|---|---|
 | `users` | global | Pessoas. Senha scrypt + sal, MFA (segredo TOTP), `is_platform_admin` |
-| `companies` | — | Empresas + respostas do onboarding |
+| `companies` | — | Empresas + respostas do onboarding; `archived_at` (003) arquiva sem apagar |
 | `company_goals` | empresa | Objetivos escolhidos no onboarding |
 | `units` | empresa | Unidades (uma principal) |
 | `modules`, `module_features`, `module_dependencies` | catálogo | Central de módulos |

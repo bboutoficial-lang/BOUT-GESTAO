@@ -146,10 +146,16 @@ async function funcoes({ box, app }) {
 async function seguranca({ box, app }) {
   const u = app.S.boot.user;
   box.innerHTML = `<div class="sec">${head('Senha e segurança', esc(u.email))}
+    <form class="card stack" id="ef"><h3 style="font-size:14.5px">E-mail de acesso</h3><div class="form-grid"><label class="field"><span>Novo e-mail</span><input class="input" type="email" name="email" autocomplete="email" required maxlength="160" value="${esc(u.email)}"></label><label class="field"><span>Senha atual</span><input class="input" type="password" name="password" autocomplete="current-password" required></label></div><p class="hint">É o e-mail usado para entrar, recuperar a senha e receber avisos.</p><div><button class="btn secondary">Salvar e-mail</button></div></form>
     <form class="card stack" id="pf"><h3 style="font-size:14.5px">Trocar senha</h3><div class="form-grid"><label class="field"><span>Senha atual</span><input class="input" type="password" name="current" autocomplete="current-password" required></label><label class="field"><span>Nova senha</span><input class="input" type="password" name="next" autocomplete="new-password" minlength="8" required placeholder="8 ou mais caracteres"></label></div><p class="hint">Ao trocar a senha, as outras sessões abertas são encerradas.</p><div><button class="btn primary">Trocar senha</button></div></form>
     <div class="card stack" id="mfa"><div class="row"><h3 style="font-size:14.5px">Verificação em duas etapas</h3>${u.mfa ? badge('Ativa', 'success') : badge('Desativada')}</div>
       <p class="hint">Além da senha, o login pede um código de 6 dígitos gerado no celular (Google Authenticator, Microsoft Authenticator, 1Password e similares).</p>
       <div id="mfaBody"><button class="btn ${u.mfa ? 'danger-ghost' : 'primary'}" id="mfaBtn">${u.mfa ? 'Desativar' : 'Ativar verificação em duas etapas'}</button></div></div></div>`;
+  $('#ef', box).onsubmit = async e => {
+    e.preventDefault(); const b = e.target.querySelector('.btn'); busy(b, true);
+    try { const r = await post('/api/auth/email', { email: e.target.email.value, password: e.target.password.value }); toast(r.verifySent ? 'E-mail alterado. Enviamos um link de confirmação.' : 'E-mail alterado', { tone: 'success' }); await app.refresh(false); seguranca({ box, app }); }
+    catch (x) { toastError(x); busy(b, false); }
+  };
   $('#pf', box).onsubmit = async e => {
     e.preventDefault(); const b = e.target.querySelector('.btn'); busy(b, true);
     try { await post('/api/auth/password', { current: e.target.current.value, next: e.target.next.value }); e.target.reset(); toast('Senha alterada', { tone: 'success' }); }

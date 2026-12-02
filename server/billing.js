@@ -210,14 +210,15 @@ function register(on) {
   const admin = ctx => { if (!ctx.user.is_platform_admin) fail(403, 'Área exclusiva da equipe BOUT'); };
   on('GET', '/admin/overview', ctx => {
     admin(ctx);
-    const companies = D.all(`SELECT c.id, c.name, c.segment, c.created_at, s.plan_id, p.name AS plan, p.price_cents, s.status, s.gateway_subscription_id IS NOT NULL AND s.canceled_at IS NULL AS recurring,
+    const all = D.all(`SELECT c.id, c.name, c.segment, c.created_at, c.archived_at, s.plan_id, p.name AS plan, p.price_cents, s.status, s.gateway_subscription_id IS NOT NULL AND s.canceled_at IS NULL AS recurring,
       s.past_due_since, (SELECT count(*) FROM memberships m WHERE m.company_id=c.id AND m.status='active') AS members, bp.legal_name IS NOT NULL AS has_profile
       FROM companies c JOIN subscriptions s ON s.company_id=c.id JOIN plans p ON p.id=s.plan_id LEFT JOIN billing_profiles bp ON bp.company_id=c.id ORDER BY c.created_at DESC`);
+    const companies = all.filter(c => !c.archived_at), archived = all.filter(c => c.archived_at);
     const paying = companies.filter(c => c.status === 'active' && c.recurring && c.price_cents);
     const mrr = paying.reduce((a, c) => a + c.price_cents, 0);
     const month = today().slice(0, 7);
     const oneTime = D.get("SELECT COALESCE(sum(amount_cents),0) v FROM charges WHERE kind='one_time' AND status='paid' AND substr(paid_at,1,7)=?", month).v;
-    return { configured: gw.configured(), environment: gw.environment(), companies, plans: plansOut(),
+    return { configured: gw.configured(), environment: gw.environment(), companies, archived, plans: plansOut(),
       metrics: { companies: companies.length, paying: paying.length, mrr_cents: mrr, arr_cents: mrr * 12, past_due: companies.filter(c => c.status === 'past_due').length, one_time_month_cents: oneTime },
       jobs: D.all('SELECT job, max(started_at) AS last, (SELECT ok FROM job_runs j2 WHERE j2.job=j.job ORDER BY id DESC LIMIT 1) AS ok FROM job_runs j GROUP BY job') };
   });
@@ -229,6 +230,28 @@ function register(on) {
     if (sub.gateway_subscription_id && !sub.canceled_at) fail(409, 'Esta empresa tem assinatura recorrente. A troca deve ser feita pela própria empresa em Plano e pagamentos.');
     D.run("UPDATE subscriptions SET plan_id=?, status='manual', updated_at=? WHERE id=?", plan.id, D.now(), sub.id);
     audit.log({ companyId: P.id, userId: ctx.user.id, action: 'admin_plan', entity: 'subscription', entityId: sub.id, ip: ipOf(req), changes: { plan: [sub.plan_id, plan.id] } });
+    return { ok: true };
+  });
+  on('POST', '/admin/companies/:id/archive', async (ctx, req, P) => {
+    admin(ctx);
+    const co = D.get('SELECT * FROM companies WHERE id=?', P.id); if (!co) fail(404, 'Empresa não encontrada');
+    const b = await readJson(req);
+    if (b.restore) {
+      if (!co.archived_at) fail(400, 'Esta empresa não está arquivada');
+      D.run('UPDATE companies SET archived_at=NULL, updated_at=? WHERE id=?', D.now(), co.id);
+      audit.log({ companyId: co.id, userId: ctx.user.id, action: 'restore', entity: 'company', entityId: co.id, ip: ipOf(req) });
+      return { ok: true };
+    }
+    if (co.archived_at) fail(400, 'Esta empresa já está arquivada');
+    if (b.confirm !== true) fail(400, 'Confirme o arquivamento');
+    const sub = subOf(co.id);
+    if (sub && sub.gateway_subscription_id && !sub.canceled_at) fail(409, 'Esta empresa tem assinatura recorrente ativa. Cancele a assinatura antes de arquivar.');
+    if (D.get("SELECT 1 FROM charges WHERE company_id=? AND status IN ('pending','overdue') AND gateway_payment_id IS NOT NULL", co.id)) fail(409, 'Esta empresa tem cobranças em aberto no Asaas. Resolva-as antes de arquivar.');
+    D.tx(() => {
+      D.run('UPDATE companies SET archived_at=?, updated_at=? WHERE id=?', D.now(), D.now(), co.id);
+      D.run('UPDATE sessions SET active_company_id=NULL WHERE active_company_id=?', co.id);
+      audit.log({ companyId: co.id, userId: ctx.user.id, action: 'archive', entity: 'company', entityId: co.id, ip: ipOf(req) });
+    });
     return { ok: true };
   });
   on('GET', '/admin/companies/:id/charges', (ctx, req, P) => { admin(ctx); return { charges: chargesOf(P.id), profile: pubProfile(profileOf(P.id)) }; });
