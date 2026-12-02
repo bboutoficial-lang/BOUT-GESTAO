@@ -27,6 +27,7 @@ const CARDS = {
   goals: { t: 'Meta de vendas do mês', ic: 'target', size: 2, ...CRM },
   followups: { t: 'Follow-ups', ic: 'bell', size: 2, ...CRM },
   appointments: { t: 'Próximos agendamentos', ic: 'calendar', size: 2, module: 'schedule', moduleName: 'BOUT Schedule', fperm: 'schedule.view' },
+  stock_low: { t: 'Estoque abaixo do mínimo', ic: 'package', size: 2, module: 'stock', moduleName: 'BOUT Stock', fperm: 'stock.view' },
   kpis: { t: 'Indicadores de desempenho', ic: 'bar-chart', size: 2, ...FUT('reports', 'BOUT Reports') },
 };
 const DEFAULT = ['customers_total', 'customers_new', 'tasks_open', 'tasks_overdue', 'customers_chart', 'recommendations', 'tasks_upcoming', 'tasks_priority'];
@@ -53,8 +54,8 @@ export default async function render({ root, app }) {
   const visible = id => { const c = CARDS[id]; return c && (!c.perm || can(c.perm)); };
   const finOn = moduleActive('finance') && can('finance.view');
   const schOn = moduleActive('schedule') && can('schedule.view');
-  const crmOn = moduleActive('crm') && can('crm.view');
-  const defaults = [...(schOn ? ['appointments'] : []), ...(crmOn ? ['sales', 'conversion', 'followups'] : []), ...(finOn ? ['revenue', 'net_profit', 'payables', 'receivables', 'cash_flow'] : []), ...DEFAULT];
+  const crmOn = moduleActive('crm') && can('crm.view'), stkOn = moduleActive('stock') && can('stock.view');
+  const defaults = [...(schOn ? ['appointments'] : []), ...(crmOn ? ['sales', 'conversion', 'followups'] : []), ...(finOn ? ['revenue', 'net_profit', 'payables', 'receivables', 'cash_flow'] : []), ...(stkOn ? ['stock_low'] : []), ...DEFAULT];
   const cards = () => (pref.cards && pref.cards.length ? pref.cards : defaults).filter(visible);
   const save = async () => { try { S.boot.prefs.dashboard = await put('/preferences/dashboard', { cards: pref.cards || [], preset: pref.preset }); } catch (e) { toastError(e); } };
   const hour = new Date().getHours();
@@ -112,6 +113,12 @@ export default async function render({ root, app }) {
         return `<div class="card-h">${icon(c.ic)}<h3>${esc(c.t)}</h3><a class="hint" href="#/financeiro?aba=fluxo">detalhes</a></div>
           ${s.some(x => x.in || x.out) ? `<div class="cf-chart sm" role="img" aria-label="Entradas e saídas realizadas no período">${s.map((x, i) => `<div title="${lb(x.k)} · entradas ${brl(x.in)} · saídas ${brl(x.out)}"><span class="pair"><span class="col in"><i style="height:${(x.in / mx) * 100}%"></i></span><span class="col out"><i style="height:${(x.out / mx) * 100}%"></i></span></span><small>${i % step === 0 ? lb(x.k) : '&nbsp;'}</small></div>`).join('')}</div>`
             : empty('activity', 'Sem entradas ou saídas no período', `Entre ${fmtDate(P.from)} e ${fmtDate(P.to)}.`)}`;
+      }
+      case 'stock_low': {
+        const K = D.stock, f = q => (q / 1000).toLocaleString('pt-BR', { maximumFractionDigits: 3 });
+        return `<div class="card-h">${icon(c.ic)}<h3>${esc(c.t)}</h3>${K.low_count ? `<span class="badge warning">${K.low_count}</span>` : ''}<a class="hint" href="#/estoque?aba=relatorios">reposição</a></div>
+          ${K.low.length ? `<div class="list">${K.low.map(p => `<a href="#/estoque?id=${p.id}"><span class="t1">${esc(p.name)}</span><span class="hint">mín. ${f(p.min_qty_m)}</span><b class="num dn">${f(p.available_m)} ${esc(p.unit)}</b></a>`).join('')}</div>` : empty('check', 'Tudo acima do mínimo')}
+          <p class="hint" style="margin-top:8px">Valor em estoque: ${brl(K.stock_value_cents)}</p>`;
       }
       case 'sales': return kpi(c, `<span class="num">${brl(D.crm.won_cents)}</span>`, `<span>${D.crm.won_count} venda${D.crm.won_count === 1 ? '' : 's'} fechada${D.crm.won_count === 1 ? '' : 's'}${D.crm.scope === 'mine' ? ' (suas)' : ''}</span>`);
       case 'conversion': return kpi(c, D.crm.conversion_pct === null ? '—' : `<span class="num">${D.crm.conversion_pct.toLocaleString('pt-BR')}%</span>`, `<span>${D.crm.won_count} ganhas × ${D.crm.lost_count} perdidas</span>`);

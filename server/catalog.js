@@ -33,9 +33,9 @@ const MODULES = [
   { key: 'commerce', name: 'BOUT Commerce', icon: 'shopping-bag', category: 'Vendas', status: 'planned', deps: ['stock'],
     description: 'Marketplaces e e-commerce: pedidos, anúncios, taxas e lucro por venda.',
     features: ['Mercado Livre (conexão já existente no servidor)', 'Lucro por venda', 'Precificação', 'Devoluções'] },
-  { key: 'stock', name: 'BOUT Stock', icon: 'package', category: 'Gestão', status: 'planned',
+  { key: 'stock', name: 'BOUT Stock', icon: 'package', category: 'Gestão', status: 'available',
     description: 'Estoque com histórico auditável, compras, inventário e curva ABC.',
-    features: ['Estoque mínimo', 'Pedidos de compra', 'Transferências entre unidades', 'Curva ABC'] },
+    features: ['Produtos com SKU e código de barras', 'Disponível, reservado, mínimo e a receber', 'Histórico de movimentações que não pode ser alterado', 'Fornecedores e pedidos de compra (custo médio e conta a pagar)', 'Inventários e transferências entre unidades', 'Curva ABC, giro e sugestões de reposição'] },
   { key: 'pdv', name: 'BOUT PDV', icon: 'scan-barcode', category: 'Vendas', status: 'planned', deps: ['stock', 'finance', 'customers'],
     description: 'Vendas presenciais rápidas com caixa, sangrias e comprovantes não fiscais.',
     features: ['Leitura de código de barras', 'Abertura e fechamento de caixa', 'Trocas e devoluções'] },
@@ -117,6 +117,9 @@ const PERMISSIONS = [
   ['crm.view_all', 'crm', 'Ver negociações de toda a equipe'],
   ['crm.manage', 'crm', 'Criar e mover negociações, propostas e follow-ups'],
   ['crm.settings', 'crm', 'Configurar funis, etapas e metas comerciais'],
+  ['stock.view', 'stock', 'Ver produtos, saldos e relatórios de estoque'],
+  ['stock.manage', 'stock', 'Cadastrar produtos e movimentar estoque'],
+  ['stock.purchase', 'stock', 'Fornecedores e pedidos de compra'],
 ];
 
 const PLANS = [
@@ -146,7 +149,7 @@ const ROLE_TEMPLATES = [
   { key: 'owner', name: 'Proprietário', description: 'Acesso total à empresa.', perms: ALL },
   { key: 'admin', name: 'Administrador', description: 'Administra configurações, equipe e módulos.', perms: ALL },
   { key: 'manager', name: 'Gestor', description: 'Acompanha a operação e a equipe.',
-    perms: ['dashboard.view', 'my_day.view', 'customers.view', 'customers.manage', 'tasks.view', 'tasks.view_all', 'tasks.manage', 'audit.view', 'ai.use', 'finance.view', 'schedule.view', 'schedule.view_all', 'schedule.manage', 'crm.view', 'crm.view_all', 'crm.manage', 'crm.settings'] },
+    perms: ['dashboard.view', 'my_day.view', 'customers.view', 'customers.manage', 'tasks.view', 'tasks.view_all', 'tasks.manage', 'audit.view', 'ai.use', 'finance.view', 'schedule.view', 'schedule.view_all', 'schedule.manage', 'crm.view', 'crm.view_all', 'crm.manage', 'crm.settings', 'stock.view', 'stock.purchase'] },
   { key: 'sales', name: 'Comercial', description: 'Atende clientes e acompanha negociações.',
     perms: ['dashboard.view', 'my_day.view', 'customers.view', 'customers.manage', 'tasks.view', 'tasks.manage', 'ai.use', 'schedule.view', 'schedule.view_all', 'crm.view', 'crm.manage'] },
   { key: 'finance', name: 'Financeiro', description: 'Cuida de contas e recebimentos.',
@@ -156,7 +159,7 @@ const ROLE_TEMPLATES = [
   { key: 'professional', name: 'Profissional', description: 'Realiza atendimentos e serviços.',
     perms: ['my_day.view', 'customers.view', 'tasks.view', 'tasks.manage', 'schedule.view', 'schedule.manage'] },
   { key: 'stock', name: 'Estoquista', description: 'Movimenta estoque e recebe compras.',
-    perms: ['my_day.view', 'tasks.view'] },
+    perms: ['my_day.view', 'tasks.view', 'stock.view', 'stock.manage', 'stock.purchase'] },
   { key: 'marketing', name: 'Marketing', description: 'Planeja conteúdos e campanhas.',
     perms: ['dashboard.view', 'my_day.view', 'customers.view', 'tasks.view', 'tasks.manage', 'ai.use', 'crm.view', 'crm.view_all'] },
 ];

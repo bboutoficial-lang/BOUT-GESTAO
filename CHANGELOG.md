@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.7.0] · 02/12/2026 · BOUT Stock (Estoque)
+### Adicionado
+- Módulo **BOUT Stock** (`#/estoque`), plano GROWTH. Migration `010_stock`; permissões `stock.view`, `stock.manage` e `stock.purchase` (função Estoquista recebe as três).
+- **Produtos** com SKU e código de barras únicos, unidade de medida (UN, KG, L, CX…), preço, custo médio, estoque mínimo, categoria e fornecedor; busca pelo leitor de código de barras.
+- Saldo por **unidade** com **disponível, reservado, mínimo e a receber**; reservas manuais.
+- **Movimentações** (entrada, saída, perda, devolução, ajuste) com **histórico imutável no banco** e saldo resultante; saída sem saldo é barrada; custo médio recalculado nas entradas.
+- **Pedidos de compra**: fornecedor, itens, frete, previsão; recebimento com frete rateado no custo e **conta a pagar no Finance** (uma vez só).
+- **Inventário** por unidade com contagem e ajustes automáticos ao fechar; **transferências** entre unidades.
+- **Relatórios**: valor em estoque, **curva ABC**, **giro** e cobertura em dias, **sugestões de reposição** que viram pedidos de compra por fornecedor. Exportar CSV.
+- Dashboard: card "Estoque abaixo do mínimo" e recomendação. BOUT IA: consulta `estoque`. Ação rápida "Cadastrar produto".
+
 ## [0.6.0] · 02/12/2026 · BOUT CRM
 ### Adicionado
 - Módulo **BOUT CRM** (`#/crm`), disponível em todos os planos. Migration `009_crm`; permissões `crm.view` (próprias), `crm.view_all`, `crm.manage` e `crm.settings`.

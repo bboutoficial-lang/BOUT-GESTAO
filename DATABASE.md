@@ -103,3 +103,13 @@ Gatilhos `sch_appt_conflict_ins/upd` impedem, no próprio banco, dois agendament
 | `crm_activities` | `company_id` | Histórico de contatos, mudanças de etapa e follow-ups (`due_date`, `done_at`) |
 | `crm_proposals` / `crm_proposal_items` | `company_id` | Propostas, orçamentos e contratos numerados por empresa, com itens, desconto, validade e condições |
 | `crm_goals` | `company_id` | Meta mensal da equipe (`user_id` NULL) e por vendedor |
+
+## BOUT Stock (migration 010)
+| Tabela | Chave de empresa | Uso |
+|---|---|---|
+| `stk_products` | `company_id` | Produtos: SKU e código de barras únicos por empresa, unidade de medida, preço, custo médio, estoque mínimo |
+| `stk_balances` | `company_id` | Saldo e reservado por produto e unidade (milésimos) |
+| `stk_moves` | `company_id` | Histórico auditável (entrada, saída, compra, venda, perda, ajuste, transferência, inventário) com saldo resultante; gatilhos impedem UPDATE e DELETE |
+| `stk_purchases` / `stk_purchase_items` | `company_id` | Pedidos de compra numerados, frete, recebimento e `fin_entry_id` único |
+| `stk_inventories` / `stk_inventory_items` | `company_id` | Inventários por unidade com quantidade esperada e contada |
+| `stk_categories`, `stk_suppliers` | `company_id` | Categorias e fornecedores |

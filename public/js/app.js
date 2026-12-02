@@ -11,6 +11,7 @@ export const ROUTES = [
   { path: 'tarefas', title: 'Tarefas', icon: 'check-square', module: 'tasks', perm: 'tasks.view', load: () => import('./pages/tarefas.js') },
   { path: 'agenda', title: 'Agenda', icon: 'calendar', module: 'schedule', perm: 'schedule.view', load: () => import('./pages/agenda.js') },
   { path: 'crm', title: 'CRM', icon: 'kanban', module: 'crm', perm: 'crm.view', load: () => import('./pages/crm.js') },
+  { path: 'estoque', title: 'Estoque', icon: 'package', module: 'stock', perm: 'stock.view', load: () => import('./pages/estoque.js') },
   { path: 'financeiro', title: 'Financeiro', icon: 'wallet', module: 'finance', perm: 'finance.view', load: () => import('./pages/financeiro.js') },
   { path: 'ia', title: 'BOUT IA', icon: 'sparkles', module: 'intelligence', perm: 'ai.use', load: () => import('./pages/ia.js') },
   { path: 'modulos', title: 'Módulos', icon: 'grid', fixed: true, load: () => import('./pages/modulos.js') },
@@ -18,7 +19,7 @@ export const ROUTES = [
   { path: 'ajuda', title: 'Central de ajuda', icon: 'help-circle', fixed: true, load: () => import('./pages/ajuda.js') },
   { path: 'admin', title: 'Painel BOUT', icon: 'shield', admin: true, load: () => import('./pages/admin.js') },
 ];
-const MAIN_NAV = ['inicio', 'meu-dia', 'agenda', 'clientes', 'crm', 'tarefas', 'financeiro', 'ia'];
+const MAIN_NAV = ['inicio', 'meu-dia', 'agenda', 'clientes', 'crm', 'tarefas', 'estoque', 'financeiro', 'ia'];
 
 export const S = { boot: null };
 let root, cleanup = null, renderSeq = 0;
@@ -317,6 +318,7 @@ function quickActions() {
   const L = [];
   if (moduleActive('customers') && can('customers.manage')) L.push({ k: 'customer', t: 'Cadastrar cliente', ic: 'users', run: async () => (await import('./pages/clientes.js')).openCustomerForm(API) });
   if (moduleActive('tasks') && can('tasks.manage')) L.push({ k: 'task', t: 'Criar tarefa', ic: 'check-square', run: async () => (await import('./pages/tarefas.js')).openTaskForm(API) });
+  if (moduleActive('stock') && can('stock.manage')) L.push({ k: 'product', t: 'Cadastrar produto', ic: 'package', run: async () => (await import('./pages/estoque.js')).openProductForm(API) });
   if (moduleActive('crm') && can('crm.manage')) L.push({ k: 'deal', t: 'Nova negociação', ic: 'kanban', run: async () => (await import('./pages/crm.js')).openDealForm(API, {}) });
   if (moduleActive('schedule') && can('schedule.manage')) L.push({ k: 'appt', t: 'Novo agendamento', ic: 'calendar', run: async () => (await import('./pages/agenda.js')).openApptForm(API, {}) });
   if (moduleActive('finance') && can('finance.manage')) {

@@ -588,3 +588,8 @@ kbd{font:11px/1 Geist,system-ui;padding:4px 6px;border-radius:6px;border:1px sol
 .crm-it .tot{text-align:right;font-size:13px}
 @media (max-width:760px){.crm-board{grid-auto-columns:minmax(240px,86vw)}.crm-act{grid-template-columns:1fr}.crm-it{grid-template-columns:1fr 60px 100px 28px}.crm-it .tot{display:none}.crm-it.head span:nth-child(4){display:none}}
 .dash>.kpi{align-self:start}
+
+/* ---------- BOUT Stock ---------- */
+.stk-it{display:grid;grid-template-columns:1fr 100px 120px 32px;gap:8px;align-items:center;margin-bottom:8px}
+#itab td .input{display:inline-block}
+@media (max-width:760px){.stk-it{grid-template-columns:1fr 80px 100px 28px}}

@@ -156,12 +156,22 @@ const TOOLS = [
       const r = C.report(ctx, de, ate), dd = C.dashboardData(ctx, de, ate);
       return { ...r, followups_vencidos: dd.followups_overdue, proximos_followups: dd.followups_next };
     } },
+  { name: 'estoque', perm: 'stock.view',
+    description: 'Estoque (BOUT Stock). Quantidades em milésimos (1000 = 1 unidade/kg/L) e valores em centavos. Busca produtos por nome/SKU/código (termo) com saldo, reservado, disponível, a receber, mínimo, preço e custo médio; sem termo traz os que estão abaixo do mínimo. Inclui valor total do estoque, curva ABC e sugestões de reposição dos últimos 90 dias.',
+    input_schema: { type: 'object', properties: { termo: { type: 'string' } } },
+    run(ctx, i) {
+      const St = require('./stock'), cid = ctx.company.id, t = St.today(), from = new Date(Date.parse(t) - 89 * 864e5).toISOString().slice(0, 10);
+      const termo = String(i.termo || '').trim().slice(0, 80);
+      const prods = St.productRows(cid, termo ? { q: termo, limit: 20 } : { low: true, limit: 20 }).rows.map(p => ({ nome: p.name, sku: p.sku, unidade: p.unit, saldo_m: p.qty_m, reservado_m: p.reserved_m, disponivel_m: p.available_m, a_receber_m: p.incoming_m, minimo_m: p.min_qty_m, preco_centavos: p.price_cents, custo_medio_centavos: p.avg_cost_cents }));
+      const a = St.analytics(cid, from, t);
+      return { produtos: prods, filtro: termo ? 'busca' : 'abaixo do mínimo', valor_estoque_centavos: a.stock_value_cents, curva_abc: a.abc.slice(0, 15), reposicao: a.restock.slice(0, 15) };
+    } },
   { name: 'calcular', perm: null,
     description: 'Calcula uma expressão matemática com precisão. SEMPRE use para qualquer conta (somas, médias, porcentagens, margem, lucro, comparações). Aceita + - * / ( ) ^ e % (10% = 0,1). Use ponto ou vírgula como decimal.',
     input_schema: { type: 'object', properties: { expressao: { type: 'string', description: 'Ex.: (1500-900)/1500*100' } }, required: ['expressao'] },
     run(ctx, i) { return { expressao: i.expressao, resultado: calc(i.expressao) }; } },
 ];
-const MODULE_OF = { 'customers.view': 'customers', 'tasks.view': 'tasks', 'my_day.view': 'my_day', 'finance.view': 'finance', 'schedule.view': 'schedule', 'crm.view': 'crm' };
+const MODULE_OF = { 'customers.view': 'customers', 'tasks.view': 'tasks', 'my_day.view': 'my_day', 'finance.view': 'finance', 'schedule.view': 'schedule', 'crm.view': 'crm', 'stock.view': 'stock' };
 const toolsFor = ctx => TOOLS.filter(t => !t.perm || (can(ctx, t.perm) && ctx.modules.active.has(MODULE_OF[t.perm])));
 
 function systemPrompt(ctx, tools) {
