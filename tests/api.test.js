@@ -221,7 +221,7 @@ test('limite de tentativas de login', async () => {
 
 /* ===================================================================== */
 test('primeiro acesso sem APP_KEY, com captcha; cadastro fecha após o primeiro usuário', async () => {
-  const s = await startServer({ APP_KEY: 'chave-super-secreta', CAPTCHA: '' });
+  const s = await startServer({ APP_KEY: 'chave-super-secreta', CAPTCHA: '', ALLOW_SIGNUP: '0' });
   try {
     const me = await client(s.base).get('/api/auth/me');
     assert.equal(me.data.firstAccess, true);

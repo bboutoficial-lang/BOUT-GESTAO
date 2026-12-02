@@ -14,7 +14,7 @@ async function startServer(env = {}, setup) {
   let port, proc, out = '';
   for (let attempt = 0; attempt < 6; attempt++) {
     port = 20000 + Math.floor(Math.random() * 40000); out = '';
-    proc = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', 'server.js'], { cwd: ROOT, env: { ...process.env, DATA_DIR: dir, PORT: String(port), PUBLIC_URL: `http://localhost:${port}`, APP_KEY: '', ALLOW_SIGNUP: '', RESEND_API_KEY: '', JOBS_ENABLED: '0', ASAAS_API_KEY: '', ASAAS_WEBHOOK_TOKEN: '', CAPTCHA: 'off', ...env }, stdio: ['ignore', 'pipe', 'pipe'] });
+    proc = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', 'server.js'], { cwd: ROOT, env: { ...process.env, DATA_DIR: dir, PORT: String(port), PUBLIC_URL: `http://localhost:${port}`, APP_KEY: '', ALLOW_SIGNUP: '0', RESEND_API_KEY: '', JOBS_ENABLED: '0', ASAAS_API_KEY: '', ASAAS_WEBHOOK_TOKEN: '', CAPTCHA: 'off', ...env }, stdio: ['ignore', 'pipe', 'pipe'] });
     proc.stdout.on('data', d => { out += d; }); proc.stderr.on('data', d => { out += d; });
     proc.unref(); proc.stdout.unref(); proc.stderr.unref(); // não segura o processo de teste
     for (let i = 0; i < 60; i++) { if (out.includes('BOUT Business em') || out.includes('EADDRINUSE')) break; await new Promise(r => setTimeout(r, 100)); }

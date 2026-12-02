@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.16.1] · 02/12/2026 · "Criar conta" na tela de login
+### Alterado
+- Cadastro público de empresas **aberto por padrão**: a tela de login mostra "Ainda não tem conta? Criar conta da empresa" (com captcha). Para fechar, `ALLOW_SIGNUP=0`.
+
 ## [0.16.0] · 02/12/2026 · BOUT Pet: fotos, acompanhamento pelo tutor e agendamento online
 ### Adicionado
 - **Foto do pet** na ficha, na lista e nos cartões do quadro do dia (comprimida no navegador).

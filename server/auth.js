@@ -20,7 +20,8 @@ const newPw = pw => { const salt = crypto.randomBytes(16).toString('hex'); retur
 const env = () => ({ PUBLIC_URL: (process.env.PUBLIC_URL || '').replace(/\/$/, ''), APP_KEY: process.env.APP_KEY || '' });
 
 const anyUser = () => !!D.get('SELECT 1 FROM users LIMIT 1');
-const signupOpen = () => process.env.ALLOW_SIGNUP === '1' || !anyUser();
+// Cadastro público de empresas aberto por padrão (tela de login mostra "Criar conta"); ALLOW_SIGNUP=0 fecha
+const signupOpen = () => process.env.ALLOW_SIGNUP !== '0' || !anyUser();
 const firstAccess = () => !anyUser();
 
 function pubUser(u) {

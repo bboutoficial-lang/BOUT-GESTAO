@@ -25,7 +25,7 @@ No primeiro acesso, crie a conta do proprietário (com uma verificação simples
 | Recurso | Variáveis | Sem configurar |
 |---|---|---|
 | E-mails (verificação, recuperação de senha, convites) | `RESEND_API_KEY`, `MAIL_FROM` (domínio verificado no Resend) | Convites geram link para copiar; "Esqueci a senha" informa que não está configurado |
-| Cadastro público de empresas | `ALLOW_SIGNUP=1` | Só a primeira conta e pessoas convidadas entram |
+| Cadastro público de empresas ("Criar conta" no login) | aberto por padrão; `ALLOW_SIGNUP=0` fecha | Só a primeira conta e pessoas convidadas entram |
 | Integrações de marketplaces e WhatsApp (v7) | ver `.env.example` e `legacy/README-v7.md` | Continuam desconectadas |
 | Pagamentos (mensal e único) | `ASAAS_API_KEY`, `ASAAS_WEBHOOK_TOKEN`, `ASAAS_ENV` | Plano definido por `DEFAULT_PLAN` ou pelo Painel BOUT; nenhuma cobrança é gerada |
 | Verificação no Google | `GOOGLE_SITE_VERIFICATION` | A página continua indexável, mas sem acesso ao Search Console |
