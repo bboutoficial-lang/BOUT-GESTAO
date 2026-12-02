@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.12.0] · 02/12/2026 · BOUT Pet (petshops)
+### Adicionado
+- Módulo **BOUT Pet** (`#/pet`), plano GROWTH, categoria Segmentos. Migration `015_pet`; permissões `pet.view` e `pet.manage` (gestor, recepção, profissional) e `pet.settings` (gestor: serviços, pacotes e cobrança). Novo modelo de segmento **Petshop** no onboarding.
+- **Pets ligados ao tutor** (cliente): espécie, raça, porte, sexo, nascimento (idade), peso, castração, pelagem, alergias, temperamento; outros pets do mesmo tutor; botão de WhatsApp do tutor.
+- **Serviços** (banho, tosa, banho e tosa, consulta, creche, hotel) com preço e duração.
+- **Atendimentos do dia** em quadro: agendado → chegou → em atendimento → pronto → entregue (sem pular etapas), cancelado e não veio (reagendáveis); alergias e temperamento no cartão; leva e traz; "Avisar tutor" pelo WhatsApp quando fica pronto.
+- **Pacotes** com sessões usadas e restantes (cada entrega consome uma sessão; encerra sozinho), validade e cancelamento; venda do pacote pode ir ao financeiro.
+- **Cobrança no BOUT Finance** ao entregar (recebido ou a receber, uma vez só).
+- **Carteira de vacinas, vermífugos, antipulgas e exames** com próxima dose; aba de lembretes (vencidas e próximas 30 dias, só a última aplicação de cada uma) com aviso pelo WhatsApp e registro de quando foi avisado.
+- Card "Pet hoje" no Início, recomendação de doses vencidas, ação rápida "Novo atendimento pet" e consulta `pets` na BOUT IA.
+### Alterado
+- `syncCatalog`: módulos e permissões novos de uma versão passam a entrar nos planos e funções padrão das empresas já existentes (antes só bancos novos recebiam).
+
 ## [0.11.0] · 02/12/2026 · BOUT People
 ### Adicionado
 - Módulo **BOUT People** (`#/pessoas`), plano GROWTH. Migration `014_people`; permissões `people.view`, `people.manage` (gestor) e `people.pay` (financeiro).

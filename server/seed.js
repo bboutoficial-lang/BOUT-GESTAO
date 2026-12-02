@@ -6,6 +6,11 @@ const { PRESETS } = require('../public/js/theme-core.js');
 
 function syncCatalog() {
   D.tx(() => {
+    // Módulos que chegam numa versão nova (ainda não existem no banco) entram nos planos e funções padrão já existentes
+    const known = new Set(D.all('SELECT key FROM modules').map(r => r.key));
+    const fresh = known.size ? C.MODULES.filter(m => !known.has(m.key)).map(m => m.key) : [];
+    const knownPerms = new Set(D.all('SELECT key FROM permissions').map(r => r.key));
+    const freshPerms = knownPerms.size ? new Set(C.PERMISSIONS.map(x => x[0]).filter(k => !knownPerms.has(k))) : new Set();
     C.MODULES.forEach((m, i) => {
       D.run(`INSERT INTO modules (key,name,description,icon,category,status,is_core,always_on,sort) VALUES (?,?,?,?,?,?,?,?,?)
         ON CONFLICT(key) DO UPDATE SET name=excluded.name, description=excluded.description, icon=excluded.icon, category=excluded.category,
@@ -27,6 +32,11 @@ function syncCatalog() {
       if (!D.get('SELECT 1 FROM plan_modules WHERE plan_id=?', p.id))
         C.planModules(p.id).forEach(k => D.run('INSERT INTO plan_modules (plan_id, module_key) VALUES (?,?)', p.id, k));
     }
+    for (const key of fresh) {
+      for (const p of C.PLANS) if (C.planModules(p.id).includes(key) && D.get('SELECT 1 FROM plan_modules WHERE plan_id=?', p.id)) D.run('INSERT OR IGNORE INTO plan_modules (plan_id, module_key) VALUES (?,?)', p.id, key);
+    }
+    for (const r of C.ROLE_TEMPLATES) for (const pk of r.perms.filter(x => freshPerms.has(x)))
+      D.run('INSERT OR IGNORE INTO role_permissions (role_id, permission_key) SELECT id, ? FROM roles WHERE key=? AND is_system=1', pk, r.key);
     const t = D.now();
     for (const p of PRESETS) {
       D.run(`INSERT INTO themes (id, company_id, preset_key, name, tokens_light, tokens_dark, created_at, updated_at) VALUES (?,NULL,?,?,?,?,?,?)

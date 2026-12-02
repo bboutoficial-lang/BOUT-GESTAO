@@ -195,6 +195,22 @@ const TOOLS = [
       const s = Pp.summary(ctx);
       return { colaboradores: emps, metas, treinamentos_vencidos: s.trainings_expired, ...(can(ctx, 'people.pay') ? { comissoes_pendentes_centavos: s.commissions_pending_cents } : {}) };
     } },
+  { name: 'pets', perm: 'pet.view',
+    description: 'Petshop (BOUT Pet): atendimentos de uma data (padrão hoje) com pet, tutor, serviço, horário, situação e valor em centavos; vacinas/doses vencidas ou que vencem nos próximos 15 dias; com termo busca pets por nome do pet, tutor ou raça (com pacotes ativos e sessões restantes).',
+    input_schema: { type: 'object', properties: { data: { type: 'string', description: 'AAAA-MM-DD' }, termo: { type: 'string' } } },
+    run(ctx, i) {
+      const cid = ctx.company.id, Pt = require('./pet'), day = /^\d{4}-\d{2}-\d{2}$/.test(i.data || '') ? i.data : Pt.today(), t = String(i.termo || '').trim().slice(0, 80);
+      const at = D.all(`SELECT v.number, v.title AS servico, substr(v.scheduled_at,12,5) AS hora, v.status, v.price_cents AS valor_centavos, p.name AS pet, c.name AS tutor FROM pet_visits v JOIN pet_pets p ON p.id=v.pet_id JOIN customers c ON c.id=v.customer_id
+        WHERE v.company_id=? AND substr(v.scheduled_at,1,10)=? ORDER BY v.scheduled_at LIMIT 60`, cid, day).map(v => ({ ...v, situacao: Pt.STATUS[v.status], status: undefined }));
+      const lim = new Date(Date.parse(Pt.today() + 'T00:00:00Z') + 15 * 864e5).toISOString().slice(0, 10);
+      const doses = D.all(`SELECT h.kind, h.name AS dose, h.next_date AS proxima, p.name AS pet, c.name AS tutor FROM pet_health h JOIN pet_pets p ON p.id=h.pet_id JOIN customers c ON c.id=p.customer_id
+        WHERE h.company_id=? AND h.archived_at IS NULL AND p.archived_at IS NULL AND h.next_date <= ? AND NOT EXISTS (SELECT 1 FROM pet_health n WHERE n.pet_id=h.pet_id AND n.kind=h.kind AND n.name=h.name AND n.archived_at IS NULL AND n.applied_date > h.applied_date) ORDER BY h.next_date LIMIT 40`, cid, lim)
+        .map(d => ({ ...d, tipo: Pt.HEALTH[d.kind], kind: undefined, vencida: d.proxima < Pt.today() }));
+      const pets = t ? D.all(`SELECT p.name AS pet, p.species, p.breed AS raca, p.allergies AS alergias, c.name AS tutor, c.phone AS telefone,
+          (SELECT group_concat(k.name || ': ' || (k.total_sessions-k.used_sessions) || ' sessão(ões) restante(s)', '; ') FROM pet_packages k WHERE k.pet_id=p.id AND k.status='active') AS pacotes
+        FROM pet_pets p JOIN customers c ON c.id=p.customer_id WHERE p.company_id=? AND p.archived_at IS NULL AND (p.name LIKE ? OR c.name LIKE ? OR p.breed LIKE ?) LIMIT 20`, cid, `%${t}%`, `%${t}%`, `%${t}%`).map(p => ({ ...p, especie: Pt.SPECIES[p.species], species: undefined })) : undefined;
+      return { data: day, atendimentos: at, doses_a_vencer_ou_vencidas: doses, ...(pets ? { pets } : {}) };
+    } },
   { name: 'vendas_pdv', perm: 'pdv.manage',
     description: 'Vendas no balcão (BOUT PDV), valores em centavos e quantidades em milésimos: total vendido, número de vendas, ticket médio, descontos, devoluções, vendas por forma de pagamento, por vendedor (com comissão), por dia e produtos mais vendidos no período (padrão: mês atual).',
     input_schema: { type: 'object', properties: { de: { type: 'string', description: 'AAAA-MM-DD' }, ate: { type: 'string', description: 'AAAA-MM-DD' } } },
@@ -213,7 +229,7 @@ const TOOLS = [
     input_schema: { type: 'object', properties: { expressao: { type: 'string', description: 'Ex.: (1500-900)/1500*100' } }, required: ['expressao'] },
     run(ctx, i) { return { expressao: i.expressao, resultado: calc(i.expressao) }; } },
 ];
-const MODULE_OF = { 'customers.view': 'customers', 'tasks.view': 'tasks', 'my_day.view': 'my_day', 'finance.view': 'finance', 'schedule.view': 'schedule', 'crm.view': 'crm', 'stock.view': 'stock', 'pdv.manage': 'pdv', 'operations.view': 'operations', 'projects.view': 'projects', 'people.view': 'people' };
+const MODULE_OF = { 'customers.view': 'customers', 'tasks.view': 'tasks', 'my_day.view': 'my_day', 'finance.view': 'finance', 'schedule.view': 'schedule', 'crm.view': 'crm', 'stock.view': 'stock', 'pdv.manage': 'pdv', 'operations.view': 'operations', 'projects.view': 'projects', 'people.view': 'people', 'pet.view': 'pet' };
 const toolsFor = ctx => TOOLS.filter(t => !t.perm || (can(ctx, t.perm) && ctx.modules.active.has(MODULE_OF[t.perm])));
 
 function systemPrompt(ctx, tools) {

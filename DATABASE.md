@@ -152,3 +152,11 @@ Gatilhos `sch_appt_conflict_ins/upd` impedem, no próprio banco, dois agendament
 | `ppl_commissions` | `company_id` | Comissões, repasses e bônus; `fin_entry_id` único ao pagar |
 | `ppl_meetings` / `ppl_feedbacks` / `ppl_trainings` | `company_id` | Reuniões individuais, feedbacks e treinamentos com validade |
 
+## BOUT Pet (migration 015)
+| Tabela | Escopo | Conteúdo |
+|---|---|---|
+| `pet_pets` | `company_id` | Pets ligados ao tutor (`customer_id`): espécie, raça, porte, sexo, nascimento, peso em gramas, castração, alergias, temperamento |
+| `pet_services` | `company_id` | Serviços com tipo, preço (centavos) e duração (nome único) |
+| `pet_visits` | `company_id` | Atendimentos numerados com data/hora local, profissional, situação, valor, pacote usado, leva e traz e `fin_entry_id` |
+| `pet_packages` | `company_id` | Pacotes de sessões (total, usadas, validade, situação) e `fin_entry_id` da venda |
+| `pet_health` | `company_id` | Carteira: vacinas, vermífugos, antipulgas, exames com próxima dose e data do aviso ao tutor |
