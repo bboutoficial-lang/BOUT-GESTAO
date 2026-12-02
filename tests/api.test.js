@@ -137,7 +137,7 @@ test('onboarding recomenda e ativa só módulos prontos do plano', async () => {
   await a.post('/modules/my_day/toggle', { enabled: false });
   const rec = await a.post('/onboarding/recommend', { segment: 'fisioterapia', uses_scheduling: true, goals: ['organizar_financeiro'] });
   assert.equal(rec.data.theme, 'clinic-minimal');
-  assert.ok(rec.data.modules.some(m => m.key === 'schedule' && m.status === 'planned'));
+  assert.ok(rec.data.modules.some(m => m.key === 'schedule' && m.inPlan === false), 'agenda recomendada, mas fora do plano START');
   const done = await a.post('/onboarding/complete', { name: 'On Clínica Ltda', segment: 'fisioterapia', theme: 'clinic-minimal', colorMode: 'light', modules: ['my_day', 'finance'], goals: ['organizar_financeiro', 'invalido'] });
   assert.equal(done.status, 200);
   const b = (await a.get('/bootstrap')).data;

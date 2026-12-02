@@ -81,3 +81,16 @@ create policy customers_tenant on customers
 | `fin_goals` | `company_id` | Meta de faturamento e limite de despesas por mês |
 
 Saldo da conta = saldo inicial + recebimentos − pagamentos ± transferências (só itens não cancelados).
+
+## BOUT Schedule (migration 008)
+| Tabela | Chave de empresa | Uso |
+|---|---|---|
+| `sch_resources` | `company_id` | Profissionais (podem ser ligados a um colaborador), salas e equipamentos |
+| `sch_services` / `sch_service_resources` | `company_id` | Serviços (duração, preço, página pública) e quem faz cada um (vazio = todos) |
+| `sch_hours` | `company_id` | Horários por dia da semana; `resource_id` NULL = padrão da empresa |
+| `sch_blocks` | `company_id` | Bloqueios, férias e feriados (empresa toda ou um recurso) |
+| `sch_appointments` | `company_id` | Agendamentos no horário local (AAAA-MM-DDTHH:MM): status, recorrência, remarcação, cancelamento, `fin_entry_id` único (cobrança) e `cancel_token_hash` (link público) |
+| `sch_waitlist` | `company_id` | Lista de espera |
+| `sch_settings` | `company_id` | Página pública: endereço único, antecedência, prazo, intervalo, confirmação automática |
+
+Gatilhos `sch_appt_conflict_ins/upd` impedem, no próprio banco, dois agendamentos ativos no mesmo horário para o mesmo profissional, sala ou equipamento.

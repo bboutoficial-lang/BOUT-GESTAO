@@ -666,6 +666,14 @@ on('GET', '/dashboard', (ctx, req) => {
         WHERE t.company_id=? AND t.archived_at IS NULL${s.sql} AND t.status IN ('open','in_progress') AND t.due_date >= ? ORDER BY t.due_date LIMIT 6`, ...a, t),
     };
   }
+  if (can(ctx, 'schedule.view')) {
+    const mine = can(ctx, 'schedule.view_all') ? null : D.all("SELECT id FROM sch_resources WHERE company_id=? AND kind='professional' AND user_id=?", cid, ctx.user.id).map(r => r.id);
+    const now = require('./schedule').nowLocal(), scopeSql = mine ? ` AND a.resource_id IN (${mine.map(() => '?').join(',') || "''"})` : '';
+    const cnt = (a, b, st) => D.get(`SELECT count(*) n FROM sch_appointments a WHERE a.company_id=? AND substr(a.starts_at,1,10) BETWEEN ? AND ? AND a.status IN (${st})${scopeSql}`, cid, a, b, ...(mine || [])).n;
+    out.data.schedule = { scope: mine ? 'mine' : 'all', done: cnt(P.from, P.to, "'done'"), no_show: cnt(P.from, P.to, "'no_show'"), canceled: cnt(P.from, P.to, "'canceled'"),
+      next: D.all(`SELECT a.id, a.title, a.starts_at, a.status, r.name AS resource, c.name AS customer FROM sch_appointments a JOIN sch_resources r ON r.id=a.resource_id LEFT JOIN customers c ON c.id=a.customer_id
+        WHERE a.company_id=? AND a.status IN ('scheduled','confirmed') AND a.ends_at >= ?${scopeSql} ORDER BY a.starts_at LIMIT 6`, cid, now, ...(mine || [])) };
+  }
   if (can(ctx, 'finance.view')) out.data.finance = require('./finance').dashboardData(cid, P.from, P.to, P.prevFrom, P.prevTo);
   // Recomendações por regras (sem IA): explícitas e baseadas apenas nos dados existentes
   const rec = [];
@@ -723,6 +731,7 @@ require('./billing').register(on);
 require('./jobs').register(on);
 require('./ai').register(on);
 require('./finance').register(on);
+require('./schedule').register(on);
 
 /* ================= despacho ================= */
 async function handle(req, res, p) {

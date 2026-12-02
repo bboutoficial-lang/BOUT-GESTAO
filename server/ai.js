@@ -130,12 +130,28 @@ const TOOLS = [
         pagar_vencidas: lista('expense', 'due_date < ?'), receber_atrasados: lista('income', 'due_date < ?'), proximos_pagamentos: lista('expense', 'due_date >= ?'), proximos_recebimentos: lista('income', 'due_date >= ?'),
         dre_competencia: (({ revenue_cents, variable_cents, contribution_margin_cents, contribution_margin_pct, fixed_cents, result_cents, break_even_cents }) => ({ revenue_cents, variable_cents, contribution_margin_cents, contribution_margin_pct, fixed_cents, result_cents, break_even_cents }))(F.dre(cid, s.from, s.to, 'competence')) };
     } },
+  { name: 'agenda', perm: 'schedule.view',
+    description: 'Agenda (BOUT Schedule): agendamentos de um dia (AAAA-MM-DD, padrão hoje) ou dos próximos 7 dias, com horário, cliente, serviço, profissional e situação; também conta atendidos, faltas e cancelamentos do mês. Respeita se a pessoa só vê a própria agenda.',
+    input_schema: { type: 'object', properties: { dia: { type: 'string', description: 'AAAA-MM-DD' }, proximos_7_dias: { type: 'boolean' } } },
+    run(ctx, i) {
+      const Sc = require('./schedule'), cid = ctx.company.id, hoje = Sc.nowLocal().slice(0, 10);
+      const dia = /^\d{4}-\d{2}-\d{2}$/.test(i.dia || '') ? i.dia : hoje;
+      const ate = i.proximos_7_dias ? new Date(Date.parse(dia) + 6 * 864e5).toISOString().slice(0, 10) : dia;
+      const mine = can(ctx, 'schedule.view_all') ? null : D.all("SELECT id FROM sch_resources WHERE company_id=? AND kind='professional' AND user_id=?", cid, ctx.user.id).map(r => r.id);
+      const sc = mine ? ` AND a.resource_id IN (${mine.map(() => '?').join(',') || "''"})` : '';
+      const rows = D.all(`SELECT a.starts_at AS inicio, a.ends_at AS fim, a.title AS titulo, a.status, r.name AS profissional, c.name AS cliente, s.name AS servico, a.price_cents AS valor_centavos
+        FROM sch_appointments a JOIN sch_resources r ON r.id=a.resource_id LEFT JOIN customers c ON c.id=a.customer_id LEFT JOIN sch_services s ON s.id=a.service_id
+        WHERE a.company_id=? AND substr(a.starts_at,1,10) BETWEEN ? AND ?${sc} ORDER BY a.starts_at LIMIT 80`, cid, dia, ate, ...(mine || []));
+      const mes = hoje.slice(0, 7);
+      const n = st => D.get(`SELECT count(*) n FROM sch_appointments a WHERE a.company_id=? AND substr(a.starts_at,1,7)=? AND a.status=?${sc}`, cid, mes, st, ...(mine || [])).n;
+      return { escopo: mine ? 'só a agenda de quem pergunta' : 'todos os profissionais', de: dia, ate, agendamentos: rows, mes_atual: { atendidos: n('done'), faltas: n('no_show'), cancelados: n('canceled') } };
+    } },
   { name: 'calcular', perm: null,
     description: 'Calcula uma expressão matemática com precisão. SEMPRE use para qualquer conta (somas, médias, porcentagens, margem, lucro, comparações). Aceita + - * / ( ) ^ e % (10% = 0,1). Use ponto ou vírgula como decimal.',
     input_schema: { type: 'object', properties: { expressao: { type: 'string', description: 'Ex.: (1500-900)/1500*100' } }, required: ['expressao'] },
     run(ctx, i) { return { expressao: i.expressao, resultado: calc(i.expressao) }; } },
 ];
-const MODULE_OF = { 'customers.view': 'customers', 'tasks.view': 'tasks', 'my_day.view': 'my_day', 'finance.view': 'finance' };
+const MODULE_OF = { 'customers.view': 'customers', 'tasks.view': 'tasks', 'my_day.view': 'my_day', 'finance.view': 'finance', 'schedule.view': 'schedule' };
 const toolsFor = ctx => TOOLS.filter(t => !t.perm || (can(ctx, t.perm) && ctx.modules.active.has(MODULE_OF[t.perm])));
 
 function systemPrompt(ctx, tools) {

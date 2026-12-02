@@ -25,7 +25,7 @@ const CARDS = {
   conversion: { t: 'Conversão', ic: 'target', size: 1, ...FUT('crm', 'BOUT CRM') },
   goals: { t: 'Metas', ic: 'target', size: 2, ...FUT('crm', 'BOUT CRM') },
   followups: { t: 'Follow-ups', ic: 'bell', size: 2, ...FUT('crm', 'BOUT CRM') },
-  appointments: { t: 'Compromissos', ic: 'calendar', size: 2, ...FUT('schedule', 'BOUT Schedule') },
+  appointments: { t: 'Próximos agendamentos', ic: 'calendar', size: 2, module: 'schedule', moduleName: 'BOUT Schedule', fperm: 'schedule.view' },
   kpis: { t: 'Indicadores de desempenho', ic: 'bar-chart', size: 2, ...FUT('reports', 'BOUT Reports') },
 };
 const DEFAULT = ['customers_total', 'customers_new', 'tasks_open', 'tasks_overdue', 'customers_chart', 'recommendations', 'tasks_upcoming', 'tasks_priority'];
@@ -51,7 +51,8 @@ export default async function render({ root, app }) {
   for (const c of Object.values(CARDS)) if (c.fperm) c.locked = !(moduleActive(c.module) && can(c.fperm));
   const visible = id => { const c = CARDS[id]; return c && (!c.perm || can(c.perm)); };
   const finOn = moduleActive('finance') && can('finance.view');
-  const defaults = finOn ? ['revenue', 'net_profit', 'payables', 'receivables', 'cash_flow', 'recommendations', ...DEFAULT.filter(k => k !== 'recommendations')] : DEFAULT;
+  const schOn = moduleActive('schedule') && can('schedule.view');
+  const defaults = [...(schOn ? ['appointments'] : []), ...(finOn ? ['revenue', 'net_profit', 'payables', 'receivables', 'cash_flow'] : []), ...DEFAULT];
   const cards = () => (pref.cards && pref.cards.length ? pref.cards : defaults).filter(visible);
   const save = async () => { try { S.boot.prefs.dashboard = await put('/preferences/dashboard', { cards: pref.cards || [], preset: pref.preset }); } catch (e) { toastError(e); } };
   const hour = new Date().getHours();
@@ -109,6 +110,13 @@ export default async function render({ root, app }) {
         return `<div class="card-h">${icon(c.ic)}<h3>${esc(c.t)}</h3><a class="hint" href="#/financeiro?aba=fluxo">detalhes</a></div>
           ${s.some(x => x.in || x.out) ? `<div class="cf-chart sm" role="img" aria-label="Entradas e saídas realizadas no período">${s.map((x, i) => `<div title="${lb(x.k)} · entradas ${brl(x.in)} · saídas ${brl(x.out)}"><span class="pair"><span class="col in"><i style="height:${(x.in / mx) * 100}%"></i></span><span class="col out"><i style="height:${(x.out / mx) * 100}%"></i></span></span><small>${i % step === 0 ? lb(x.k) : '&nbsp;'}</small></div>`).join('')}</div>`
             : empty('activity', 'Sem entradas ou saídas no período', `Entre ${fmtDate(P.from)} e ${fmtDate(P.to)}.`)}`;
+      }
+      case 'appointments': {
+        const A = D.schedule, ST = { scheduled: ['Agendado', 'neutral'], confirmed: ['Confirmado', 'success'] };
+        return `<div class="card-h">${icon(c.ic)}<h3>${esc(c.t)}${A.scope === 'mine' ? ' (seus)' : ''}</h3><a class="hint" href="#/agenda">abrir agenda</a></div>
+          ${A.next.length ? `<div class="list">${A.next.map(a => `<a href="#/agenda?id=${a.id}"><b class="num">${fmtDate(a.starts_at.slice(0, 10))} ${a.starts_at.slice(11)}</b><span class="t1">${esc(a.customer || a.title)}<span class="hint"> · ${esc(A.scope === 'mine' ? a.title : a.resource)}</span></span>${badge(...ST[a.status])}</a>`).join('')}</div>`
+            : empty('calendar', 'Nenhum agendamento pela frente')}
+          <p class="hint" style="margin-top:8px">No período: ${A.done} atendido${A.done === 1 ? '' : 's'} · ${A.no_show} falta${A.no_show === 1 ? '' : 's'} · ${A.canceled} cancelado${A.canceled === 1 ? '' : 's'}</p>`;
       }
       case 'tasks_priority': {
         const by = Object.fromEntries(D.tasks.byPriority.map(r => [r.priority, r.n])), mx = Math.max(1, ...Object.values(by));

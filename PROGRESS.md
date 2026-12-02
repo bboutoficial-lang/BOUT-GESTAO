@@ -30,14 +30,15 @@ Atualizado em 02/12/2026 (etapa 2 + ajuste do primeiro acesso).
 - [x] Pagamentos Asaas: assinatura mensal, troca de plano, cancelamento, cobrança única, webhook com token + consulta ao gateway, idempotência, faturas
 - [x] Painel BOUT: empresas, MRR/ARR, inadimplência, plano manual, cobrança única, rotinas
 - [x] **BOUT Finance** (02/12/2026): contas a pagar e a receber, baixa e estorno, parcelamentos e recorrências, contas/caixa/cartão com saldo, transferências, categorias fixas/variáveis, centros de custo, metas mensais, fluxo de caixa realizado + projetado, DRE gerencial (competência e caixa) com margem de contribuição e ponto de equilíbrio, importar/exportar CSV, cards no dashboard e na BOUT IA
+- [x] **BOUT Schedule** (02/12/2026): agenda dia/semana/mês/lista, profissionais, salas e equipamentos, serviços com preço e duração, horários por empresa e por profissional, bloqueios/férias/feriados, recorrência, confirmação, remarcação, falta, cancelamento, lista de espera, histórico do cliente, cobrança no Finance sem duplicar, conflitos barrados no banco (gatilhos), página pública /agendar/<endereço> com captcha e link de cancelamento
 - [x] Rotinas automáticas: conciliação, mensalidades, fim de assinatura, lembretes, avisos de tarefas, backup diário, limpeza; deploy automático e `/healthz`
 
 \* Dependem de `RESEND_API_KEY` e `MAIL_FROM`. Sem isso, a tela informa que o envio não está configurado e os convites geram link para copiar.
 
 ## Pendente / limitações conhecidas
-- [ ] BOUT IA: chave salva, falta saldo na Anthropic. Financeiro já entra na IA; agenda entra quando o módulo existir
+- [ ] BOUT IA: chave salva, falta saldo na Anthropic. Financeiro e agenda já entram na IA
 - [ ] BOUT Finance: conciliação bancária automática (OFX/extrato) e ligação com vendas/PDV ficam para quando esses módulos existirem
-- [ ] Provedor de e-mail não configurado (nada é enviado até configurar)
+- [ ] Provedor de e-mail não configurado (nada é enviado até configurar; a confirmação por e-mail da página de agendamento depende disso). Lembretes automáticos por WhatsApp dependem da API oficial do WhatsApp (hoje: botão que abre o WhatsApp com a mensagem pronta)
 - [ ] Pagamentos homologados no sandbox; falta repetir na conta de produção (antes: **não testados contra o Asaas real**) (o ambiente de desenvolvimento não acessa a internet). Homologar no sandbox antes de produção; conferir especialmente `billingType: UNDEFINED` em assinaturas
 - [ ] Domínio próprio, Search Console e envio do sitemap (dependem de ações do proprietário)
 - [ ] Preços e benefícios dos planos editáveis pelo Painel BOUT (hoje no banco, sem tela)

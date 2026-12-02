@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.5.0] · 02/12/2026 · BOUT Schedule (Agenda)
+### Adicionado
+- Módulo **BOUT Schedule** (`#/agenda`), disponível a partir do plano ESSENTIAL. Migration `008_schedule`; permissões `schedule.view` (própria agenda), `schedule.view_all`, `schedule.manage` e `schedule.settings`.
+- Agenda em **dia, semana, mês e lista** (lista é o padrão no celular), por profissional, com linha do "agora", bloqueios hachurados e clique no horário vazio para agendar.
+- **Agendamentos**: serviço (duração e preço automáticos), cliente existente ou novo (sem duplicar: reconhece por e-mail ou telefone), sala, equipamento, observações, **recorrência** semanal/quinzenal/mensal (tudo ou nada), horários livres sugeridos, encaixe fora do expediente só com confirmação.
+- **Situações**: confirmar, atendido, falta, cancelar (com motivo; série inteira opcional), reativar, **remarcar** (volta a aguardar confirmação) e histórico de alterações; botão para pedir confirmação no WhatsApp com mensagem pronta.
+- **Conflitos impedidos no banco** (gatilhos) para profissional, sala e equipamento, inclusive gravações simultâneas.
+- **Configurar**: profissionais (com acesso de colaborador e cor), salas, equipamentos, serviços, horário da empresa e por profissional (vários intervalos por dia), bloqueios, férias e feriados.
+- **Lista de espera** com "Agendar" que já marca a pessoa como agendada.
+- **Cobrança no BOUT Finance** a partir do atendimento (uma vez só por agendamento).
+- **Página pública de agendamento** `/agendar/<endereço>`: serviço → profissional → dia → horário → nome e WhatsApp, com captcha, cores da empresa, antecedência mínima, prazo máximo e link para o cliente cancelar. A equipe recebe aviso no app.
+- Dashboard: card "Próximos agendamentos" (atendidos, faltas e cancelados no período). BOUT IA: consulta `agenda`. Ação rápida "Novo agendamento".
+
 ## [0.4.0] · 02/12/2026 · BOUT Finance
 ### Adicionado
 - Módulo **BOUT Finance** (`#/financeiro`), disponível a partir do plano ESSENTIAL. Migration `007_finance`; permissões `finance.view` e `finance.manage` (funções Financeiro e Gestor recebem as suas).
