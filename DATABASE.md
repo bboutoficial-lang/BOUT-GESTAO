@@ -160,3 +160,13 @@ Gatilhos `sch_appt_conflict_ins/upd` impedem, no próprio banco, dois agendament
 | `pet_visits` | `company_id` | Atendimentos numerados com data/hora local, profissional, situação, valor, pacote usado, leva e traz e `fin_entry_id` |
 | `pet_packages` | `company_id` | Pacotes de sessões (total, usadas, validade, situação) e `fin_entry_id` da venda |
 | `pet_health` | `company_id` | Carteira: vacinas, vermífugos, antipulgas, exames com próxima dose e data do aviso ao tutor |
+
+## BOUT Restaurant (migration 016)
+| Tabela | Escopo | Conteúdo |
+|---|---|---|
+| `rst_settings` | `company_id` (PK) | Taxa de serviço padrão (centésimos de %) e taxa de entrega |
+| `rst_categories` / `rst_items` / `rst_addons` | `company_id` | Cardápio: categorias, itens (preço, cozinha, em falta) e adicionais |
+| `rst_tables` | `company_id` | Mesas e lugares |
+| `rst_orders` | `company_id` | Comandas numeradas (mesa, balcão, delivery), taxa de serviço, entrega, desconto, situação, total e troco gravados no fechamento, `fin_entry_id`; índice único de comanda aberta por mesa |
+| `rst_order_items` | `company_id` | Itens com preço do momento, adicionais (JSON) e situação na cozinha |
+| `rst_payments` | `company_id` | Pagamentos de cada comanda por forma |

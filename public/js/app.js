@@ -15,6 +15,7 @@ export const ROUTES = [
   { path: 'projetos', title: 'Projetos', icon: 'folder-kanban', module: 'projects', perm: 'projects.view', load: () => import('./pages/projetos.js') },
   { path: 'pessoas', title: 'Pessoas', icon: 'id-card', module: 'people', perm: 'people.view', load: () => import('./pages/pessoas.js') },
   { path: 'pet', title: 'Pet', icon: 'paw-print', module: 'pet', perm: 'pet.view', load: () => import('./pages/pet.js') },
+  { path: 'restaurante', title: 'Restaurante', icon: 'utensils', module: 'restaurant', perm: 'restaurant.view', load: () => import('./pages/restaurante.js') },
   { path: 'os', title: 'Ordens de serviço', icon: 'wrench', module: 'operations', perm: 'operations.view', load: () => import('./pages/os.js') },
   { path: 'estoque', title: 'Estoque', icon: 'package', module: 'stock', perm: 'stock.view', load: () => import('./pages/estoque.js') },
   { path: 'financeiro', title: 'Financeiro', icon: 'wallet', module: 'finance', perm: 'finance.view', load: () => import('./pages/financeiro.js') },
@@ -24,7 +25,7 @@ export const ROUTES = [
   { path: 'ajuda', title: 'Central de ajuda', icon: 'help-circle', fixed: true, load: () => import('./pages/ajuda.js') },
   { path: 'admin', title: 'Painel BOUT', icon: 'shield', admin: true, load: () => import('./pages/admin.js') },
 ];
-const MAIN_NAV = ['inicio', 'meu-dia', 'agenda', 'clientes', 'crm', 'tarefas', 'projetos', 'os', 'pet', 'pessoas', 'pdv', 'estoque', 'financeiro', 'ia'];
+const MAIN_NAV = ['inicio', 'meu-dia', 'agenda', 'clientes', 'crm', 'tarefas', 'projetos', 'os', 'pet', 'restaurante', 'pessoas', 'pdv', 'estoque', 'financeiro', 'ia'];
 
 export const S = { boot: null };
 let root, cleanup = null, renderSeq = 0;
@@ -327,6 +328,7 @@ function quickActions() {
   if (moduleActive('projects') && can('projects.manage')) L.push({ k: 'project', t: 'Novo projeto', ic: 'folder-kanban', run: async () => (await import('./pages/projetos.js')).openProjectForm(API, null, () => { location.hash = '#/projetos'; }) });
   if (moduleActive('people') && can('people.manage')) L.push({ k: 'employee', t: 'Cadastrar colaborador', ic: 'id-card', run: async () => (await import('./pages/pessoas.js')).openEmployee(API, null, () => { location.hash = '#/pessoas'; }) });
   if (moduleActive('pet') && can('pet.manage')) L.push({ k: 'pet', t: 'Novo atendimento pet', ic: 'paw-print', run: () => { location.hash = '#/pet?novo=1'; } });
+  if (moduleActive('restaurant') && can('restaurant.order')) L.push({ k: 'rst', t: 'Nova comanda', ic: 'utensils', run: () => { location.hash = '#/restaurante?nova=1'; } });
   if (moduleActive('operations') && can('operations.manage')) L.push({ k: 'os', t: 'Nova ordem de serviço', ic: 'wrench', run: async () => (await import('./pages/os.js')).openNewOrder(API) });
   if (moduleActive('stock') && can('stock.manage')) L.push({ k: 'product', t: 'Cadastrar produto', ic: 'package', run: async () => (await import('./pages/estoque.js')).openProductForm(API) });
   if (moduleActive('crm') && can('crm.manage')) L.push({ k: 'deal', t: 'Nova negociação', ic: 'kanban', run: async () => (await import('./pages/crm.js')).openDealForm(API, {}) });

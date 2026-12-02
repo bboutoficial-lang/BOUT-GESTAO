@@ -630,7 +630,7 @@ on('POST', '/notifications/read', async (ctx, req) => {
 
 /* ================= dashboard ================= */
 const CARD_IDS = ['customers_total', 'customers_new', 'tasks_open', 'tasks_overdue', 'tasks_done', 'customers_chart', 'tasks_priority', 'tasks_upcoming', 'recommendations',
-  'revenue', 'net_profit', 'margin', 'cash_flow', 'sales', 'goals', 'conversion', 'payables', 'receivables', 'appointments', 'followups', 'kpis', 'stock_low', 'service_orders', 'projects', 'people', 'pet'];
+  'revenue', 'net_profit', 'margin', 'cash_flow', 'sales', 'goals', 'conversion', 'payables', 'receivables', 'appointments', 'followups', 'kpis', 'stock_low', 'service_orders', 'projects', 'people', 'pet', 'restaurant'];
 
 function period(q) {
   const parse = v => (/^\d{4}-\d{2}-\d{2}$/.test(v || '') ? v : null);
@@ -685,6 +685,7 @@ on('GET', '/dashboard', (ctx, req) => {
   if (can(ctx, 'stock.view')) out.data.stock = require('./stock').dashboardData(ctx);
   if (can(ctx, 'people.view')) out.data.people = require('./people').summary(ctx);
   if (can(ctx, 'pet.view')) out.data.pet = require('./pet').summary(ctx);
+  if (can(ctx, 'restaurant.view')) out.data.restaurant = require('./restaurant').summary(ctx);
   if (can(ctx, 'projects.view')) out.data.projects = require('./projects').dashboardData(ctx);
   if (can(ctx, 'operations.view')) out.data.operations = require('./operations').dashboardData(ctx);
   if (can(ctx, 'crm.view')) out.data.crm = require('./crm').dashboardData(ctx, P.from, P.to);
@@ -766,6 +767,7 @@ require('./operations').register(on);
 require('./projects').register(on);
 require('./people').register(on);
 require('./pet').register(on);
+require('./restaurant').register(on);
 
 /* ================= despacho ================= */
 async function handle(req, res, p) {

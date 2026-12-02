@@ -211,6 +211,20 @@ const TOOLS = [
         FROM pet_pets p JOIN customers c ON c.id=p.customer_id WHERE p.company_id=? AND p.archived_at IS NULL AND (p.name LIKE ? OR c.name LIKE ? OR p.breed LIKE ?) LIMIT 20`, cid, `%${t}%`, `%${t}%`, `%${t}%`).map(p => ({ ...p, especie: Pt.SPECIES[p.species], species: undefined })) : undefined;
       return { data: day, atendimentos: at, doses_a_vencer_ou_vencidas: doses, ...(pets ? { pets } : {}) };
     } },
+  { name: 'restaurante', perm: 'restaurant.view',
+    description: 'Restaurante (BOUT Restaurant), valores em centavos: comandas abertas agora (mesa/balcão/delivery, total parcial, itens pendentes na cozinha) e, para quem fecha contas, faturamento de um período (padrão hoje) com número de comandas, ticket médio, por tipo, por forma de pagamento e itens mais vendidos.',
+    input_schema: { type: 'object', properties: { de: { type: 'string', description: 'AAAA-MM-DD' }, ate: { type: 'string', description: 'AAAA-MM-DD' } } },
+    run(ctx, i) {
+      const R = require('./restaurant'), cid = ctx.company.id, t = R.today(), de = /^\d{4}-\d{2}-\d{2}$/.test(i.de || '') ? i.de : t, ate = /^\d{4}-\d{2}-\d{2}$/.test(i.ate || '') ? i.ate : t;
+      const abertas = D.all("SELECT o.number AS comanda, o.kind, t.name AS mesa, o.customer_name AS cliente, (SELECT count(*) FROM rst_order_items i WHERE i.order_id=o.id AND i.kitchen_status IN ('new','preparing')) AS itens_na_cozinha, (SELECT COALESCE(sum(i.qty*(i.unit_cents+i.addons_cents)),0) FROM rst_order_items i WHERE i.order_id=o.id AND i.kitchen_status<>'canceled') AS consumo_centavos FROM rst_orders o LEFT JOIN rst_tables t ON t.id=o.table_id WHERE o.company_id=? AND o.status='open' ORDER BY o.opened_at LIMIT 60", cid)
+        .map(o => ({ ...o, tipo: R.KIND[o.kind], kind: undefined }));
+      if (!can(ctx, 'restaurant.close')) return { comandas_abertas: abertas };
+      const a = [cid, de, ate], base = "FROM rst_orders o WHERE o.company_id=? AND o.status='closed' AND date(o.closed_at,'-3 hours') BETWEEN ? AND ?", tot = D.get(`SELECT count(*) n, COALESCE(sum(total_cents),0) v ${base}`, ...a);
+      return { comandas_abertas: abertas, de, ate, comandas_fechadas: tot.n, faturamento_centavos: tot.v, ticket_medio_centavos: tot.n ? Math.round(tot.v / tot.n) : null,
+        por_tipo: D.all(`SELECT kind, count(*) comandas, sum(total_cents) centavos ${base} GROUP BY kind`, ...a).map(r => ({ tipo: R.KIND[r.kind], comandas: r.comandas, centavos: r.centavos })),
+        por_forma: D.all("SELECT p.method, sum(p.amount_cents) centavos FROM rst_payments p JOIN rst_orders o ON o.id=p.order_id WHERE o.company_id=? AND o.status='closed' AND date(o.closed_at,'-3 hours') BETWEEN ? AND ? GROUP BY p.method", ...a).map(r => ({ forma: R.METHODS[r.method], centavos: r.centavos })),
+        mais_vendidos: D.all("SELECT i.name AS item, sum(i.qty) qtd, sum(i.qty*(i.unit_cents+i.addons_cents)) centavos FROM rst_order_items i JOIN rst_orders o ON o.id=i.order_id WHERE o.company_id=? AND o.status='closed' AND i.kitchen_status<>'canceled' AND date(o.closed_at,'-3 hours') BETWEEN ? AND ? GROUP BY i.name ORDER BY centavos DESC LIMIT 10", ...a) };
+    } },
   { name: 'vendas_pdv', perm: 'pdv.manage',
     description: 'Vendas no balcão (BOUT PDV), valores em centavos e quantidades em milésimos: total vendido, número de vendas, ticket médio, descontos, devoluções, vendas por forma de pagamento, por vendedor (com comissão), por dia e produtos mais vendidos no período (padrão: mês atual).',
     input_schema: { type: 'object', properties: { de: { type: 'string', description: 'AAAA-MM-DD' }, ate: { type: 'string', description: 'AAAA-MM-DD' } } },
@@ -229,7 +243,7 @@ const TOOLS = [
     input_schema: { type: 'object', properties: { expressao: { type: 'string', description: 'Ex.: (1500-900)/1500*100' } }, required: ['expressao'] },
     run(ctx, i) { return { expressao: i.expressao, resultado: calc(i.expressao) }; } },
 ];
-const MODULE_OF = { 'customers.view': 'customers', 'tasks.view': 'tasks', 'my_day.view': 'my_day', 'finance.view': 'finance', 'schedule.view': 'schedule', 'crm.view': 'crm', 'stock.view': 'stock', 'pdv.manage': 'pdv', 'operations.view': 'operations', 'projects.view': 'projects', 'people.view': 'people', 'pet.view': 'pet' };
+const MODULE_OF = { 'customers.view': 'customers', 'tasks.view': 'tasks', 'my_day.view': 'my_day', 'finance.view': 'finance', 'schedule.view': 'schedule', 'crm.view': 'crm', 'stock.view': 'stock', 'pdv.manage': 'pdv', 'operations.view': 'operations', 'projects.view': 'projects', 'people.view': 'people', 'pet.view': 'pet', 'restaurant.view': 'restaurant' };
 const toolsFor = ctx => TOOLS.filter(t => !t.perm || (can(ctx, t.perm) && ctx.modules.active.has(MODULE_OF[t.perm])));
 
 function systemPrompt(ctx, tools) {

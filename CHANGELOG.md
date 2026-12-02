@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.13.0] · 02/12/2026 · BOUT Restaurant (restaurantes, bares e lanchonetes)
+### Adicionado
+- Módulo **BOUT Restaurant** (`#/restaurante`), plano GROWTH, categoria Segmentos. Migration `016_restaurant`; permissões `restaurant.view`, `restaurant.order` (garçom: recepção, profissional, gestor), `restaurant.kitchen` (profissional, gestor), `restaurant.close` (caixa: recepção, gestor) e `restaurant.settings` (gestor). Novo modelo de segmento **Restaurante, bar ou lanchonete**.
+- **Cardápio** com categorias, itens (preço, vai ou não para a cozinha, em falta), adicionais com preço e arquivamento.
+- **Salão**: mapa de mesas (livre/ocupada, total parcial, tempo aberto, itens prontos), uma comanda aberta por mesa (garantido no banco), troca de mesa, pessoas e valor por pessoa. **Balcão** e **delivery próprio** com endereço, taxa de entrega e situação (recebido, em preparo, saiu, entregue). Atualiza sozinho a cada 15 s.
+- **Cozinha**: quadro Novos → Preparando → Prontos com tempo de espera, adicionais e observações; o garçom marca como servido.
+- **Conta**: taxa de serviço (padrão configurável, só nas mesas), desconto e cancelamento de itens com motivo (caixa), totais sempre calculados pelo servidor, **pagamento dividido** (dinheiro, Pix, crédito, débito, vale-refeição) com troco só em dinheiro, aviso de itens ainda em preparo, **recebimento no BOUT Finance** (uma vez só) e **comprovante não fiscal** para imprimir. Cancelamento da comanda com motivo.
+- **Fechamentos do dia**: faturamento, comandas, ticket médio, por forma de pagamento, mais vendidos e lista de encerradas.
+- Card "Restaurante hoje" no Início, ação rápida "Nova comanda" e consulta `restaurante` na BOUT IA (faturamento só para quem fecha conta).
+### Limitações
+- NFC-e/cupom fiscal e integração com iFood não estão incluídos (dependem de integração externa real).
+
 ## [0.12.0] · 02/12/2026 · BOUT Pet (petshops)
 ### Adicionado
 - Módulo **BOUT Pet** (`#/pet`), plano GROWTH, categoria Segmentos. Migration `015_pet`; permissões `pet.view` e `pet.manage` (gestor, recepção, profissional) e `pet.settings` (gestor: serviços, pacotes e cobrança). Novo modelo de segmento **Petshop** no onboarding.
