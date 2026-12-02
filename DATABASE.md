@@ -134,3 +134,12 @@ Gatilhos `sch_appt_conflict_ins/upd` impedem, no próprio banco, dois agendament
 | `ops_attachments` | `company_id` | Fotos e anexos em base64 (até 3 MB), `is_public` para aparecer no link do cliente |
 | `ops_events` | `company_id` | Histórico da OS (trigger impede alteração) |
 
+## BOUT Projects (migration 013)
+| Tabela | Escopo | Conteúdo |
+|---|---|---|
+| `prj_projects` | `company_id` | Projetos: cliente, responsável, situação, cor, início e prazo |
+| `tasks` (novas colunas) | `company_id` | `project_id`, `parent_task_id` (subtarefa), `position` (Kanban), `start_date`, `recurrence`, `recurrence_until`, `recurred_from` (único: a próxima ocorrência é criada uma vez) |
+| `prj_dependencies` | `company_id` | Tarefa depende de outra (sem ciclos; arquivada ao retirar) |
+| `prj_checklist` / `prj_comments` / `prj_attachments` | `company_id` | Checklist, comentários e arquivos (base64, até 3 MB) da tarefa |
+| `prj_events` | `company_id` | Histórico de projetos e tarefas (trigger impede alteração) |
+

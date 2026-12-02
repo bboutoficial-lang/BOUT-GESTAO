@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.10.0] · 02/12/2026 · BOUT Projects
+### Adicionado
+- Módulo **BOUT Projects** (`#/projetos`), plano START. Migration `013_projects` (novas colunas em `tasks`: projeto, tarefa principal, posição, início e recorrência); permissões `projects.view` e `projects.manage` (gestor, comercial, profissional, marketing).
+- **Projetos** com cliente, responsável, situação, início, prazo, cor e progresso (concluídas, total e atrasadas); arquivamento.
+- **Kanban** por projeto (A fazer, Em andamento, Concluído) com arrastar e soltar e ordem salva; o responsável pode mover a própria tarefa.
+- **Subtarefas**, **dependências** (bloqueiam a conclusão, inclusive pela tela de Tarefas, e recusam ciclos), **checklist**, **comentários** (avisam o responsável), **arquivos** (até 3 MB) e **histórico imutável**.
+- **Tarefas recorrentes** (diária, semanal, mensal, com data limite): ao concluir, a próxima é criada uma vez só, com checklist zerado e fim de mês ajustado.
+- **Calendário** de prazos por mês. As tarefas de projeto aparecem em Tarefas e no Meu Dia. Card no Início, recomendação de tarefas atrasadas, ação rápida "Novo projeto" e consulta `projetos` na BOUT IA.
+
 ## [0.9.0] · 02/12/2026 · BOUT Operations (ordens de serviço)
 ### Adicionado
 - Módulo **BOUT Operations** (`#/os`), plano GROWTH. Migration `012_operations`; permissões `operations.view`, `operations.manage` (recepção, profissional, gestor) e `operations.close` (gestor: cancelar, entregar, cobrar e relatório).

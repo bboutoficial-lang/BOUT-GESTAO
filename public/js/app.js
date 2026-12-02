@@ -12,6 +12,7 @@ export const ROUTES = [
   { path: 'agenda', title: 'Agenda', icon: 'calendar', module: 'schedule', perm: 'schedule.view', load: () => import('./pages/agenda.js') },
   { path: 'crm', title: 'CRM', icon: 'kanban', module: 'crm', perm: 'crm.view', load: () => import('./pages/crm.js') },
   { path: 'pdv', title: 'PDV', icon: 'scan-barcode', module: 'pdv', perm: 'pdv.sell', load: () => import('./pages/pdv.js') },
+  { path: 'projetos', title: 'Projetos', icon: 'folder-kanban', module: 'projects', perm: 'projects.view', load: () => import('./pages/projetos.js') },
   { path: 'os', title: 'Ordens de serviço', icon: 'wrench', module: 'operations', perm: 'operations.view', load: () => import('./pages/os.js') },
   { path: 'estoque', title: 'Estoque', icon: 'package', module: 'stock', perm: 'stock.view', load: () => import('./pages/estoque.js') },
   { path: 'financeiro', title: 'Financeiro', icon: 'wallet', module: 'finance', perm: 'finance.view', load: () => import('./pages/financeiro.js') },
@@ -21,7 +22,7 @@ export const ROUTES = [
   { path: 'ajuda', title: 'Central de ajuda', icon: 'help-circle', fixed: true, load: () => import('./pages/ajuda.js') },
   { path: 'admin', title: 'Painel BOUT', icon: 'shield', admin: true, load: () => import('./pages/admin.js') },
 ];
-const MAIN_NAV = ['inicio', 'meu-dia', 'agenda', 'clientes', 'crm', 'tarefas', 'os', 'pdv', 'estoque', 'financeiro', 'ia'];
+const MAIN_NAV = ['inicio', 'meu-dia', 'agenda', 'clientes', 'crm', 'tarefas', 'projetos', 'os', 'pdv', 'estoque', 'financeiro', 'ia'];
 
 export const S = { boot: null };
 let root, cleanup = null, renderSeq = 0;
@@ -321,6 +322,7 @@ function quickActions() {
   if (moduleActive('customers') && can('customers.manage')) L.push({ k: 'customer', t: 'Cadastrar cliente', ic: 'users', run: async () => (await import('./pages/clientes.js')).openCustomerForm(API) });
   if (moduleActive('tasks') && can('tasks.manage')) L.push({ k: 'task', t: 'Criar tarefa', ic: 'check-square', run: async () => (await import('./pages/tarefas.js')).openTaskForm(API) });
   if (moduleActive('pdv') && can('pdv.sell')) L.push({ k: 'sale', t: 'Nova venda (PDV)', ic: 'scan-barcode', run: () => { location.hash = '#/pdv'; } });
+  if (moduleActive('projects') && can('projects.manage')) L.push({ k: 'project', t: 'Novo projeto', ic: 'folder-kanban', run: async () => (await import('./pages/projetos.js')).openProjectForm(API, null, () => { location.hash = '#/projetos'; }) });
   if (moduleActive('operations') && can('operations.manage')) L.push({ k: 'os', t: 'Nova ordem de serviço', ic: 'wrench', run: async () => (await import('./pages/os.js')).openNewOrder(API) });
   if (moduleActive('stock') && can('stock.manage')) L.push({ k: 'product', t: 'Cadastrar produto', ic: 'package', run: async () => (await import('./pages/estoque.js')).openProductForm(API) });
   if (moduleActive('crm') && can('crm.manage')) L.push({ k: 'deal', t: 'Nova negociação', ic: 'kanban', run: async () => (await import('./pages/crm.js')).openDealForm(API, {}) });

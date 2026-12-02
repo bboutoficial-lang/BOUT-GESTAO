@@ -176,6 +176,13 @@ const TOOLS = [
       if (can(ctx, 'operations.close')) { const ate = ok(i.ate) ? i.ate : O.today(), de = ok(i.de) ? i.de : ate.slice(0, 8) + '01'; out.periodo = O.report(ctx, de, ate); }
       return out;
     } },
+  { name: 'projetos', perm: 'projects.view',
+    description: 'Projetos (BOUT Projects): situação, responsável, prazo e progresso (tarefas concluídas, total e atrasadas) de cada projeto em aberto; com termo busca por nome do projeto ou cliente e inclui projetos concluídos.',
+    input_schema: { type: 'object', properties: { termo: { type: 'string' } } },
+    run(ctx, i) {
+      const termo = String(i.termo || '').trim().slice(0, 80);
+      return { projetos: require('./projects').listProjects(ctx, { status: termo ? 'all' : 'open', q: termo }).slice(0, 20).map(p => ({ nome: p.name, cliente: p.customer, responsavel: p.owner, situacao: p.status_label, prazo: p.due_date, atrasado: p.late, tarefas_total: p.progress.total, tarefas_concluidas: p.progress.done, tarefas_atrasadas: p.progress.late, progresso_pct: p.progress.pct })) };
+    } },
   { name: 'vendas_pdv', perm: 'pdv.manage',
     description: 'Vendas no balcão (BOUT PDV), valores em centavos e quantidades em milésimos: total vendido, número de vendas, ticket médio, descontos, devoluções, vendas por forma de pagamento, por vendedor (com comissão), por dia e produtos mais vendidos no período (padrão: mês atual).',
     input_schema: { type: 'object', properties: { de: { type: 'string', description: 'AAAA-MM-DD' }, ate: { type: 'string', description: 'AAAA-MM-DD' } } },
@@ -194,7 +201,7 @@ const TOOLS = [
     input_schema: { type: 'object', properties: { expressao: { type: 'string', description: 'Ex.: (1500-900)/1500*100' } }, required: ['expressao'] },
     run(ctx, i) { return { expressao: i.expressao, resultado: calc(i.expressao) }; } },
 ];
-const MODULE_OF = { 'customers.view': 'customers', 'tasks.view': 'tasks', 'my_day.view': 'my_day', 'finance.view': 'finance', 'schedule.view': 'schedule', 'crm.view': 'crm', 'stock.view': 'stock', 'pdv.manage': 'pdv', 'operations.view': 'operations' };
+const MODULE_OF = { 'customers.view': 'customers', 'tasks.view': 'tasks', 'my_day.view': 'my_day', 'finance.view': 'finance', 'schedule.view': 'schedule', 'crm.view': 'crm', 'stock.view': 'stock', 'pdv.manage': 'pdv', 'operations.view': 'operations', 'projects.view': 'projects' };
 const toolsFor = ctx => TOOLS.filter(t => !t.perm || (can(ctx, t.perm) && ctx.modules.active.has(MODULE_OF[t.perm])));
 
 function systemPrompt(ctx, tools) {

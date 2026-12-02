@@ -48,9 +48,9 @@ const MODULES = [
   { key: 'people', name: 'BOUT People', icon: 'id-card', category: 'Gestão', status: 'planned',
     description: 'Colaboradores, organograma, metas individuais, feedbacks e treinamentos.',
     features: ['Organograma', 'Metas individuais', 'Feedbacks', 'Comissões'] },
-  { key: 'projects', name: 'BOUT Projects', icon: 'folder-kanban', category: 'Gestão', status: 'planned', deps: ['tasks'],
-    description: 'Projetos com Kanban, subtarefas, dependências e tarefas recorrentes.',
-    features: ['Kanban', 'Subtarefas', 'Dependências', 'Recorrência'] },
+  { key: 'projects', name: 'BOUT Projects', icon: 'folder-kanban', category: 'Gestão', status: 'available', deps: ['tasks'],
+    description: 'Projetos com Kanban, subtarefas, dependências, checklists, comentários, arquivos e tarefas recorrentes.',
+    features: ['Kanban por projeto (arrastar entre colunas)', 'Subtarefas e dependências', 'Checklists, comentários e arquivos', 'Tarefas recorrentes', 'Calendário de prazos', 'Progresso e atrasos por projeto', 'Histórico e integração com Tarefas e Meu Dia'] },
   { key: 'intelligence', name: 'BOUT IA', icon: 'sparkles', category: 'Inteligência', status: 'available', core: 1,
     description: 'Pergunte em português e a BOUT IA responde com os dados reais da sua empresa, com contas feitas pelo sistema.',
     features: ['Perguntas sobre clientes, tarefas e o seu dia', 'Cálculos exatos (margem, lucro, comparações)', 'Respeita as permissões de cada pessoa', 'Créditos mensais conforme o plano'] },
@@ -125,6 +125,8 @@ const PERMISSIONS = [
   ['operations.view', 'operations', 'Ver ordens de serviço'],
   ['operations.manage', 'operations', 'Criar e executar ordens de serviço'],
   ['operations.close', 'operations', 'Cancelar, entregar e cobrar ordens de serviço'],
+  ['projects.view', 'projects', 'Ver projetos'],
+  ['projects.manage', 'projects', 'Criar projetos e organizar tarefas de projeto'],
 ];
 
 const PLANS = [
@@ -154,19 +156,19 @@ const ROLE_TEMPLATES = [
   { key: 'owner', name: 'Proprietário', description: 'Acesso total à empresa.', perms: ALL },
   { key: 'admin', name: 'Administrador', description: 'Administra configurações, equipe e módulos.', perms: ALL },
   { key: 'manager', name: 'Gestor', description: 'Acompanha a operação e a equipe.',
-    perms: ['dashboard.view', 'my_day.view', 'customers.view', 'customers.manage', 'tasks.view', 'tasks.view_all', 'tasks.manage', 'audit.view', 'ai.use', 'finance.view', 'schedule.view', 'schedule.view_all', 'schedule.manage', 'crm.view', 'crm.view_all', 'crm.manage', 'crm.settings', 'stock.view', 'stock.purchase', 'pdv.sell', 'pdv.manage', 'operations.view', 'operations.manage', 'operations.close'] },
+    perms: ['dashboard.view', 'my_day.view', 'customers.view', 'customers.manage', 'tasks.view', 'tasks.view_all', 'tasks.manage', 'audit.view', 'ai.use', 'finance.view', 'schedule.view', 'schedule.view_all', 'schedule.manage', 'crm.view', 'crm.view_all', 'crm.manage', 'crm.settings', 'stock.view', 'stock.purchase', 'pdv.sell', 'pdv.manage', 'operations.view', 'operations.manage', 'operations.close', 'projects.view', 'projects.manage'] },
   { key: 'sales', name: 'Comercial', description: 'Atende clientes e acompanha negociações.',
-    perms: ['dashboard.view', 'my_day.view', 'customers.view', 'customers.manage', 'tasks.view', 'tasks.manage', 'ai.use', 'schedule.view', 'schedule.view_all', 'crm.view', 'crm.manage', 'pdv.sell'] },
+    perms: ['dashboard.view', 'my_day.view', 'customers.view', 'customers.manage', 'tasks.view', 'tasks.manage', 'ai.use', 'schedule.view', 'schedule.view_all', 'crm.view', 'crm.manage', 'pdv.sell', 'projects.view', 'projects.manage'] },
   { key: 'finance', name: 'Financeiro', description: 'Cuida de contas e recebimentos.',
     perms: ['dashboard.view', 'my_day.view', 'customers.view', 'tasks.view', 'tasks.manage', 'ai.use', 'finance.view', 'finance.manage'] },
   { key: 'reception', name: 'Recepção', description: 'Recebe clientes e organiza atendimentos.',
     perms: ['my_day.view', 'customers.view', 'customers.manage', 'tasks.view', 'schedule.view', 'schedule.view_all', 'schedule.manage', 'pdv.sell', 'operations.view', 'operations.manage'] },
   { key: 'professional', name: 'Profissional', description: 'Realiza atendimentos e serviços.',
-    perms: ['my_day.view', 'customers.view', 'tasks.view', 'tasks.manage', 'schedule.view', 'schedule.manage', 'operations.view', 'operations.manage'] },
+    perms: ['my_day.view', 'customers.view', 'tasks.view', 'tasks.manage', 'schedule.view', 'schedule.manage', 'operations.view', 'operations.manage', 'projects.view', 'projects.manage'] },
   { key: 'stock', name: 'Estoquista', description: 'Movimenta estoque e recebe compras.',
     perms: ['my_day.view', 'tasks.view', 'stock.view', 'stock.manage', 'stock.purchase'] },
   { key: 'marketing', name: 'Marketing', description: 'Planeja conteúdos e campanhas.',
-    perms: ['dashboard.view', 'my_day.view', 'customers.view', 'tasks.view', 'tasks.manage', 'ai.use', 'crm.view', 'crm.view_all'] },
+    perms: ['dashboard.view', 'my_day.view', 'customers.view', 'tasks.view', 'tasks.manage', 'ai.use', 'crm.view', 'crm.view_all', 'projects.view', 'projects.manage'] },
 ];
 
 // Modelos de segmento usados no onboarding

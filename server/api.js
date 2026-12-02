@@ -545,9 +545,13 @@ on('PUT', '/tasks/:id', async (ctx, req, P) => {
   need(ctx, 'tasks.manage');
   const old = loadTask(ctx, P.id);
   const o = readTask(ctx, await readJson(req), old);
-  const completed = o.status === 'done' ? (old.completed_at || D.now()) : null;
-  D.run('UPDATE tasks SET title=?, description=?, priority=?, status=?, due_date=?, assignee_user_id=?, customer_id=?, unit_id=?, completed_at=?, updated_at=? WHERE id=?',
-    o.title, o.description, o.priority, o.status, o.due_date, o.assignee_user_id, o.customer_id, o.unit_id, completed, D.now(), old.id);
+  const completed = o.status === 'done' ? (old.completed_at || D.now()) : null, PJ = require('./projects'), finishing = o.status === 'done' && old.status !== 'done';
+  if (finishing) PJ.beforeDone(ctx, old);
+  D.tx(() => {
+    D.run('UPDATE tasks SET title=?, description=?, priority=?, status=?, due_date=?, assignee_user_id=?, customer_id=?, unit_id=?, completed_at=?, updated_at=? WHERE id=?',
+      o.title, o.description, o.priority, o.status, o.due_date, o.assignee_user_id, o.customer_id, o.unit_id, completed, D.now(), old.id);
+    if (finishing) PJ.afterDone(ctx, { ...old, ...o });
+  });
   if (o.assignee_user_id && o.assignee_user_id !== old.assignee_user_id && o.assignee_user_id !== ctx.user.id)
     notify(ctx.company.id, o.assignee_user_id, { kind: 'task_assigned', title: 'Tarefa atribuída a você', body: `${ctx.user.name}: ${o.title}`, link: '#/tarefas' });
   LOG(ctx, req, 'update', 'task', old.id, audit.diff(old, o));
@@ -558,8 +562,12 @@ on('POST', '/tasks/:id/complete', async (ctx, req, P) => {
   const old = loadTask(ctx, P.id);
   // Quem é responsável pode concluir a própria tarefa mesmo sem permissão de edição
   if (!can(ctx, 'tasks.manage') && old.assignee_user_id !== ctx.user.id) fail(403, 'Você não tem permissão para esta ação');
-  const b = await readJson(req), done = b.done !== false;
-  D.run('UPDATE tasks SET status=?, completed_at=?, updated_at=? WHERE id=?', done ? 'done' : 'open', done ? D.now() : null, D.now(), old.id);
+  const b = await readJson(req), done = b.done !== false, PJ = require('./projects');
+  if (done && old.status !== 'done') PJ.beforeDone(ctx, old); // dependências de projeto
+  D.tx(() => {
+    D.run('UPDATE tasks SET status=?, completed_at=?, updated_at=? WHERE id=?', done ? 'done' : 'open', done ? D.now() : null, D.now(), old.id);
+    if (done && old.status !== 'done') PJ.afterDone(ctx, old); // próxima ocorrência de tarefa recorrente
+  });
   LOG(ctx, req, done ? 'complete' : 'reopen', 'task', old.id);
   return { ok: true };
 });
@@ -622,7 +630,7 @@ on('POST', '/notifications/read', async (ctx, req) => {
 
 /* ================= dashboard ================= */
 const CARD_IDS = ['customers_total', 'customers_new', 'tasks_open', 'tasks_overdue', 'tasks_done', 'customers_chart', 'tasks_priority', 'tasks_upcoming', 'recommendations',
-  'revenue', 'net_profit', 'margin', 'cash_flow', 'sales', 'goals', 'conversion', 'payables', 'receivables', 'appointments', 'followups', 'kpis', 'stock_low', 'service_orders'];
+  'revenue', 'net_profit', 'margin', 'cash_flow', 'sales', 'goals', 'conversion', 'payables', 'receivables', 'appointments', 'followups', 'kpis', 'stock_low', 'service_orders', 'projects'];
 
 function period(q) {
   const parse = v => (/^\d{4}-\d{2}-\d{2}$/.test(v || '') ? v : null);
@@ -675,6 +683,7 @@ on('GET', '/dashboard', (ctx, req) => {
         WHERE a.company_id=? AND a.status IN ('scheduled','confirmed') AND a.ends_at >= ?${scopeSql} ORDER BY a.starts_at LIMIT 6`, cid, now, ...(mine || [])) };
   }
   if (can(ctx, 'stock.view')) out.data.stock = require('./stock').dashboardData(ctx);
+  if (can(ctx, 'projects.view')) out.data.projects = require('./projects').dashboardData(ctx);
   if (can(ctx, 'operations.view')) out.data.operations = require('./operations').dashboardData(ctx);
   if (can(ctx, 'crm.view')) out.data.crm = require('./crm').dashboardData(ctx, P.from, P.to);
   if (can(ctx, 'finance.view')) out.data.finance = require('./finance').dashboardData(cid, P.from, P.to, P.prevFrom, P.prevTo);
@@ -686,6 +695,8 @@ on('GET', '/dashboard', (ctx, req) => {
   if (df && df.receivables_overdue_count) rec.push({ tone: 'warning', title: `${df.receivables_overdue_count} recebimento${df.receivables_overdue_count > 1 ? 's' : ''} em atraso`, body: 'Cobre os clientes ou registre o recebimento.', link: '#/financeiro?aba=lancamentos&tipo=income&status=overdue' });
   const dst = out.data.stock;
   if (dst && dst.low_count) rec.push({ tone: 'warning', title: `${dst.low_count} produto${dst.low_count > 1 ? 's' : ''} abaixo do estoque mínimo`, body: 'Veja as sugestões de reposição e faça o pedido de compra.', link: '#/estoque?aba=relatorios' });
+  const dpj = out.data.projects;
+  if (dpj && dpj.late_tasks) rec.push({ tone: 'warning', title: `${dpj.late_tasks} tarefa${dpj.late_tasks > 1 ? 's' : ''} de projeto atrasada${dpj.late_tasks > 1 ? 's' : ''}`, body: 'Reveja prazos ou responsáveis no Kanban.', link: '#/projetos' });
   const dop = out.data.operations;
   if (dop && dop.late) rec.push({ tone: 'warning', title: `${dop.late} ordem${dop.late > 1 ? 'ns' : ''} de serviço com prazo vencido`, body: 'Ajuste o prazo ou avise o cliente.', link: '#/os?status=late' });
   if (dop && dop.awaiting) rec.push({ tone: 'info', title: `${dop.awaiting} orçamento${dop.awaiting > 1 ? 's' : ''} aguardando aprovação`, body: 'Lembre o cliente de responder pelo link.', link: '#/os?status=awaiting' });
@@ -746,6 +757,7 @@ require('./crm').register(on);
 require('./stock').register(on);
 require('./pdv').register(on);
 require('./operations').register(on);
+require('./projects').register(on);
 
 /* ================= despacho ================= */
 async function handle(req, res, p) {
