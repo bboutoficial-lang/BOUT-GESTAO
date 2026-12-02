@@ -71,3 +71,21 @@ button,input,textarea,select{font:inherit;color:inherit}
 .os-photos img{width:100%;aspect-ratio:1;object-fit:cover;border-radius:10px;border:1px solid var(--line)}
 .os-check{display:flex;gap:10px;align-items:flex-start;font-size:14px}
 .os-acts{display:grid;gap:10px}
+/* Cardápio digital (BOUT Restaurant) */
+.mn-cats{display:flex;gap:8px;overflow-x:auto;padding:4px 0 12px;position:sticky;top:0;background:var(--bg);z-index:2}
+.mn-cats a{flex:none;padding:7px 14px;border-radius:999px;border:1.5px solid var(--line);text-decoration:none;color:var(--fg);font-size:14px;font-weight:600}
+.mn-sec{margin:14px 0 6px;font-size:17px}
+.mn-item{display:flex;gap:12px;align-items:stretch;padding:12px;border:1px solid var(--line);border-radius:14px;background:var(--card);margin-bottom:10px;width:100%;text-align:left;cursor:pointer}
+.mn-item img{width:96px;height:96px;border-radius:10px;object-fit:cover;flex:none;background:var(--soft)}
+.mn-item div{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px}
+.mn-item small{color:var(--muted);display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.mn-item .p{margin-top:auto;font-weight:700;font-variant-numeric:tabular-nums}
+.mn-bar{position:fixed;left:0;right:0;bottom:0;padding:10px 16px calc(10px + env(safe-area-inset-bottom));background:var(--bg);border-top:1px solid var(--line);display:flex;gap:8px;max-width:760px;margin:0 auto;z-index:5}
+.mn-bar button{height:48px}
+.mn-sheet{position:fixed;inset:0;background:rgb(0 0 0 / .45);display:flex;align-items:flex-end;justify-content:center;z-index:10}
+.mn-sheet>div{background:var(--card);width:100%;max-width:760px;max-height:88vh;overflow:auto;border-radius:20px 20px 0 0;padding:18px 16px calc(18px + env(safe-area-inset-bottom))}
+.mn-sheet img.big{width:100%;max-height:300px;object-fit:cover;border-radius:14px;margin-bottom:10px}
+.mn-row{display:flex;justify-content:space-between;gap:12px;padding:8px 0;border-bottom:1px solid var(--line)}
+.mn-qty{display:flex;align-items:center;gap:14px;margin:12px 0}
+.mn-qty button{width:40px;height:40px;border-radius:50%;border:1.5px solid var(--line);background:transparent;font-size:20px;cursor:pointer}
+.mn-chk{display:flex;align-items:center;gap:10px;padding:8px 0}

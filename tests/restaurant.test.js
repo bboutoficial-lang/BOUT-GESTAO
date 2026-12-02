@@ -85,3 +85,43 @@ test('delivery, cancelamentos, em falta e relatório', async () => {
   assert.equal((await other.get('/restaurant/orders/' + ORD)).status === 200, false, 'isolamento');
   assert.equal((await other.post(`/restaurant/orders/${cnt}/items`, { item_id: BURGER })).status === 200, false);
 });
+
+test('cardápio digital por QR: fotos, pedido da mesa, garçom e conta', async () => {
+  const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+  assert.equal((await own.put('/restaurant/items/' + BURGER, { photo: 'data:text/html;base64,PHNjcmlwdD4=' })).status, 400, 'só imagem');
+  assert.equal((await own.put('/restaurant/items/' + BURGER, { photo: PNG })).status, 200);
+  await own.put('/restaurant/items/' + BURGER, { price_cents: 3200 });            // editar sem mandar foto mantém a foto
+  const st = (await own.get('/restaurant/setup')).data;
+  const burger = st.items.find(i => i.id === BURGER);
+  assert.equal(burger.has_photo, 1); assert.equal(burger.photo_data, undefined, 'setup não carrega as fotos');
+  const t3 = (await own.post('/restaurant/tables', { name: '3' })).data.id;
+  const tk = (await own.get('/restaurant/setup')).data.tables.find(t => t.id === t3).qr_token, menuTk = st.menu_url.split('/cardapio/')[1];
+  assert.ok(tk && menuTk);
+  const pub = (path, body) => fetch(`${S.base}/api/public/cardapio/${path}`, body ? { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) } : {}).then(async r => ({ status: r.status, data: await r.json() }));
+  let m = await pub(menuTk);
+  assert.equal(m.status, 200); assert.equal(m.data.table, null); assert.equal(m.data.can_order, false);
+  const it = m.data.items.find(i => i.id === BURGER); assert.ok(it.photo); assert.equal(it.price_cents, 3200);
+  assert.ok(!m.data.items.some(i => i.id === SODA), 'item em falta não aparece');
+  const img = await fetch(S.base + it.photo); assert.equal(img.status, 200); assert.equal(img.headers.get('content-type'), 'image/png');
+  m = await pub(tk); assert.equal(m.data.table, '3'); assert.equal(m.data.can_call, true);
+  assert.equal((await pub(tk + '/pedido', { items: [{ item_id: BURGER }] })).status, 403, 'pedidos pelo QR desativados');
+  assert.equal((await pub(menuTk + '/garcom', {})).status, 400, 'link geral não chama garçom');
+  assert.equal((await pub(tk + '/garcom', {})).status, 200);
+  let fl = (await waiter.get('/restaurant/floor')).data.tables.find(t => t.id === t3); assert.ok(fl.call_at);
+  await waiter.post(`/restaurant/tables/${t3}/answer-call`); fl = (await waiter.get('/restaurant/floor')).data.tables.find(t => t.id === t3); assert.equal(fl.call_at, null);
+  assert.equal((await waiter.put('/restaurant/settings', { qr_orders: true })).status, 403);
+  await own.put('/restaurant/settings', { qr_orders: true });
+  assert.equal((await pub(menuTk + '/pedido', { items: [{ item_id: BURGER }] })).status, 400, 'pedido só pelo QR da mesa');
+  const o = await pub(tk + '/pedido', { name: 'Lia', items: [{ item_id: BURGER, qty: 2, addon_ids: [BACON], unit_cents: 1 }] });
+  assert.equal(o.status, 200);
+  const c = await pub(tk + '/conta'); assert.equal(c.data.open, true); assert.equal(c.data.subtotal_cents, 2 * 3700, 'preço do servidor, não do cliente');
+  fl = (await waiter.get('/restaurant/floor')).data.tables.find(t => t.id === t3); assert.equal(fl.order.qr_new, 1);
+  const k = (await cook.get('/restaurant/kitchen')).data.rows.find(r => r.source === 'qr'); assert.ok(k); assert.match(k.notes, /Lia/);
+  assert.equal((await pub(tk + '/pedido', { items: [{ item_id: SODA }] })).status, 409, 'em falta');
+  assert.equal((await pub('x'.repeat(20))).status, 404);
+  await own.post(`/restaurant/tables/${t3}/qr-reset`);
+  assert.equal((await pub(tk)).status, 404, 'QR antigo para de funcionar');
+  await own.post('/modules/restaurant/toggle', { enabled: false });
+  assert.equal((await pub(menuTk)).status, 404, 'módulo desligado');
+  await own.post('/modules/restaurant/toggle', { enabled: true });
+});

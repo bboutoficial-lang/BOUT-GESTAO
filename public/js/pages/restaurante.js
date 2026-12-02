@@ -1,5 +1,6 @@
 // BOUT Restaurant: salão (mesas e comandas), cozinha, cardápio, configurações e relatório do dia.
 import { get, post, put } from '../api.js';
+import { qrSvg } from '../qr.js';
 import { $, $$, esc, icon, empty, errorBox, skeleton, drawer, modal, toast, toastError, busy, opts, badge, fmtDateTime, localToday, confirmDialog } from '../ui.js';
 
 const brl = c => (c === null || c === undefined ? '—' : (c / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }));
@@ -14,6 +15,18 @@ const parsePct = v => { const s = String(v ?? '').trim().replace(',', '.'); if (
 const KT = { new: 'warning', preparing: 'accent', ready: 'success', served: 'neutral', canceled: 'neutral' };
 const mins = iso => Math.max(0, Math.round((Date.now() - Date.parse(iso)) / 6e4));
 const changed = () => window.dispatchEvent(new CustomEvent('bout:data'));
+const photoUrl = i => (i.has_photo ? `/api/public/cardapio-foto/${i.id}?v=${encodeURIComponent(i.updated_at)}` : null);
+// Reduz a foto no navegador (máx. 900 px, JPEG) antes de enviar
+function compress(file) {
+  return new Promise((ok, bad) => {
+    if (!/^image\/(png|jpeg|webp)$/.test(file.type)) return bad(new Error('Use uma foto JPG, PNG ou WEBP'));
+    const img = new Image(), url = URL.createObjectURL(file);
+    img.onload = () => { const k = Math.min(1, 900 / Math.max(img.width, img.height)), c = document.createElement('canvas'); c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+      c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); URL.revokeObjectURL(url); let q = 0.82, d = c.toDataURL('image/jpeg', q); while (d.length > 440000 && q > 0.4) { q -= 0.1; d = c.toDataURL('image/jpeg', q); } ok(d); };
+    img.onerror = () => { URL.revokeObjectURL(url); bad(new Error('Não foi possível ler a foto')); };
+    img.src = url;
+  });
+}
 let SET = null;
 async function setup(force) { if (!SET || force) SET = await get('/restaurant/setup'); return SET; }
 const where = o => (o.kind === 'table' ? `Mesa ${o.table || o.table_name || ''}` : `${o.kind_label}${o.customer_name ? ' · ' + o.customer_name : ''}`);
@@ -53,7 +66,7 @@ export async function openOrder(app, id, onDone) {
       ${open ? `<label class="field"><span>Situação da entrega</span><select class="select" id="oDs">${opts(Object.entries(S.delivery_statuses), o.delivery_status)}</select></label>` : `<p class="hint">${esc(o.delivery_label || '')}</p>`}</section>` : ''}
     ${o.status !== 'open' ? `<div class="callout">${o.status === 'closed' ? `Fechada em ${fmtDateTime(o.closed_at)}${o.change_cents ? ` · troco ${brl(o.change_cents)}` : ''}` : `Cancelada: ${esc(o.cancel_reason)}`}</div>` : ''}
     <section class="card"><div class="card-h"><h3>Pedidos</h3>${open && C.order ? `<button class="btn primary sm" id="oAdd">${icon('plus')}Adicionar</button>` : ''}</div>
-      <div class="list">${o.items.map(i => `<div><span class="t1" style="white-space:normal"><b>${i.qty}x ${esc(i.name)}</b>${i.addons.length ? ` <span class="hint">+ ${i.addons.map(a => esc(a.name)).join(', ')}</span>` : ''}${i.notes ? `<br><span class="hint">${esc(i.notes)}</span>` : ''}${i.cancel_reason ? `<br><span class="hint dn">Cancelado: ${esc(i.cancel_reason)}</span>` : ''}</span>
+      <div class="list">${o.items.map(i => `<div><span class="t1" style="white-space:normal"><b>${i.qty}x ${esc(i.name)}</b>${i.source === 'qr' ? ' ' + badge('QR', 'accent') : ''}${i.addons.length ? ` <span class="hint">+ ${i.addons.map(a => esc(a.name)).join(', ')}</span>` : ''}${i.notes ? `<br><span class="hint">${esc(i.notes)}</span>` : ''}${i.cancel_reason ? `<br><span class="hint dn">Cancelado: ${esc(i.cancel_reason)}</span>` : ''}</span>
         ${i.kitchen ? badge(i.status_label, KT[i.kitchen_status]) : ''}<b class="num">${brl(i.line_cents)}</b>
         ${open && C.order && i.kitchen_status === 'ready' ? `<button class="btn secondary sm" data-srv="${i.id}">Servido</button>` : ''}
         ${open && C.close && i.kitchen_status !== 'canceled' ? `<button class="icon-btn" data-cit="${i.id}" aria-label="Cancelar item">${icon('trash')}</button>` : ''}</div>`).join('') || '<p class="hint">Nenhum pedido ainda.</p>'}</div></section>
@@ -98,7 +111,7 @@ function addItems(S, orderId, done) {
     actions: '<button class="btn secondary" data-close>Cancelar</button><button class="btn primary" data-ok>Enviar pedido</button>' });
   const drawMenu = () => {
     const q = $('#mq', m.el).value.trim().toLowerCase(), list = items.filter(i => !q || i.name.toLowerCase().includes(q));
-    $('#menu', m.el).innerHTML = list.length ? cats.map(c => { const L = list.filter(i => (i.category_id || null) === c.id || (c.id === null && i.category_id && !S.categories.some(x => x.id === i.category_id && !x.archived_at))); return L.length ? `<p class="hint" style="margin:8px 0 4px"><b>${esc(c.name)}</b></p><div class="grid g3">${L.map(i => `<button class="card" data-it="${i.id}" ${i.available ? '' : 'disabled'} style="text-align:left;cursor:pointer;padding:10px"><b>${esc(i.name)}</b><br><span class="num hint">${i.available ? brl(i.price_cents) : 'Em falta'}</span></button>`).join('')}</div>` : ''; }).join('')
+    $('#menu', m.el).innerHTML = list.length ? cats.map(c => { const L = list.filter(i => (i.category_id || null) === c.id || (c.id === null && i.category_id && !S.categories.some(x => x.id === i.category_id && !x.archived_at))); return L.length ? `<p class="hint" style="margin:8px 0 4px"><b>${esc(c.name)}</b></p><div class="grid g3">${L.map(i => `<button class="card" data-it="${i.id}" ${i.available ? '' : 'disabled'} style="text-align:left;cursor:pointer;padding:10px">${photoUrl(i) ? `<img src="${photoUrl(i)}" alt="" loading="lazy" style="width:100%;height:84px;object-fit:cover;border-radius:8px;margin-bottom:6px">` : ''}<b>${esc(i.name)}</b><br><span class="num hint">${i.available ? brl(i.price_cents) : 'Em falta'}</span></button>`).join('')}</div>` : ''; }).join('')
       : empty('utensils', 'Nenhum item', 'Cadastre o cardápio na aba Cardápio.');
     $$('[data-it]', m.el).forEach(b => b.onclick = () => pick(items.find(i => i.id === b.dataset.it)));
   };
@@ -164,6 +177,16 @@ function receipt(o, app) {
   w.document.close();
 }
 
+function printQr(S) {
+  const w = window.open('', '_blank'); if (!w) return toast('Permita pop-ups para imprimir', { tone: 'error' });
+  const card = (title, url, sub) => `<div class="c"><h2>${esc(title)}</h2>${qrSvg(url, 220)}<p>${esc(sub)}</p></div>`;
+  const tables = S.tables.filter(t => !t.archived_at && t.qr_token);
+  w.document.write(`<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>QR Codes do cardápio</title><style>body{font:14px system-ui,sans-serif;margin:16px;color:#000}main{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}.c{border:1px dashed #999;border-radius:12px;padding:14px;text-align:center;break-inside:avoid}h2{margin:0 0 8px;font-size:20px}p{margin:8px 0 0;font-size:13px}@media print{.np{display:none}}</style></head><body>
+    <p class="np">Recorte e coloque cada QR na mesa correspondente. <button onclick="print()">Imprimir</button></p>
+    <main>${card('Cardápio', S.menu_url, 'Aponte a câmera do celular')}${tables.map(t => card('Mesa ' + t.name, S.menu_base + t.qr_token, S.settings.qr_orders ? 'Veja o cardápio, peça e chame o garçom' : 'Veja o cardápio e chame o garçom')).join('')}</main></body></html>`);
+  w.document.close();
+}
+
 /* ---------- página ---------- */
 export default async function render({ root, query, app, route }) {
   let S; try { S = await setup(true); } catch (e) { root.innerHTML = errorBox(e, false); return; }
@@ -184,11 +207,13 @@ export default async function render({ root, query, app, route }) {
   async function salao() {
     const r = await get('/restaurant/floor'), others = r.orders.filter(o => o.kind !== 'table');
     box.innerHTML = `${r.tables.length ? `<div class="grid g4">${r.tables.map(t => `<button class="card" data-t="${t.id}" style="text-align:left;cursor:pointer;display:grid;gap:4px;${t.order ? 'box-shadow:inset 0 0 0 2px var(--primary)' : ''}">
-        <div class="row" style="justify-content:space-between"><b>Mesa ${esc(t.name)}</b>${t.order ? badge('Ocupada', 'accent') : badge('Livre', 'neutral')}</div>
+        <div class="row" style="justify-content:space-between"><b>Mesa ${esc(t.name)}</b>${t.call_at ? badge('Chamando', 'destructive') : t.order ? badge('Ocupada', 'accent') : badge('Livre', 'neutral')}</div>
+        ${t.order && t.order.qr_new ? `<span>${badge(`${t.order.qr_new} pedido(s) pelo QR`, 'warning')}</span>` : ''}${t.call_at && S.can.order ? `<span class="btn secondary sm" data-ans="${t.id}" role="button">Atendido</span>` : ''}
         ${t.order ? `<span class="num">${brl(t.order.total_cents)}</span><span class="hint">nº ${t.order.number} · ${mins(t.order.opened_at)} min${t.order.ready ? ` · <b>${t.order.ready} pronto(s)</b>` : ''}${t.order.pending ? ` · ${t.order.pending} na cozinha` : ''}</span>` : `<span class="hint">${t.seats ? t.seats + ' lugares' : '&nbsp;'}</span>`}</button>`).join('')}</div>`
         : empty('grid', 'Nenhuma mesa cadastrada', 'Cadastre as mesas na aba "Cardápio e mesas". Balcão e delivery funcionam sem mesa.')}
       <section class="card" style="margin-top:16px"><div class="card-h"><h3>Balcão e delivery</h3></div>
         <div class="list">${others.map(o => `<a href="javascript:void 0" data-o="${o.id}"><span class="t1">nº ${o.number} · ${esc(o.kind_label)}${o.customer_name ? ' · ' + esc(o.customer_name) : ''}${o.ready ? ` · <b>${o.ready} pronto(s)</b>` : ''}</span>${o.delivery_label ? badge(o.delivery_label, o.delivery_status === 'out' ? 'accent' : 'neutral') : ''}<b class="num">${brl(o.total_cents)}</b></a>`).join('') || '<p class="hint">Nenhuma comanda de balcão ou delivery aberta.</p>'}</div></section>`;
+    $$('[data-ans]', box).forEach(b => b.onclick = async e => { e.stopPropagation(); try { await post(`/restaurant/tables/${b.dataset.ans}/answer-call`); salao(); } catch (x) { toastError(x); } });
     $$('[data-t]', box).forEach(b => b.onclick = () => { const t = r.tables.find(x => x.id === b.dataset.t); if (t.order) openOrder(app, t.order.id, salao); else if (S.can.order) openNewOrder(app, { kind: 'table', table_id: t.id }, salao); });
     $$('[data-o]', box).forEach(a => a.onclick = () => openOrder(app, a.dataset.o, salao));
     if (!timer) live(salao);
@@ -197,7 +222,7 @@ export default async function render({ root, query, app, route }) {
     const r = await get('/restaurant/kitchen'), cols = [['new', 'Novos'], ['preparing', 'Preparando'], ['ready', 'Prontos']];
     box.innerHTML = `<div class="toolbar"><span class="hint">Atualiza sozinho a cada 15 segundos.</span></div>${r.rows.length ? `<div class="crm-board">${cols.map(([k, t]) => `<div class="crm-col"><header><b>${t}</b><span class="hint">${r.rows.filter(i => i.kitchen_status === k).length}</span></header>
       ${r.rows.filter(i => i.kitchen_status === k).map(i => `<div class="crm-card" style="cursor:default"><div class="row" style="justify-content:space-between;gap:6px"><b>${i.qty}x ${esc(i.name)}</b><span class="hint ${mins(i.created_at) >= 20 && k !== 'ready' ? 'dn' : ''}">${mins(i.created_at)} min</span></div>
-        <span class="hint">${esc(i.where)} · nº ${i.number}</span>${i.addons.length ? `<span class="hint">+ ${i.addons.map(a => esc(a.name)).join(', ')}</span>` : ''}${i.notes ? `<b class="dn" style="font-size:13px">${esc(i.notes)}</b>` : ''}
+        <span class="hint">${esc(i.where)} · nº ${i.number}${i.source === 'qr' ? ' · pedido pelo QR' : ''}</span>${i.addons.length ? `<span class="hint">+ ${i.addons.map(a => esc(a.name)).join(', ')}</span>` : ''}${i.notes ? `<b class="dn" style="font-size:13px">${esc(i.notes)}</b>` : ''}
         ${S.can.kitchen && k !== 'ready' ? `<div class="row" style="gap:4px;margin-top:6px">${k === 'new' ? `<button class="btn secondary sm" data-ks="${i.id}" data-to="preparing">Preparar</button>` : ''}<button class="btn primary sm" data-ks="${i.id}" data-to="ready">Pronto</button></div>` : ''}</div>`).join('')}</div>`).join('')}</div>`
       : empty('clock', 'Nenhum pedido na cozinha', 'Os pedidos lançados nas comandas aparecem aqui.')}`;
     $$('[data-ks]', box).forEach(b => b.onclick = async () => { try { await post(`/restaurant/order-items/${b.dataset.ks}/status`, { status: b.dataset.to }); cozinha(); } catch (x) { toastError(x); } });
@@ -207,18 +232,28 @@ export default async function render({ root, query, app, route }) {
     const E = S.can.settings, cat = id => (S.categories.find(c => c.id === id) || {}).name || 'Sem categoria';
     box.innerHTML = `<div class="grid g3" style="align-items:start">
       <section class="card" style="grid-column:span 2"><div class="card-h"><h3>Itens do cardápio</h3>${E ? `<button class="btn primary sm" id="nI">${icon('plus')}Novo item</button>` : ''}</div>
-        ${S.items.length ? `<div class="list">${S.items.map(i => `<div${E ? ` class="click" data-i="${i.id}" style="cursor:pointer"` : ''}><span class="t1">${esc(i.name)} <span class="hint">· ${esc(cat(i.category_id))}${i.kitchen ? '' : ' · sai direto'}</span></span>${i.archived_at ? badge('Arquivado', 'neutral') : i.available ? '' : badge('Em falta', 'warning')}<b class="num">${brl(i.price_cents)}</b></div>`).join('')}</div>` : '<p class="hint">Nenhum item.</p>'}</section>
+        ${S.items.length ? `<div class="list">${S.items.map(i => `<div${E ? ` class="click" data-i="${i.id}" style="cursor:pointer"` : ''}>${photoUrl(i) ? `<img src="${photoUrl(i)}" alt="" loading="lazy" style="width:44px;height:44px;object-fit:cover;border-radius:8px;flex:none">` : ''}<span class="t1">${esc(i.name)} <span class="hint">· ${esc(cat(i.category_id))}${i.kitchen ? '' : ' · sai direto'}</span></span>${i.archived_at ? badge('Arquivado', 'neutral') : i.available ? '' : badge('Em falta', 'warning')}<b class="num">${brl(i.price_cents)}</b></div>`).join('')}</div>` : '<p class="hint">Nenhum item.</p>'}</section>
       <div class="stack">
         <section class="card"><div class="card-h"><h3>Categorias</h3>${E ? `<button class="btn secondary sm" id="nC">${icon('plus')}</button>` : ''}</div><div class="list">${S.categories.map(c => `<div${E ? ` data-c="${c.id}" style="cursor:pointer"` : ''}><span class="t1">${esc(c.name)}</span>${c.archived_at ? badge('Arquivada', 'neutral') : ''}</div>`).join('') || '<p class="hint">Nenhuma.</p>'}</div></section>
         <section class="card"><div class="card-h"><h3>Adicionais</h3>${E ? `<button class="btn secondary sm" id="nA">${icon('plus')}</button>` : ''}</div><div class="list">${S.addons.map(a => `<div${E ? ` data-a="${a.id}" style="cursor:pointer"` : ''}><span class="t1">${esc(a.name)}</span>${a.archived_at ? badge('Arquivado', 'neutral') : ''}<span class="num hint">${brl(a.price_cents)}</span></div>`).join('') || '<p class="hint">Nenhum.</p>'}</div></section>
-        <section class="card"><div class="card-h"><h3>Mesas</h3>${E ? `<button class="btn secondary sm" id="nT">${icon('plus')}</button>` : ''}</div><div class="list">${S.tables.map(t => `<div${E ? ` data-tb="${t.id}" style="cursor:pointer"` : ''}><span class="t1">Mesa ${esc(t.name)}</span>${t.archived_at ? badge('Arquivada', 'neutral') : ''}<span class="hint">${t.seats ? t.seats + ' lugares' : ''}</span></div>`).join('') || '<p class="hint">Nenhuma.</p>'}</div></section>
+        <section class="card"><div class="card-h"><h3>Mesas</h3>${E ? `<button class="btn secondary sm" id="nT">${icon('plus')}</button>` : ''}</div><div class="list">${S.tables.map(t => `<div${E ? ` data-tb="${t.id}" style="cursor:pointer"` : ''}><span class="t1">Mesa ${esc(t.name)}</span>${t.archived_at ? badge('Arquivada', 'neutral') : ''}<span class="hint">${t.seats ? t.seats + ' lugares' : ''}</span></div>`).join('') || '<p class="hint">Nenhuma.</p>'}</div>${E && S.tables.length ? '<p class="hint" style="margin-top:6px">Abra a mesa para trocar o QR Code (se um QR for copiado ou perdido).</p>' : ''}</section>
+        <section class="card"><div class="card-h"><h3>Cardápio digital (QR)</h3></div>
+          <p class="hint">O cliente abre o cardápio com fotos pelo QR Code. Na mesa, pode chamar o garçom, ver a conta e, se ativado, pedir pelo celular.</p>
+          <p style="margin:8px 0">Pedidos pelo QR da mesa: <b>${S.settings.qr_orders ? 'ativados' : 'desativados'}</b></p>
+          <div class="row" style="gap:6px;flex-wrap:wrap"><a class="btn secondary sm" href="${esc(S.menu_url)}" target="_blank" rel="noopener">Abrir cardápio</a><button class="btn primary sm" id="qrP">${icon('file-text')}Imprimir QR Codes</button>${E ? `<button class="btn secondary sm" id="qrO">${S.settings.qr_orders ? 'Desativar pedidos' : 'Ativar pedidos'}</button>` : ''}</div></section>
         <section class="card"><div class="card-h"><h3>Taxas</h3>${E ? '<button class="btn secondary sm" id="eS">Alterar</button>' : ''}</div><p>Serviço nas mesas: <b>${pctVal(S.settings.service_bp)}%</b><br>Entrega padrão: <b>${brl(S.settings.delivery_fee_cents)}</b></p></section>
       </div></div>`;
+    $('#qrP', box).onclick = () => printQr(S);
     if (!E) return;
-    const form = (title, path, row, fields, read) => {
+    $('#qrO', box).onclick = async () => {
+      if (!S.settings.qr_orders && !await confirmDialog({ title: 'Receber pedidos pelo QR', message: 'Os clientes poderão mandar pedidos direto para a comanda da mesa e para a cozinha. Os preços seguem o cardápio e o pagamento continua com a equipe.', confirm: 'Ativar' })) return;
+      try { await put('/restaurant/settings', { qr_orders: !S.settings.qr_orders }); show(); } catch (x) { toastError(x); }
+    };
+    const form = (title, path, row, fields, read, init) => {
       const m = modal({ title, body: `<form id="cf" class="form-grid" novalidate>${fields(row || {})}</form>`, actions: `${row ? `<button class="btn secondary" data-arc>${row.archived_at ? 'Restaurar' : 'Arquivar'}</button><span class="grow"></span>` : ''}<button class="btn secondary" data-close>Cancelar</button><button class="btn primary" data-ok>Salvar</button>` });
       $('[data-ok]', m.el).onclick = async ev => { const b = read($('#cf', m.el)); if (!b) return; busy(ev.currentTarget, true); try { if (row) await put(`/restaurant/${path}/${row.id}`, b); else await post(`/restaurant/${path}`, b); toast('Salvo'); m.close(); show(); } catch (x) { toastError(x); } finally { busy(ev.currentTarget, false); } };
       const a = $('[data-arc]', m.el); if (a) a.onclick = async () => { try { await put(`/restaurant/${path}/${row.id}`, { archive: !row.archived_at }); m.close(); show(); } catch (x) { toastError(x); } };
+      if (init) init($('#cf', m.el), m);
     };
     const money = (f, n) => { const v = parseMoney(f[n].value); if (Number.isNaN(v)) { toast('Valor inválido', { tone: 'error' }); return undefined; } return v; };
     const item = r => form(r ? r.name : 'Novo item', 'items', r, i => `<label class="field full"><span>Nome *</span><input class="input" name="name" maxlength="120" value="${esc(i.name)}"></label>
@@ -226,14 +261,24 @@ export default async function render({ root, query, app, route }) {
       <label class="field"><span>Preço (R$) *</span><input class="input num" name="price" inputmode="decimal" value="${esc(moneyVal(i.price_cents))}"></label>
       <label class="field"><span>Vai para a cozinha</span><select class="select" name="kitchen">${opts([['1', 'Sim'], ['0', 'Não (sai direto, ex.: bebidas)']], i.kitchen === 0 ? '0' : '1')}</select></label>
       <label class="field"><span>Disponível</span><select class="select" name="available">${opts([['1', 'Sim'], ['0', 'Em falta']], i.available === 0 ? '0' : '1')}</select></label>
-      <label class="field full"><span>Descrição</span><input class="input" name="description" maxlength="500" value="${esc(i.description)}"></label>`,
-      f => { const p = money(f, 'price'); if (p === undefined) return null; return { name: f.name.value, category_id: f.category_id.value || null, price_cents: p, kitchen: f.kitchen.value, available: f.available.value, description: f.description.value }; });
+      <label class="field full"><span>Descrição</span><input class="input" name="description" maxlength="500" value="${esc(i.description)}"></label>
+      <div class="field full"><span>Foto do prato</span><div class="row" style="gap:10px;align-items:center"><img data-ph src="${photoUrl(i) || ''}" alt="" style="width:88px;height:88px;object-fit:cover;border-radius:10px;${photoUrl(i) ? '' : 'display:none'}">
+        <label class="btn secondary sm">${icon('upload')}Escolher foto<input type="file" accept="image/png,image/jpeg,image/webp" data-file hidden></label>${photoUrl(i) ? '<button type="button" class="btn secondary sm" data-rmph>Remover</button>' : ''}</div></div>`,
+      f => { const p = money(f, 'price'); if (p === undefined) return null; const b = { name: f.name.value, category_id: f.category_id.value || null, price_cents: p, kitchen: f.kitchen.value, available: f.available.value, description: f.description.value }; if (f.dataset.photo !== undefined) b.photo = f.dataset.photo || null; return b; },
+      f => {
+        const img = $('[data-ph]', f);
+        $('[data-file]', f).onchange = async e => { const file = e.target.files[0]; if (!file) return; try { const d = await compress(file); f.dataset.photo = d; img.src = d; img.style.display = ''; } catch (x) { toastError(x); } };
+        const rm = $('[data-rmph]', f); if (rm) rm.onclick = () => { f.dataset.photo = ''; img.style.display = 'none'; rm.remove(); };
+      });
     $('#nI', box).onclick = () => item(null); $$('[data-i]', box).forEach(el => el.onclick = () => item(S.items.find(x => x.id === el.dataset.i)));
     const catF = r => form(r ? r.name : 'Nova categoria', 'categories', r, c => `<label class="field"><span>Nome *</span><input class="input" name="name" maxlength="80" value="${esc(c.name)}"></label><label class="field"><span>Ordem</span><input class="input num" name="sort" inputmode="numeric" value="${esc(c.sort ?? 0)}"></label>`, f => ({ name: f.name.value, sort: f.sort.value || 0 }));
     $('#nC', box).onclick = () => catF(null); $$('[data-c]', box).forEach(el => el.onclick = () => catF(S.categories.find(x => x.id === el.dataset.c)));
     const adF = r => form(r ? r.name : 'Novo adicional', 'addons', r, a => `<label class="field"><span>Nome *</span><input class="input" name="name" maxlength="80" value="${esc(a.name)}"></label><label class="field"><span>Preço (R$)</span><input class="input num" name="price" inputmode="decimal" value="${esc(moneyVal(a.price_cents))}"></label>`, f => { const p = money(f, 'price'); if (p === undefined) return null; return { name: f.name.value, price_cents: p || 0 }; });
     $('#nA', box).onclick = () => adF(null); $$('[data-a]', box).forEach(el => el.onclick = () => adF(S.addons.find(x => x.id === el.dataset.a)));
-    const tbF = r => form(r ? 'Mesa ' + r.name : 'Nova mesa', 'tables', r, t => `<label class="field"><span>Número ou nome *</span><input class="input" name="name" maxlength="40" value="${esc(t.name)}"></label><label class="field"><span>Lugares</span><input class="input num" name="seats" inputmode="numeric" value="${esc(t.seats ?? '')}"></label>`, f => ({ name: f.name.value, seats: f.seats.value || null }));
+    const tbF = r => form(r ? 'Mesa ' + r.name : 'Nova mesa', 'tables', r, t => `<label class="field"><span>Número ou nome *</span><input class="input" name="name" maxlength="40" value="${esc(t.name)}"></label><label class="field"><span>Lugares</span><input class="input num" name="seats" inputmode="numeric" value="${esc(t.seats ?? '')}"></label>
+      ${t.qr_token ? `<div class="field full"><span>QR Code da mesa</span><div class="row" style="gap:10px;align-items:center"><div style="width:110px">${qrSvg(S.menu_base + t.qr_token, 110)}</div><button type="button" class="btn secondary sm" data-qrr>Gerar novo QR</button></div><span class="hint">O QR antigo deixa de funcionar; imprima de novo.</span></div>` : ''}`,
+      f => ({ name: f.name.value, seats: f.seats.value || null }),
+      (f, m) => { const b = $('[data-qrr]', f); if (b) b.onclick = async () => { if (!await confirmDialog({ title: 'Gerar novo QR', message: 'O QR Code impresso desta mesa vai parar de funcionar.', confirm: 'Gerar novo' })) return; try { await post(`/restaurant/tables/${r.id}/qr-reset`); toast('Novo QR gerado'); m.close(); show(); } catch (x) { toastError(x); } }; });
     $('#nT', box).onclick = () => tbF(null); $$('[data-tb]', box).forEach(el => el.onclick = () => tbF(S.tables.find(x => x.id === el.dataset.tb)));
     $('#eS', box).onclick = () => {
       const m = modal({ title: 'Taxas', body: `<form id="tx" class="form-grid" novalidate><label class="field"><span>Taxa de serviço nas mesas (%)</span><input class="input num" name="svc" inputmode="decimal" value="${pctVal(S.settings.service_bp)}"></label><label class="field"><span>Taxa de entrega padrão (R$)</span><input class="input num" name="fee" inputmode="decimal" value="${moneyVal(S.settings.delivery_fee_cents)}"></label></form>`, actions: '<button class="btn secondary" data-close>Cancelar</button><button class="btn primary" data-ok>Salvar</button>' });

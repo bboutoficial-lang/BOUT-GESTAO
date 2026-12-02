@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.15.0] · 02/12/2026 · BOUT Restaurant: cardápio digital por QR, fotos e pedido pela mesa
+### Adicionado
+- **Fotos dos pratos** no cardápio (comprimidas no navegador, JPG/PNG/WEBP até ~330 KB), servidas por `/api/public/cardapio-foto/<id>` com cache; aparecem no cardápio, no lançamento de pedidos e no cardápio digital.
+- **Cardápio digital** `/cardapio/<código>`: link geral e um QR Code por mesa, com fotos, categorias, adicionais e preços; itens em falta somem sozinhos.
+- **Pela mesa (QR)**: chamar o garçom (a mesa aparece como "Chamando" no salão até alguém marcar "Atendido"), ver a conta parcial e, se o dono ativar, **fazer o pedido pelo celular**: cai na comanda da mesa (abre se não houver) e na cozinha, marcado como "pedido pelo QR". Preços sempre do servidor, limite de pedidos por aparelho e por mesa, pagamento continua com a equipe.
+- **QR Codes para imprimir** (geral + uma por mesa), gerados sem dependências (`public/js/qr.js`), e "Gerar novo QR" por mesa para invalidar um QR copiado.
+- Migration `018_restaurant_qr`.
+
 ## [0.14.0] · 02/12/2026 · BOUT Health (clínicas, administrativo)
 ### Adicionado
 - Módulo **BOUT Health** (`#/saude`) liberado, plano ENTERPRISE (como já estava no catálogo). Migration `017_health`; permissões `health.view` e `health.manage` (recepção, profissional, gestor) e `health.finance` (gestor, financeiro).

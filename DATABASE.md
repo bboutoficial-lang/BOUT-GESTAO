@@ -180,3 +180,6 @@ Gatilhos `sch_appt_conflict_ins/upd` impedem, no próprio banco, dois agendament
 | `hlt_sessions` | `company_id` | Sessão realizada ou falta, agendamento (único enquanto não estornada), pacote, valor, repasse, lote de repasse, `fin_entry_id`, estorno |
 | `hlt_returns` | `company_id` | Retornos com data, motivo administrativo e situação |
 | `hlt_payouts` | `company_id` | Lotes de repasse pagos por profissional, `fin_entry_id` da despesa |
+
+## BOUT Restaurant · QR (migration 018)
+- `rst_items.photo_data` (data URL da foto), `rst_settings.menu_token` (link geral) e `qr_orders` (pedidos pelo QR ligados), `rst_tables.qr_token` (QR da mesa) e `call_at` (chamada de garçom), `rst_order_items.source` (`staff` ou `qr`).

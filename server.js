@@ -470,6 +470,8 @@ http.createServer(async (req, res) => {
       // Link público de aprovação de orçamento (BOUT Operations)
       if (p.startsWith('/api/public/os/')) return await require('./server/operations').publicApi(req, res, p);
       // Portal do paciente (BOUT Health)
+      // Cardápio digital por QR (BOUT Restaurant)
+      if (p.startsWith('/api/public/cardapio')) return await require('./server/restaurant').publicApi(req, res, p);
       if (p.startsWith('/api/public/paciente/')) return await require('./server/health').publicApi(req, res, p);
       // Pagamentos: aviso do gateway (autenticado por token, sem sessão)
       if (p === '/api/billing/webhook' && req.method === 'POST') return await ONE_BILLING.webhook(req, res);
@@ -518,7 +520,7 @@ http.createServer(async (req, res) => {
     if (p === '/index.html') return redirect(res, '/entrar');
     // Página pública de agendamento de cada empresa: /agendar/<endereço>
     // Aprovação de orçamento: /os/<código>
-    const pubPage = /^\/agendar\/[a-z0-9-]{3,40}\/?$/.test(p) ? 'agendar.html' : /^\/os\/[A-Za-z0-9_-]{20,60}\/?$/.test(p) ? 'os.html' : /^\/paciente\/[A-Za-z0-9_-]{20,60}\/?$/.test(p) ? 'paciente.html' : null;
+    const pubPage = /^\/agendar\/[a-z0-9-]{3,40}\/?$/.test(p) ? 'agendar.html' : /^\/os\/[A-Za-z0-9_-]{20,60}\/?$/.test(p) ? 'os.html' : /^\/paciente\/[A-Za-z0-9_-]{20,60}\/?$/.test(p) ? 'paciente.html' : /^\/cardapio\/[A-Za-z0-9_-]{16,40}\/?$/.test(p) ? 'cardapio.html' : null;
     if (pubPage) return fs.readFile(path.join(PUBLIC_DIR, pubPage), (e, data) => {
       if (e) return send(res, 404, 'not found', { 'content-type': 'text/plain' });
       res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-cache', ...SECURITY_HEADERS, 'x-robots-tag': 'noindex',

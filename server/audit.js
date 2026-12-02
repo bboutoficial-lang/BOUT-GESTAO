@@ -2,7 +2,7 @@
 // Registro de alterações (auditoria). Nunca guarda senhas, tokens ou segredos.
 const D = require('./db');
 
-const HIDDEN = /password|salt|secret|token|logo_data|icon_data/i;
+const HIDDEN = /password|salt|secret|token|logo_data|icon_data|photo_data/i;
 function diff(before, after) {
   const out = {};
   for (const k of Object.keys(after || {})) {
