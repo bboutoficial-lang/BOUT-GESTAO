@@ -38,7 +38,7 @@ const JOBS = {
   'subscriptions-lifecycle': { every: hours(6), async run() {
     const ended = D.run("UPDATE subscriptions SET status='canceled', updated_at=? WHERE canceled_at IS NOT NULL AND status IN ('active','past_due') AND current_period_end IS NOT NULL AND current_period_end < ?", D.now(), today()).changes;
     for (const s of D.all("SELECT company_id FROM subscriptions WHERE status='past_due'"))
-      billing.notifyBilling(s.company_id, { title: 'Mensalidade em atraso', body: 'Regularize em Configurações › Plano e pagamentos para evitar interrupções.', dedupe: `pastdue:${today()}` });
+      billing.notifyBilling(s.company_id, { title: 'Mensalidade em atraso', body: 'O acesso aos módulos está pausado. Pague em Configurações › Plano e pagamentos e tudo volta na hora.', dedupe: `pastdue:${today()}` });
     return `${ended} assinatura(s) encerrada(s)`;
   } },
   // Aviso prévio: 10 dias antes do fim do período do plano (só informa a data; não sugere nada)

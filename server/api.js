@@ -52,6 +52,7 @@ on('GET', '/bootstrap', ctx => {
     role: { key: ctx.membership.role_key, name: ctx.membership.role_name },
     permissions: [...ctx.perms],
     plan,
+    blocked: !!ctx.modules.blocked,
     modules: mods.map(m => ({ key: m.key, name: m.name, icon: m.icon, status: m.status, inPlan: ctx.modules.inPlan.has(m.key), active: ctx.modules.active.has(m.key) })),
     labels: labelsOf(c.id),
     branding: brandingOf(c.id),

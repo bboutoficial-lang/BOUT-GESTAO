@@ -72,11 +72,11 @@ function applyPayment(p) {
         const plan = ch.plan_id || sub.pending_plan_id || sub.plan_id;
         D.run(`UPDATE subscriptions SET status='active', plan_id=?, pending_plan_id=NULL, past_due_since=NULL, current_period_end=?, updated_at=? WHERE id=?`,
           plan, (sub.cycle === 'yearly' ? addYear : addMonth)(p.dueDate || today()), D.now(), sub.id);
-        notifyBilling(ch.company_id, { title: 'Pagamento confirmado', body: `${ch.description}: obrigado! Seu plano está ativo.`, dedupe: `paid:${ch.id}` });
+        notifyBilling(ch.company_id, { title: 'Pagamento confirmado', body: `${ch.description}: obrigado! Seu plano está ativo e o acesso está liberado.`, dedupe: `paid:${ch.id}` });
       }
       if (status === 'overdue' && sub.status !== 'canceled') {
         D.run("UPDATE subscriptions SET status=CASE WHEN status='active' THEN 'past_due' ELSE status END, past_due_since=COALESCE(past_due_since, ?), updated_at=? WHERE id=?", D.now(), D.now(), sub.id);
-        notifyBilling(ch.company_id, { title: 'Mensalidade em atraso', body: `${ch.description} venceu em ${ch.due_date.split('-').reverse().join('/')}.`, dedupe: `overdue:${ch.id}` });
+        notifyBilling(ch.company_id, { title: 'Mensalidade em atraso', body: `${ch.description} venceu em ${ch.due_date.split('-').reverse().join('/')}. O acesso aos módulos fica pausado até o pagamento ser confirmado.`, dedupe: `overdue:${ch.id}` });
       }
     }
     if (ch.kind === 'one_time' && status === 'paid' && !wasPaid)

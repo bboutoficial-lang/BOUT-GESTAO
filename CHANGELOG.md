@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.3.2] · 02/12/2026 · Acesso pausado enquanto houver mensalidade em atraso
+### Adicionado
+- Com mensalidade em atraso (assinatura `past_due`), os **módulos ficam pausados** para toda a empresa até o pagamento ser confirmado. Assim que o Asaas confirma (webhook ou conciliação), o acesso volta na hora. Sem prazo de tolerância e sem cobrança extra.
+- Plano e pagamentos, configurações e o cancelamento continuam sempre acessíveis.
+- Faixa no topo para todos os membros: quem gerencia o plano vê **Pagar agora**; os demais são orientados a falar com o responsável. Quem gerencia o plano entra direto em Plano e pagamentos.
+### Alterado
+- Textos dos avisos de atraso e de pagamento confirmado explicam a pausa e a liberação.
+
 ## [0.3.1] · 02/12/2026 · Plano anual, só cartão e aviso de 10 dias
 ### Adicionado
 - **Plano anual com 10% de desconto** em todos os planos (Asaas `YEARLY`), na assinatura, na página pública e em Plano e pagamentos. Migration `006_annual_card`.

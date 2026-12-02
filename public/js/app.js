@@ -33,7 +33,7 @@ function parseHash() {
   const parts = pathPart.split('/').filter(Boolean);
   return { path: parts[0] || '', rest: parts.slice(1), query: new URLSearchParams(qs) };
 }
-function defaultRoute() { return (MAIN_NAV.map(routeBy).find(routeOk) || routeBy('modulos')).path; }
+function defaultRoute() { if (S.boot && S.boot.blocked && can('billing.manage')) return 'configuracoes/plano'; return (MAIN_NAV.map(routeBy).find(routeOk) || routeBy('modulos')).path; }
 
 /* ---------- inicialização ---------- */
 export async function loadBoot() {
@@ -137,7 +137,9 @@ export function renderShell() {
         <button class="avatar" id="meBtn" aria-label="Sua conta">${esc(initials(b.user.name))}</button>
       </header>
       ${showMfaBanner ? `<div class="banner">${icon('shield')}<span>Sua empresa exige verificação em duas etapas para administradores.</span><a class="btn secondary sm" href="#/configuracoes/seguranca">Ativar agora</a></div>` : ''}
-      ${b.plan && b.plan.status === 'past_due' && can('billing.manage') ? `<div class="banner">${icon('alert-triangle')}<span>Há mensalidade em atraso.</span><a class="btn secondary sm" href="#/configuracoes/plano">Ver faturas</a></div>` : ''}
+      ${b.blocked ? (can('billing.manage')
+        ? `<div class="banner">${icon('alert-triangle')}<span>Acesso pausado: há mensalidade em atraso. Assim que o pagamento for confirmado, tudo volta a funcionar.</span><a class="btn secondary sm" href="#/configuracoes/plano">Pagar agora</a></div>`
+        : `<div class="banner">${icon('alert-triangle')}<span>Acesso pausado por mensalidade em atraso. Fale com o responsável pela empresa.</span></div>`) : ''}
       ${showVerify ? `<div class="banner">${icon('mail')}<span>Confirme seu e-mail ${esc(b.user.email)} pelo link que enviamos.</span><button class="btn secondary sm" id="resendV">Reenviar</button></div>` : ''}
       <main id="page" tabindex="-1"></main>
     </div>
@@ -206,7 +208,7 @@ export async function route() {
   if (!r) return navigate(defaultRoute());
   const page = $('#page');
   if (!routeOk(r)) {
-    page.innerHTML = `<div class="page">${empty('lock', 'Página indisponível', r.module && !moduleActive(r.module) ? 'Este módulo não está ativo na sua empresa.' : 'Você não tem permissão para acessar esta página.', `<a class="btn secondary" href="#/${defaultRoute()}">Voltar ao início</a>`)}</div>`;
+    page.innerHTML = `<div class="page">${empty('lock', 'Página indisponível', r.module && S.boot.blocked ? 'O acesso está pausado até o pagamento da mensalidade em atraso.' : r.module && !moduleActive(r.module) ? 'Este módulo não está ativo na sua empresa.' : 'Você não tem permissão para acessar esta página.', `<a class="btn secondary" href="#/${defaultRoute()}">Voltar ao início</a>`)}</div>`;
     $('#pageTitle').textContent = label(r); markActive(); return;
   }
   $('#pageTitle').textContent = label(r);

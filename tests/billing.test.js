@@ -114,7 +114,23 @@ test('troca de plano sem cobrança dupla, atraso e conciliação automática', a
   const b = (await own.get('/billing')).data;
   assert.equal(b.subscription.status, 'past_due');
   assert.ok(b.charges.some(c => c.status === 'overdue' && c.amount_cents === 119894));
-  assert.match((await own.get('/bootstrap')).data.plan.status, /past_due/);
+  const boot = (await own.get('/bootstrap')).data;
+  assert.match(boot.plan.status, /past_due/);
+
+  // Em atraso: módulos pausados até pagar; plano e configurações continuam abertos
+  assert.equal(boot.blocked, true);
+  assert.ok(boot.modules.every(m => !m.active), 'nenhum módulo ativo enquanto em atraso');
+  assert.equal((await own.get('/customers')).status, 403, 'clientes bloqueado');
+  assert.equal((await own.get('/billing')).status, 200, 'plano e faturas continuam acessíveis');
+
+  // Pagou: a conciliação confirma e o acesso volta na hora
+  const late = Object.values(fake.payments).find(p => p.status === 'OVERDUE' && p.subscription === sub.id);
+  late.status = 'RECEIVED'; late.paymentDate = '2026-01-12';
+  assert.equal((await own.post('/admin/jobs/billing-subscriptions/run')).data.ok, true);
+  const boot2 = (await own.get('/bootstrap')).data;
+  assert.equal(boot2.blocked, false);
+  assert.equal(boot2.plan.status, 'active');
+  assert.equal((await own.get('/customers')).status, 200, 'clientes liberado após o pagamento');
 });
 
 test('cobrança única criada pela BOUT e confirmada pela conciliação', async () => {

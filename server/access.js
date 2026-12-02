@@ -9,11 +9,14 @@ function companyModules(companyId) {
   const mods = D.all('SELECT key, status, always_on FROM modules');
   const enabledRows = new Map(D.all('SELECT module_key, enabled FROM company_modules WHERE company_id=?', companyId).map(r => [r.module_key, r.enabled]));
   const active = new Set();
+  // Mensalidade em atraso: os módulos ficam pausados até o pagamento ser confirmado (configurações e plano continuam abertos)
+  const blocked = !!sub && sub.status === 'past_due';
+  if (blocked) return { plan: sub, inPlan, active, blocked };
   for (const m of mods) {
     if (m.status !== 'available' || !inPlan.has(m.key)) continue;
     if (m.always_on || enabledRows.get(m.key) === 1) active.add(m.key);
   }
-  return { plan: sub, inPlan, active };
+  return { plan: sub, inPlan, active, blocked: false };
 }
 
 function memberPermissions(membership) {
