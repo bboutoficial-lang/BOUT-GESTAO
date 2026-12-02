@@ -146,12 +146,22 @@ const TOOLS = [
       const n = st => D.get(`SELECT count(*) n FROM sch_appointments a WHERE a.company_id=? AND substr(a.starts_at,1,7)=? AND a.status=?${sc}`, cid, mes, st, ...(mine || [])).n;
       return { escopo: mine ? 'só a agenda de quem pergunta' : 'todos os profissionais', de: dia, ate, agendamentos: rows, mes_atual: { atendidos: n('done'), faltas: n('no_show'), cancelados: n('canceled') } };
     } },
+  { name: 'crm', perm: 'crm.view',
+    description: 'Vendas e funil (BOUT CRM), valores em centavos: vendas ganhas e perdidas no período (padrão: mês atual), taxa de conversão, ticket médio, ciclo médio, vendas por origem e por vendedor (com comissão e meta), motivos de perda, valor em aberto por etapa e follow-ups vencidos. Use também para "quais negociações estão paradas" (lista follow-ups).',
+    input_schema: { type: 'object', properties: { de: { type: 'string', description: 'AAAA-MM-DD' }, ate: { type: 'string', description: 'AAAA-MM-DD' } } },
+    run(ctx, i) {
+      const C = require('./crm'), t = C.today();
+      const de = /^\d{4}-\d{2}-\d{2}$/.test(i.de || '') ? i.de : t.slice(0, 8) + '01', ate = /^\d{4}-\d{2}-\d{2}$/.test(i.ate || '') ? i.ate : t;
+      C.ensureSetup(ctx);
+      const r = C.report(ctx, de, ate), dd = C.dashboardData(ctx, de, ate);
+      return { ...r, followups_vencidos: dd.followups_overdue, proximos_followups: dd.followups_next };
+    } },
   { name: 'calcular', perm: null,
     description: 'Calcula uma expressão matemática com precisão. SEMPRE use para qualquer conta (somas, médias, porcentagens, margem, lucro, comparações). Aceita + - * / ( ) ^ e % (10% = 0,1). Use ponto ou vírgula como decimal.',
     input_schema: { type: 'object', properties: { expressao: { type: 'string', description: 'Ex.: (1500-900)/1500*100' } }, required: ['expressao'] },
     run(ctx, i) { return { expressao: i.expressao, resultado: calc(i.expressao) }; } },
 ];
-const MODULE_OF = { 'customers.view': 'customers', 'tasks.view': 'tasks', 'my_day.view': 'my_day', 'finance.view': 'finance', 'schedule.view': 'schedule' };
+const MODULE_OF = { 'customers.view': 'customers', 'tasks.view': 'tasks', 'my_day.view': 'my_day', 'finance.view': 'finance', 'schedule.view': 'schedule', 'crm.view': 'crm' };
 const toolsFor = ctx => TOOLS.filter(t => !t.perm || (can(ctx, t.perm) && ctx.modules.active.has(MODULE_OF[t.perm])));
 
 function systemPrompt(ctx, tools) {

@@ -94,3 +94,12 @@ Saldo da conta = saldo inicial + recebimentos − pagamentos ± transferências 
 | `sch_settings` | `company_id` | Página pública: endereço único, antecedência, prazo, intervalo, confirmação automática |
 
 Gatilhos `sch_appt_conflict_ins/upd` impedem, no próprio banco, dois agendamentos ativos no mesmo horário para o mesmo profissional, sala ou equipamento.
+
+## BOUT CRM (migration 009)
+| Tabela | Chave de empresa | Uso |
+|---|---|---|
+| `crm_pipelines` / `crm_stages` | `company_id` | Funis e etapas (`kind` open/won/lost, chance de fechar em %) |
+| `crm_deals` | `company_id` | Negociações: lead (nome, empresa, telefone, e-mail) ou cliente, valor, origem, responsável, follow-up, status, motivo da perda, comissão (centésimos de %), `fin_entry_id` único |
+| `crm_activities` | `company_id` | Histórico de contatos, mudanças de etapa e follow-ups (`due_date`, `done_at`) |
+| `crm_proposals` / `crm_proposal_items` | `company_id` | Propostas, orçamentos e contratos numerados por empresa, com itens, desconto, validade e condições |
+| `crm_goals` | `company_id` | Meta mensal da equipe (`user_id` NULL) e por vendedor |

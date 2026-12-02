@@ -5,6 +5,7 @@ const brl = c => (c / 100).toLocaleString('pt-BR', { style: 'currency', currency
 
 const FUT = (mod, name) => ({ locked: true, module: mod, moduleName: name });
 const FIN = { module: 'finance', moduleName: 'BOUT Finance', fperm: 'finance.view' };
+const CRM = { module: 'crm', moduleName: 'BOUT CRM', fperm: 'crm.view' };
 const CARDS = {
   customers_total: { t: 'Clientes ativos', ic: 'users', perm: 'customers.view', size: 1 },
   customers_new: { t: 'Novos clientes', ic: 'trending-up', perm: 'customers.view', size: 1 },
@@ -21,10 +22,10 @@ const CARDS = {
   cash_flow: { t: 'Fluxo de caixa', ic: 'activity', size: 2, ...FIN },
   payables: { t: 'Contas a pagar', ic: 'arrow-up-right', size: 1, ...FIN },
   receivables: { t: 'Contas a receber', ic: 'arrow-down-right', size: 1, ...FIN },
-  sales: { t: 'Vendas', ic: 'shopping-bag', size: 1, ...FUT('crm', 'BOUT CRM') },
-  conversion: { t: 'Conversão', ic: 'target', size: 1, ...FUT('crm', 'BOUT CRM') },
-  goals: { t: 'Metas', ic: 'target', size: 2, ...FUT('crm', 'BOUT CRM') },
-  followups: { t: 'Follow-ups', ic: 'bell', size: 2, ...FUT('crm', 'BOUT CRM') },
+  sales: { t: 'Vendas (CRM)', ic: 'shopping-bag', size: 1, ...CRM },
+  conversion: { t: 'Taxa de conversão', ic: 'target', size: 1, ...CRM },
+  goals: { t: 'Meta de vendas do mês', ic: 'target', size: 2, ...CRM },
+  followups: { t: 'Follow-ups', ic: 'bell', size: 2, ...CRM },
   appointments: { t: 'Próximos agendamentos', ic: 'calendar', size: 2, module: 'schedule', moduleName: 'BOUT Schedule', fperm: 'schedule.view' },
   kpis: { t: 'Indicadores de desempenho', ic: 'bar-chart', size: 2, ...FUT('reports', 'BOUT Reports') },
 };
@@ -52,7 +53,8 @@ export default async function render({ root, app }) {
   const visible = id => { const c = CARDS[id]; return c && (!c.perm || can(c.perm)); };
   const finOn = moduleActive('finance') && can('finance.view');
   const schOn = moduleActive('schedule') && can('schedule.view');
-  const defaults = [...(schOn ? ['appointments'] : []), ...(finOn ? ['revenue', 'net_profit', 'payables', 'receivables', 'cash_flow'] : []), ...DEFAULT];
+  const crmOn = moduleActive('crm') && can('crm.view');
+  const defaults = [...(schOn ? ['appointments'] : []), ...(crmOn ? ['sales', 'conversion', 'followups'] : []), ...(finOn ? ['revenue', 'net_profit', 'payables', 'receivables', 'cash_flow'] : []), ...DEFAULT];
   const cards = () => (pref.cards && pref.cards.length ? pref.cards : defaults).filter(visible);
   const save = async () => { try { S.boot.prefs.dashboard = await put('/preferences/dashboard', { cards: pref.cards || [], preset: pref.preset }); } catch (e) { toastError(e); } };
   const hour = new Date().getHours();
@@ -110,6 +112,19 @@ export default async function render({ root, app }) {
         return `<div class="card-h">${icon(c.ic)}<h3>${esc(c.t)}</h3><a class="hint" href="#/financeiro?aba=fluxo">detalhes</a></div>
           ${s.some(x => x.in || x.out) ? `<div class="cf-chart sm" role="img" aria-label="Entradas e saídas realizadas no período">${s.map((x, i) => `<div title="${lb(x.k)} · entradas ${brl(x.in)} · saídas ${brl(x.out)}"><span class="pair"><span class="col in"><i style="height:${(x.in / mx) * 100}%"></i></span><span class="col out"><i style="height:${(x.out / mx) * 100}%"></i></span></span><small>${i % step === 0 ? lb(x.k) : '&nbsp;'}</small></div>`).join('')}</div>`
             : empty('activity', 'Sem entradas ou saídas no período', `Entre ${fmtDate(P.from)} e ${fmtDate(P.to)}.`)}`;
+      }
+      case 'sales': return kpi(c, `<span class="num">${brl(D.crm.won_cents)}</span>`, `<span>${D.crm.won_count} venda${D.crm.won_count === 1 ? '' : 's'} fechada${D.crm.won_count === 1 ? '' : 's'}${D.crm.scope === 'mine' ? ' (suas)' : ''}</span>`);
+      case 'conversion': return kpi(c, D.crm.conversion_pct === null ? '—' : `<span class="num">${D.crm.conversion_pct.toLocaleString('pt-BR')}%</span>`, `<span>${D.crm.won_count} ganhas × ${D.crm.lost_count} perdidas</span>`);
+      case 'goals': {
+        const g = D.crm.goal, p = g.target_cents ? Math.min(100, Math.round((g.won_cents / g.target_cents) * 100)) : 0;
+        return `<div class="card-h">${icon(c.ic)}<h3>${esc(c.t)}</h3><a class="hint" href="#/crm?aba=relatorios">relatórios</a></div>
+          ${g.target_cents ? `<div class="v num" style="font-size:26px;font-weight:650">${p}%</div><div class="prio" style="margin-top:8px"><div style="grid-template-columns:1fr"><span class="bar"><i style="width:${p}%;background:var(--success)"></i></span></div></div><p class="hint" style="margin-top:6px">${brl(g.won_cents)} de ${brl(g.target_cents)}</p>`
+            : empty('target', 'Sem meta definida para o mês', 'Defina em CRM › Configurar.')}`;
+      }
+      case 'followups': {
+        const F = D.crm, t = localToday();
+        return `<div class="card-h">${icon(c.ic)}<h3>${esc(c.t)}</h3>${F.followups_overdue ? `<span class="badge destructive">${F.followups_overdue} vencido${F.followups_overdue > 1 ? 's' : ''}</span>` : ''}<a class="hint" href="#/crm?aba=followups">ver todos</a></div>
+          ${F.followups_next.length ? `<div class="list">${F.followups_next.map(f => `<a href="#/crm?id=${f.id}"><span class="t1">${esc(f.title)}<span class="hint"> · ${esc(f.contact || '')}</span></span><span class="hint ${f.due_date < t ? 'dn' : ''}">${f.due_date === t ? 'hoje' : fmtDate(f.due_date)}</span></a>`).join('')}</div>` : empty('bell', 'Nenhum follow-up pendente')}`;
       }
       case 'appointments': {
         const A = D.schedule, ST = { scheduled: ['Agendado', 'neutral'], confirmed: ['Confirmado', 'success'] };

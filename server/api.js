@@ -674,6 +674,7 @@ on('GET', '/dashboard', (ctx, req) => {
       next: D.all(`SELECT a.id, a.title, a.starts_at, a.status, r.name AS resource, c.name AS customer FROM sch_appointments a JOIN sch_resources r ON r.id=a.resource_id LEFT JOIN customers c ON c.id=a.customer_id
         WHERE a.company_id=? AND a.status IN ('scheduled','confirmed') AND a.ends_at >= ?${scopeSql} ORDER BY a.starts_at LIMIT 6`, cid, now, ...(mine || [])) };
   }
+  if (can(ctx, 'crm.view')) out.data.crm = require('./crm').dashboardData(ctx, P.from, P.to);
   if (can(ctx, 'finance.view')) out.data.finance = require('./finance').dashboardData(cid, P.from, P.to, P.prevFrom, P.prevTo);
   // Recomendações por regras (sem IA): explícitas e baseadas apenas nos dados existentes
   const rec = [];
@@ -681,6 +682,8 @@ on('GET', '/dashboard', (ctx, req) => {
   const df = out.data.finance;
   if (df && df.payables_overdue_count) rec.push({ tone: 'warning', title: `${df.payables_overdue_count} conta${df.payables_overdue_count > 1 ? 's' : ''} a pagar vencida${df.payables_overdue_count > 1 ? 's' : ''}`, body: 'Pague ou renegocie para evitar juros.', link: '#/financeiro?aba=lancamentos&tipo=expense&status=overdue' });
   if (df && df.receivables_overdue_count) rec.push({ tone: 'warning', title: `${df.receivables_overdue_count} recebimento${df.receivables_overdue_count > 1 ? 's' : ''} em atraso`, body: 'Cobre os clientes ou registre o recebimento.', link: '#/financeiro?aba=lancamentos&tipo=income&status=overdue' });
+  const dcr = out.data.crm;
+  if (dcr && dcr.followups_overdue) rec.push({ tone: 'warning', title: `${dcr.followups_overdue} follow-up${dcr.followups_overdue > 1 ? 's' : ''} vencido${dcr.followups_overdue > 1 ? 's' : ''} no CRM`, body: 'Retome o contato antes que o cliente esfrie.', link: '#/crm?aba=followups' });
   if (dt && dt.overdue) rec.push({ tone: 'warning', title: `${dt.overdue} tarefa${dt.overdue > 1 ? 's' : ''} atrasada${dt.overdue > 1 ? 's' : ''}`, body: 'Revise prazos ou redistribua responsáveis.', link: '#/tarefas?filtro=overdue' });
   if (dc && dc.total === 0) rec.push({ tone: 'info', title: 'Cadastre seus primeiros clientes', body: 'Eles serão usados por CRM, agenda, vendas e relatórios.', link: '#/clientes?novo=1' });
   if (dc && dc.newPrev > 0 && dc.newInPeriod < dc.newPrev) rec.push({ tone: 'info', title: 'Menos clientes novos que no período anterior', body: `${dc.newInPeriod} agora contra ${dc.newPrev} antes.`, link: '#/clientes' });
@@ -732,6 +735,7 @@ require('./jobs').register(on);
 require('./ai').register(on);
 require('./finance').register(on);
 require('./schedule').register(on);
+require('./crm').register(on);
 
 /* ================= despacho ================= */
 async function handle(req, res, p) {

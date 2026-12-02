@@ -18,9 +18,9 @@ const MODULES = [
     description: 'Tarefas com responsável, prazo e prioridade, ligadas a clientes.',
     features: ['Prioridades e prazos', 'Responsáveis', 'Vínculo com clientes', 'Destaque de atrasos'] },
 
-  { key: 'crm', name: 'BOUT CRM', icon: 'kanban', category: 'Vendas', status: 'planned', deps: ['customers', 'tasks'],
+  { key: 'crm', name: 'BOUT CRM', icon: 'kanban', category: 'Vendas', status: 'available', deps: ['customers'],
     description: 'Leads, funil Kanban, propostas, follow-ups e metas comerciais.',
-    features: ['Funis personalizados', 'Follow-ups', 'Propostas e contratos', 'Taxa de conversão'] },
+    features: ['Funil Kanban com arrastar', 'Funis e etapas personalizados', 'Histórico de contatos e follow-ups', 'Propostas, orçamentos e contratos para imprimir', 'Motivos de perda e taxa de conversão', 'Metas e comissões', 'Venda ganha vira cliente e conta a receber'] },
   { key: 'finance', name: 'BOUT Finance', icon: 'wallet', category: 'Gestão', status: 'available',
     description: 'Receitas, despesas, contas a pagar e receber, fluxo de caixa e DRE gerencial.',
     features: ['Contas a pagar e a receber', 'Parcelamentos e recorrências', 'Contas, cartões e transferências', 'Fluxo de caixa realizado e projetado', 'DRE gerencial com margem de contribuição e ponto de equilíbrio', 'Metas mensais', 'Importar e exportar planilhas (CSV)'] },
@@ -113,6 +113,10 @@ const PERMISSIONS = [
   ['schedule.view_all', 'schedule', 'Ver a agenda de todos os profissionais'],
   ['schedule.manage', 'schedule', 'Criar, confirmar, remarcar e cancelar agendamentos'],
   ['schedule.settings', 'schedule', 'Configurar serviços, profissionais, horários e página pública'],
+  ['crm.view', 'crm', 'Ver as próprias negociações'],
+  ['crm.view_all', 'crm', 'Ver negociações de toda a equipe'],
+  ['crm.manage', 'crm', 'Criar e mover negociações, propostas e follow-ups'],
+  ['crm.settings', 'crm', 'Configurar funis, etapas e metas comerciais'],
 ];
 
 const PLANS = [
@@ -142,9 +146,9 @@ const ROLE_TEMPLATES = [
   { key: 'owner', name: 'Proprietário', description: 'Acesso total à empresa.', perms: ALL },
   { key: 'admin', name: 'Administrador', description: 'Administra configurações, equipe e módulos.', perms: ALL },
   { key: 'manager', name: 'Gestor', description: 'Acompanha a operação e a equipe.',
-    perms: ['dashboard.view', 'my_day.view', 'customers.view', 'customers.manage', 'tasks.view', 'tasks.view_all', 'tasks.manage', 'audit.view', 'ai.use', 'finance.view', 'schedule.view', 'schedule.view_all', 'schedule.manage'] },
+    perms: ['dashboard.view', 'my_day.view', 'customers.view', 'customers.manage', 'tasks.view', 'tasks.view_all', 'tasks.manage', 'audit.view', 'ai.use', 'finance.view', 'schedule.view', 'schedule.view_all', 'schedule.manage', 'crm.view', 'crm.view_all', 'crm.manage', 'crm.settings'] },
   { key: 'sales', name: 'Comercial', description: 'Atende clientes e acompanha negociações.',
-    perms: ['dashboard.view', 'my_day.view', 'customers.view', 'customers.manage', 'tasks.view', 'tasks.manage', 'ai.use', 'schedule.view', 'schedule.view_all'] },
+    perms: ['dashboard.view', 'my_day.view', 'customers.view', 'customers.manage', 'tasks.view', 'tasks.manage', 'ai.use', 'schedule.view', 'schedule.view_all', 'crm.view', 'crm.manage'] },
   { key: 'finance', name: 'Financeiro', description: 'Cuida de contas e recebimentos.',
     perms: ['dashboard.view', 'my_day.view', 'customers.view', 'tasks.view', 'tasks.manage', 'ai.use', 'finance.view', 'finance.manage'] },
   { key: 'reception', name: 'Recepção', description: 'Recebe clientes e organiza atendimentos.',
@@ -154,7 +158,7 @@ const ROLE_TEMPLATES = [
   { key: 'stock', name: 'Estoquista', description: 'Movimenta estoque e recebe compras.',
     perms: ['my_day.view', 'tasks.view'] },
   { key: 'marketing', name: 'Marketing', description: 'Planeja conteúdos e campanhas.',
-    perms: ['dashboard.view', 'my_day.view', 'customers.view', 'tasks.view', 'tasks.manage', 'ai.use'] },
+    perms: ['dashboard.view', 'my_day.view', 'customers.view', 'tasks.view', 'tasks.manage', 'ai.use', 'crm.view', 'crm.view_all'] },
 ];
 
 // Modelos de segmento usados no onboarding

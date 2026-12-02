@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.6.0] · 02/12/2026 · BOUT CRM
+### Adicionado
+- Módulo **BOUT CRM** (`#/crm`), disponível em todos os planos. Migration `009_crm`; permissões `crm.view` (próprias), `crm.view_all`, `crm.manage` e `crm.settings`.
+- **Funil Kanban** com arrastar entre etapas; funil padrão com as etapas Novo lead, Contato, Qualificação, Reunião, Proposta, Negociação, Venda realizada e Venda perdida; funis e etapas personalizados (chance de fechar por etapa).
+- **Negociações** de lead (nome, empresa, WhatsApp, e-mail) ou cliente cadastrado, com valor, origem, responsável, previsão de fechamento e comissão.
+- **Histórico de contatos** (anotação, ligação, WhatsApp, e-mail, reunião) e **follow-ups** com destaque dos vencidos (no quadro, na aba Follow-ups e no Início).
+- **Propostas, orçamentos e contratos** com itens, desconto, validade e condições; numeração por empresa; impressão/PDF com a identidade da empresa; proposta aceita define o valor da negociação.
+- **Venda realizada**: o lead vira cliente e, se quiser, a conta a receber vai para o BOUT Finance (uma vez só). **Venda perdida** exige motivo.
+- **Relatórios**: vendas, conversão, ticket médio, ciclo, funil em aberto (e ponderado), motivos de perda, por origem e por vendedor com comissão e meta. **Metas** da equipe e por vendedor. Exportar CSV.
+- Dashboard: cards Vendas, Taxa de conversão, Meta do mês e Follow-ups. BOUT IA: consulta `crm`. Ação rápida "Nova negociação".
+
 ## [0.5.0] · 02/12/2026 · BOUT Schedule (Agenda)
 ### Adicionado
 - Módulo **BOUT Schedule** (`#/agenda`), disponível a partir do plano ESSENTIAL. Migration `008_schedule`; permissões `schedule.view` (própria agenda), `schedule.view_all`, `schedule.manage` e `schedule.settings`.
