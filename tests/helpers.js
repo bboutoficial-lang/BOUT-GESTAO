@@ -6,16 +6,22 @@ const os = require('node:os');
 const path = require('node:path');
 
 const ROOT = path.join(__dirname, '..');
-let portSeq = 4300 + Math.floor(Math.random() * 500);
 
 async function startServer(env = {}, setup) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bout-one-'));
   if (setup) setup(dir);
-  const port = portSeq++;
-  const proc = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', 'server.js'], { cwd: ROOT, env: { ...process.env, DATA_DIR: dir, PORT: String(port), PUBLIC_URL: `http://localhost:${port}`, APP_KEY: '', ALLOW_SIGNUP: '', RESEND_API_KEY: '', JOBS_ENABLED: '0', ASAAS_API_KEY: '', ASAAS_WEBHOOK_TOKEN: '', CAPTCHA: 'off', ...env }, stdio: ['ignore', 'pipe', 'pipe'] });
-  let out = ''; proc.stdout.on('data', d => { out += d; }); proc.stderr.on('data', d => { out += d; });
-  proc.unref(); proc.stdout.unref(); proc.stderr.unref(); // não segura o processo de teste
-  for (let i = 0; i < 60; i++) { if (out.includes('BOUT Business em')) break; await new Promise(r => setTimeout(r, 100)); }
+  // porta aleatória; se outra suíte (rodando em paralelo) já usa a porta, tenta outra
+  let port, proc, out = '';
+  for (let attempt = 0; attempt < 6; attempt++) {
+    port = 20000 + Math.floor(Math.random() * 40000); out = '';
+    proc = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', 'server.js'], { cwd: ROOT, env: { ...process.env, DATA_DIR: dir, PORT: String(port), PUBLIC_URL: `http://localhost:${port}`, APP_KEY: '', ALLOW_SIGNUP: '', RESEND_API_KEY: '', JOBS_ENABLED: '0', ASAAS_API_KEY: '', ASAAS_WEBHOOK_TOKEN: '', CAPTCHA: 'off', ...env }, stdio: ['ignore', 'pipe', 'pipe'] });
+    proc.stdout.on('data', d => { out += d; }); proc.stderr.on('data', d => { out += d; });
+    proc.unref(); proc.stdout.unref(); proc.stderr.unref(); // não segura o processo de teste
+    for (let i = 0; i < 60; i++) { if (out.includes('BOUT Business em') || out.includes('EADDRINUSE')) break; await new Promise(r => setTimeout(r, 100)); }
+    if (out.includes('BOUT Business em')) break;
+    proc.kill('SIGKILL');
+    if (!out.includes('EADDRINUSE')) break;
+  }
   if (!out.includes('BOUT Business em')) throw new Error('servidor não subiu: ' + out);
   return { base: `http://localhost:${port}`, dir, stop: () => { proc.stdout.destroy(); proc.stderr.destroy(); proc.kill('SIGKILL'); fs.rmSync(dir, { recursive: true, force: true }); }, log: () => out };
 }

@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.14.0] · 02/12/2026 · BOUT Health (clínicas, administrativo)
+### Adicionado
+- Módulo **BOUT Health** (`#/saude`) liberado, plano ENTERPRISE (como já estava no catálogo). Migration `017_health`; permissões `health.view` e `health.manage` (recepção, profissional, gestor) e `health.finance` (gestor, financeiro).
+- **Pacientes** (cadastro administrativo ligado ao cliente): nascimento, convênio, carteirinha, contato de emergência e observações administrativas; histórico administrativo pela auditoria.
+- **Profissionais** vindos da agenda (BOUT Schedule) com especialidade, registro no conselho e percentual de repasse.
+- **A registrar**: agendamentos dos últimos 14 dias sem registro; "Realizada" ou "Faltou" (uma vez só por agendamento, garantido no banco) e a agenda é atualizada. Sessão avulsa sem agendamento. Retorno automático em N dias.
+- **Pacotes de sessões** (usadas e restantes, validade, cancelamento) com venda no financeiro; sessão de pacote vale o preço proporcional e não é cobrada de novo.
+- **Pagamentos** no BOUT Finance (recebido ou a receber); **estorno** de sessão com motivo (devolve a sessão do pacote; bloqueado se já cobrada ou com repasse pago).
+- **Retornos** pendentes, agendados e realizados, com atraso destacado e WhatsApp.
+- **Repasses** por profissional (percentual × valor das sessões realizadas), pagos em lote como despesa no financeiro, uma vez só.
+- **Indicadores**: taxa de ocupação (horas agendadas ÷ expediente, descontando bloqueios, férias e feriados), taxa de ausência, sessões, faltas, receita e repasse por profissional e total.
+- **Portal do paciente** `/paciente/<código>` (sem login): próximos agendamentos, sessões restantes, retornos e pagamentos em aberto. Link individual mostrado uma vez, revogável, desativado ao arquivar o paciente.
+- Card "Clínica" no Início, recomendações (atendimentos sem registro e retornos atrasados) e consulta `clinica` na BOUT IA **só com números agregados, sem nomes de pacientes**.
+### Segurança e limites
+- Nenhum dado clínico é guardado (prontuário, evolução, exames e documentos clínicos ficam para fase futura com validação jurídica, profissional, técnica e de segurança). A equipe BOUT não tem acesso automático a informações clínicas porque elas não existem no sistema.
+
 ## [0.13.0] · 02/12/2026 · BOUT Restaurant (restaurantes, bares e lanchonetes)
 ### Adicionado
 - Módulo **BOUT Restaurant** (`#/restaurante`), plano GROWTH, categoria Segmentos. Migration `016_restaurant`; permissões `restaurant.view`, `restaurant.order` (garçom: recepção, profissional, gestor), `restaurant.kitchen` (profissional, gestor), `restaurant.close` (caixa: recepção, gestor) e `restaurant.settings` (gestor). Novo modelo de segmento **Restaurante, bar ou lanchonete**.

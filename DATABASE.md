@@ -170,3 +170,13 @@ Gatilhos `sch_appt_conflict_ins/upd` impedem, no próprio banco, dois agendament
 | `rst_orders` | `company_id` | Comandas numeradas (mesa, balcão, delivery), taxa de serviço, entrega, desconto, situação, total e troco gravados no fechamento, `fin_entry_id`; índice único de comanda aberta por mesa |
 | `rst_order_items` | `company_id` | Itens com preço do momento, adicionais (JSON) e situação na cozinha |
 | `rst_payments` | `company_id` | Pagamentos de cada comanda por forma |
+
+## BOUT Health (migration 017) · somente dados administrativos
+| Tabela | Escopo | Conteúdo |
+|---|---|---|
+| `hlt_patients` | `company_id` | Paciente = cliente (único por empresa): nascimento, convênio, carteirinha, contato de emergência, observações administrativas, hash do link do portal |
+| `hlt_professionals` | `company_id` | Profissional da agenda (`resource_id` único): especialidade, registro no conselho, repasse (centésimos de %) |
+| `hlt_packages` | `company_id` | Pacotes de sessões: total, usadas, valor, validade, situação, `fin_entry_id` |
+| `hlt_sessions` | `company_id` | Sessão realizada ou falta, agendamento (único enquanto não estornada), pacote, valor, repasse, lote de repasse, `fin_entry_id`, estorno |
+| `hlt_returns` | `company_id` | Retornos com data, motivo administrativo e situação |
+| `hlt_payouts` | `company_id` | Lotes de repasse pagos por profissional, `fin_entry_id` da despesa |

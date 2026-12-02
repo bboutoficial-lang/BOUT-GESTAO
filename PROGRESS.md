@@ -39,6 +39,7 @@ Atualizado em 02/12/2026 (etapa 2 + ajuste do primeiro acesso).
 - [x] **BOUT People** (02/12/2026): colaboradores, cargos, organograma, jornada e disponibilidade, metas individuais e coletivas, comissões/repasses pagos pelo Finance, reuniões individuais, feedbacks, treinamentos com validade, desempenho e histórico de entregas, card no Início e BOUT IA. v0.11.0
 - [x] **BOUT Pet** (02/12/2026): pets por tutor, serviços, atendimentos do dia (agendado → entregue), pacotes com sessões restantes, carteira de vacinas com lembretes pelo WhatsApp, cobrança no Finance, card no Início e BOUT IA. v0.12.0
 - [x] **BOUT Restaurant** (02/12/2026): cardápio com adicionais, mapa de mesas, comandas de mesa/balcão/delivery próprio, tela da cozinha, taxa de serviço, desconto, pagamento dividido com troco, recebimento no Finance, comprovante não fiscal, fechamentos do dia, card no Início e BOUT IA. v0.13.0 (sem NFC-e e sem iFood)
+- [x] **BOUT Health** (02/12/2026): pacientes (administrativo), profissionais com repasse, sessões e faltas a partir da agenda, pacotes, pagamentos, retornos, repasses pelo Finance, ocupação, ausência, receita por profissional, histórico, portal do paciente, card no Início e BOUT IA só agregada. v0.14.0. Prontuário/dados clínicos: fase futura
 - [x] Rotinas automáticas: conciliação, mensalidades, fim de assinatura, lembretes, avisos de tarefas, backup diário, limpeza; deploy automático e `/healthz`
 
 \* Dependem de `RESEND_API_KEY` e `MAIL_FROM`. Sem isso, a tela informa que o envio não está configurado e os convites geram link para copiar.

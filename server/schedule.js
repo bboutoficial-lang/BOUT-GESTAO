@@ -572,4 +572,4 @@ async function publicApi(req, res, p) {
   }
 }
 
-module.exports = { register, publicApi, ensureSetup, freeSlots, nowLocal };
+module.exports = { register, publicApi, ensureSetup, freeSlots, nowLocal, hoursFor };

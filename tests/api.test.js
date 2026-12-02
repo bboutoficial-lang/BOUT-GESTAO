@@ -125,7 +125,7 @@ test('módulos: dependências, desativação sem perda de dados e itens em desen
   assert.deepEqual(r.data.missing.map(x => x.key), ['tasks']);
   assert.equal((await a.post('/modules/my_day/toggle', { enabled: true, withDependencies: true })).status, 200);
   assert.equal((await a.get('/tasks/' + t.data.id)).data.title, 'Preservar', 'dados preservados');
-  assert.equal((await a.post('/modules/health/toggle', { enabled: true })).status, 400, 'módulo em desenvolvimento');
+  assert.equal((await a.post('/modules/legal/toggle', { enabled: true })).status, 400, 'módulo em desenvolvimento');
   assert.equal((await a.post('/modules/dashboard/toggle', { enabled: false })).status, 400, 'núcleo sempre ativo');
   assert.equal((await a.put('/modules/customers/label', { label: 'Pacientes' })).status, 200);
   assert.equal((await a.get('/bootstrap')).data.labels.customers, 'Pacientes');

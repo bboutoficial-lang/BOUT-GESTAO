@@ -31,6 +31,7 @@ const CARDS = {
   people: { t: 'Equipe', ic: 'id-card', size: 1, module: 'people', moduleName: 'BOUT People', fperm: 'people.view' },
   pet: { t: 'Pet hoje', ic: 'paw-print', size: 1, module: 'pet', moduleName: 'BOUT Pet', fperm: 'pet.view' },
   restaurant: { t: 'Restaurante hoje', ic: 'utensils', size: 1, module: 'restaurant', moduleName: 'BOUT Restaurant', fperm: 'restaurant.view' },
+  health: { t: 'Clínica', ic: 'heart-pulse', size: 1, module: 'health', moduleName: 'BOUT Health', fperm: 'health.view' },
   service_orders: { t: 'Ordens de serviço', ic: 'wrench', size: 2, module: 'operations', moduleName: 'BOUT Operations', fperm: 'operations.view' },
   stock_low: { t: 'Estoque abaixo do mínimo', ic: 'package', size: 2, module: 'stock', moduleName: 'BOUT Stock', fperm: 'stock.view' },
   kpis: { t: 'Indicadores de desempenho', ic: 'bar-chart', size: 2, ...FUT('reports', 'BOUT Reports') },
@@ -60,7 +61,7 @@ export default async function render({ root, app }) {
   const finOn = moduleActive('finance') && can('finance.view');
   const schOn = moduleActive('schedule') && can('schedule.view');
   const crmOn = moduleActive('crm') && can('crm.view'), stkOn = moduleActive('stock') && can('stock.view');
-  const defaults = [...(schOn ? ['appointments'] : []), ...(crmOn ? ['sales', 'conversion', 'followups'] : []), ...(finOn ? ['revenue', 'net_profit', 'payables', 'receivables', 'cash_flow'] : []), ...(stkOn ? ['stock_low'] : []), ...(moduleActive('operations') && can('operations.view') ? ['service_orders'] : []), ...(moduleActive('projects') && can('projects.view') ? ['projects'] : []), ...(moduleActive('people') && can('people.view') ? ['people'] : []), ...(moduleActive('pet') && can('pet.view') ? ['pet'] : []), ...(moduleActive('restaurant') && can('restaurant.view') ? ['restaurant'] : []), ...DEFAULT];
+  const defaults = [...(schOn ? ['appointments'] : []), ...(crmOn ? ['sales', 'conversion', 'followups'] : []), ...(finOn ? ['revenue', 'net_profit', 'payables', 'receivables', 'cash_flow'] : []), ...(stkOn ? ['stock_low'] : []), ...(moduleActive('operations') && can('operations.view') ? ['service_orders'] : []), ...(moduleActive('projects') && can('projects.view') ? ['projects'] : []), ...(moduleActive('people') && can('people.view') ? ['people'] : []), ...(moduleActive('pet') && can('pet.view') ? ['pet'] : []), ...(moduleActive('restaurant') && can('restaurant.view') ? ['restaurant'] : []), ...(moduleActive('health') && can('health.view') ? ['health'] : []), ...DEFAULT];
   const cards = () => (pref.cards && pref.cards.length ? pref.cards : defaults).filter(visible);
   const save = async () => { try { S.boot.prefs.dashboard = await put('/preferences/dashboard', { cards: pref.cards || [], preset: pref.preset }); } catch (e) { toastError(e); } };
   const hour = new Date().getHours();
@@ -135,6 +136,10 @@ export default async function render({ root, app }) {
       case 'restaurant': {
         const K = D.restaurant;
         return kpi(c, `<span class="num">${K.open}</span>`, `<span>comanda(s) aberta(s) · ${K.closed_today} fechada(s) hoje${K.revenue_today_cents ? ` · ${(K.revenue_today_cents / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}` : ''}${K.kitchen_pending ? ` · ${K.kitchen_pending} na cozinha` : ''}</span>`);
+      }
+      case 'health': {
+        const K = D.health;
+        return kpi(c, `<span class="num">${K.patients}</span>`, `<span>paciente(s)${K.to_register ? ` · <span class="dn">${K.to_register} sem registro</span>` : ''}${K.returns_late ? ` · <span class="dn">${K.returns_late} retorno(s) atrasado(s)</span>` : ''}${K.packages_ending ? ` · ${K.packages_ending} pacote(s) acabando` : ''}</span>`);
       }
       case 'service_orders': {
         const K = D.operations;

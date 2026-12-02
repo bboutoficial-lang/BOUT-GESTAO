@@ -225,6 +225,17 @@ const TOOLS = [
         por_forma: D.all("SELECT p.method, sum(p.amount_cents) centavos FROM rst_payments p JOIN rst_orders o ON o.id=p.order_id WHERE o.company_id=? AND o.status='closed' AND date(o.closed_at,'-3 hours') BETWEEN ? AND ? GROUP BY p.method", ...a).map(r => ({ forma: R.METHODS[r.method], centavos: r.centavos })),
         mais_vendidos: D.all("SELECT i.name AS item, sum(i.qty) qtd, sum(i.qty*(i.unit_cents+i.addons_cents)) centavos FROM rst_order_items i JOIN rst_orders o ON o.id=i.order_id WHERE o.company_id=? AND o.status='closed' AND i.kitchen_status<>'canceled' AND date(o.closed_at,'-3 hours') BETWEEN ? AND ? GROUP BY i.name ORDER BY centavos DESC LIMIT 10", ...a) };
     } },
+  { name: 'clinica', perm: 'health.finance',
+    description: 'Clínica (BOUT Health), só números administrativos agregados e sem dados de pacientes: por profissional no período (padrão mês atual) a taxa de ocupação (%), taxa de ausência (%), sessões realizadas, faltas, receita e repasse (centavos); totais; pacientes cadastrados, retornos atrasados e atendimentos ainda sem registro.',
+    input_schema: { type: 'object', properties: { de: { type: 'string', description: 'AAAA-MM-DD' }, ate: { type: 'string', description: 'AAAA-MM-DD' } } },
+    run(ctx, i) {
+      const H = require('./health'), t = H.today(), ate = /^\d{4}-\d{2}-\d{2}$/.test(i.ate || '') ? i.ate : t, de = /^\d{4}-\d{2}-\d{2}$/.test(i.de || '') ? i.de : ate.slice(0, 8) + '01';
+      if (de > ate || Date.parse(ate) - Date.parse(de) > 370 * 864e5) return { erro: 'Período inválido (máximo de um ano)' };
+      const r = H.indicators(ctx, de, ate), s = H.summary(ctx);
+      return { de, ate, profissionais: r.rows.map(p => ({ profissional: p.name, ocupacao_pct: p.occupancy_pct, ausencia_pct: p.absence_pct, sessoes: p.attended, faltas: p.no_show, receita_centavos: p.revenue_cents, repasse_centavos: p.repasse_cents })),
+        total: { ocupacao_pct: r.total.occupancy_pct, ausencia_pct: r.total.absence_pct, sessoes: r.total.attended, faltas: r.total.no_show, receita_centavos: r.total.revenue_cents, repasse_centavos: r.total.repasse_cents },
+        pacientes_cadastrados: s.patients, retornos_atrasados: s.returns_late, atendimentos_sem_registro: s.to_register };
+    } },
   { name: 'vendas_pdv', perm: 'pdv.manage',
     description: 'Vendas no balcão (BOUT PDV), valores em centavos e quantidades em milésimos: total vendido, número de vendas, ticket médio, descontos, devoluções, vendas por forma de pagamento, por vendedor (com comissão), por dia e produtos mais vendidos no período (padrão: mês atual).',
     input_schema: { type: 'object', properties: { de: { type: 'string', description: 'AAAA-MM-DD' }, ate: { type: 'string', description: 'AAAA-MM-DD' } } },
@@ -243,7 +254,7 @@ const TOOLS = [
     input_schema: { type: 'object', properties: { expressao: { type: 'string', description: 'Ex.: (1500-900)/1500*100' } }, required: ['expressao'] },
     run(ctx, i) { return { expressao: i.expressao, resultado: calc(i.expressao) }; } },
 ];
-const MODULE_OF = { 'customers.view': 'customers', 'tasks.view': 'tasks', 'my_day.view': 'my_day', 'finance.view': 'finance', 'schedule.view': 'schedule', 'crm.view': 'crm', 'stock.view': 'stock', 'pdv.manage': 'pdv', 'operations.view': 'operations', 'projects.view': 'projects', 'people.view': 'people', 'pet.view': 'pet', 'restaurant.view': 'restaurant' };
+const MODULE_OF = { 'customers.view': 'customers', 'tasks.view': 'tasks', 'my_day.view': 'my_day', 'finance.view': 'finance', 'schedule.view': 'schedule', 'crm.view': 'crm', 'stock.view': 'stock', 'pdv.manage': 'pdv', 'operations.view': 'operations', 'projects.view': 'projects', 'people.view': 'people', 'pet.view': 'pet', 'restaurant.view': 'restaurant', 'health.finance': 'health' };
 const toolsFor = ctx => TOOLS.filter(t => !t.perm || (can(ctx, t.perm) && ctx.modules.active.has(MODULE_OF[t.perm])));
 
 function systemPrompt(ctx, tools) {
