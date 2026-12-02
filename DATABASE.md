@@ -69,3 +69,15 @@ create policy customers_tenant on customers
 | `ai_conversations` | `company_id` | Conversas de cada pessoa com a BOUT IA (arquiváveis) |
 | `ai_messages` | `company_id` | Perguntas e respostas; `counted=1` marca a pergunta que consumiu crédito |
 | `companies.ai_monthly_limit` | — | Créditos sob medida (NULL = limite do plano em `plans.ai_monthly_limit`) |
+
+## BOUT Finance (migration 007)
+| Tabela | Chave de empresa | Uso |
+|---|---|---|
+| `fin_accounts` | `company_id` | Contas bancárias, caixa, cartões e carteiras, com saldo inicial (centavos, pode ser negativo) |
+| `fin_categories` | `company_id` | Categorias de receita e despesa; despesas têm `nature` fixa ou variável (DRE e margem de contribuição) |
+| `fin_cost_centers` | `company_id` | Centros de custo opcionais |
+| `fin_entries` | `company_id` | Lançamentos a pagar e a receber: vencimento, competência, data de pagamento (NULL = em aberto), grupo de parcelas/recorrência, `import_key` contra importação duplicada, `canceled_at` (nada é apagado) |
+| `fin_transfers` | `company_id` | Transferências entre contas (mudam saldos, não são receita nem despesa) |
+| `fin_goals` | `company_id` | Meta de faturamento e limite de despesas por mês |
+
+Saldo da conta = saldo inicial + recebimentos − pagamentos ± transferências (só itens não cancelados).

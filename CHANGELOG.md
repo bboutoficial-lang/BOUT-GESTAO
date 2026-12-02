@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.4.0] · 02/12/2026 · BOUT Finance
+### Adicionado
+- Módulo **BOUT Finance** (`#/financeiro`), disponível a partir do plano ESSENTIAL. Migration `007_finance`; permissões `finance.view` e `finance.manage` (funções Financeiro e Gestor recebem as suas).
+- **Resumo do mês**: receitas e despesas previstas × realizadas, resultado, saldo nas contas, vencidos, próximos vencimentos, maiores despesas e metas mensais (faturamento e limite de despesas).
+- **Lançamentos**: a pagar e a receber, com categoria, conta, centro de custo, cliente, documento e competência; pagar/receber, desfazer, cancelar (fica no histórico) e restaurar; parcelar (centavos que sobram vão na 1ª parcela) ou repetir todo mês; filtros, busca, exportar CSV e **importar planilha CSV** sem duplicar.
+- **Fluxo de caixa** por dia ou por mês: realizado até hoje e projetado pelo que está em aberto, com saldo acumulado e alerta de saldo negativo.
+- **DRE gerencial** por competência ou caixa: receita, custos variáveis, margem de contribuição, despesas fixas, resultado e ponto de equilíbrio.
+- **Contas e categorias**: contas bancárias, caixa, cartões e carteiras com saldo; transferências entre contas; categorias fixas/variáveis; centros de custo. Estrutura padrão criada no primeiro uso.
+- Dashboard: cards Faturamento, Lucro líquido, Margem, Contas a pagar, Contas a receber e Fluxo de caixa com dados reais; recomendações de contas vencidas.
+- BOUT IA: nova consulta `financeiro` (resumo do mês, saldos, vencidos e DRE).
+- Ações rápidas: Lançar despesa e Lançar receita.
+
 ## [0.3.2] · 02/12/2026 · Acesso pausado enquanto houver mensalidade em atraso
 ### Adicionado
 - Com mensalidade em atraso (assinatura `past_due`), os **módulos ficam pausados** para toda a empresa até o pagamento ser confirmado. Assim que o Asaas confirma (webhook ou conciliação), o acesso volta na hora. Sem prazo de tolerância e sem cobrança extra.

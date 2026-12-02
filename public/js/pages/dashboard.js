@@ -1,8 +1,10 @@
 // Dashboard personalizável: indicadores calculados a partir dos dados cadastrados.
 import { get, put } from '../api.js';
 import { $, esc, icon, fmtInt, fmtDate, empty, errorBox, skeleton, modal, toastError, localToday, PRIORITY, badge } from '../ui.js';
+const brl = c => (c / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 
 const FUT = (mod, name) => ({ locked: true, module: mod, moduleName: name });
+const FIN = { module: 'finance', moduleName: 'BOUT Finance', fperm: 'finance.view' };
 const CARDS = {
   customers_total: { t: 'Clientes ativos', ic: 'users', perm: 'customers.view', size: 1 },
   customers_new: { t: 'Novos clientes', ic: 'trending-up', perm: 'customers.view', size: 1 },
@@ -13,12 +15,12 @@ const CARDS = {
   recommendations: { t: 'Recomendações', ic: 'sparkles', size: 2 },
   tasks_upcoming: { t: 'Próximos prazos', ic: 'clock', perm: 'tasks.view', size: 2 },
   tasks_priority: { t: 'Tarefas por prioridade', ic: 'layers', perm: 'tasks.view', size: 2 },
-  revenue: { t: 'Faturamento', ic: 'dollar-sign', size: 1, ...FUT('finance', 'BOUT Finance') },
-  net_profit: { t: 'Lucro líquido', ic: 'wallet', size: 1, ...FUT('finance', 'BOUT Finance') },
-  margin: { t: 'Margem de lucro', ic: 'pie-chart', size: 1, ...FUT('finance', 'BOUT Finance') },
-  cash_flow: { t: 'Fluxo de caixa', ic: 'activity', size: 2, ...FUT('finance', 'BOUT Finance') },
-  payables: { t: 'Contas a pagar', ic: 'arrow-up-right', size: 1, ...FUT('finance', 'BOUT Finance') },
-  receivables: { t: 'Contas a receber', ic: 'arrow-down-right', size: 1, ...FUT('finance', 'BOUT Finance') },
+  revenue: { t: 'Faturamento', ic: 'dollar-sign', size: 1, ...FIN },
+  net_profit: { t: 'Lucro líquido', ic: 'wallet', size: 1, ...FIN },
+  margin: { t: 'Margem de lucro', ic: 'pie-chart', size: 1, ...FIN },
+  cash_flow: { t: 'Fluxo de caixa', ic: 'activity', size: 2, ...FIN },
+  payables: { t: 'Contas a pagar', ic: 'arrow-up-right', size: 1, ...FIN },
+  receivables: { t: 'Contas a receber', ic: 'arrow-down-right', size: 1, ...FIN },
   sales: { t: 'Vendas', ic: 'shopping-bag', size: 1, ...FUT('crm', 'BOUT CRM') },
   conversion: { t: 'Conversão', ic: 'target', size: 1, ...FUT('crm', 'BOUT CRM') },
   goals: { t: 'Metas', ic: 'target', size: 2, ...FUT('crm', 'BOUT CRM') },
@@ -43,11 +45,15 @@ function rangeOf(preset, custom) {
 
 export default async function render({ root, app }) {
   const { S, can, moduleActive } = app;
-  const pref = Object.assign({ cards: DEFAULT, preset: '30d' }, S.boot.prefs.dashboard || {});
+  const pref = Object.assign({ cards: null, preset: '30d' }, S.boot.prefs.dashboard || {});
   let custom = null, data = null, editing = false;
+  // Cards de módulo: bloqueados (sem valor estimado) até o módulo estar ativo e a pessoa ter permissão
+  for (const c of Object.values(CARDS)) if (c.fperm) c.locked = !(moduleActive(c.module) && can(c.fperm));
   const visible = id => { const c = CARDS[id]; return c && (!c.perm || can(c.perm)); };
-  const cards = () => (pref.cards.length ? pref.cards : DEFAULT).filter(visible);
-  const save = async () => { try { S.boot.prefs.dashboard = await put('/preferences/dashboard', { cards: pref.cards, preset: pref.preset }); } catch (e) { toastError(e); } };
+  const finOn = moduleActive('finance') && can('finance.view');
+  const defaults = finOn ? ['revenue', 'net_profit', 'payables', 'receivables', 'cash_flow', 'recommendations', ...DEFAULT.filter(k => k !== 'recommendations')] : DEFAULT;
+  const cards = () => (pref.cards && pref.cards.length ? pref.cards : defaults).filter(visible);
+  const save = async () => { try { S.boot.prefs.dashboard = await put('/preferences/dashboard', { cards: pref.cards || [], preset: pref.preset }); } catch (e) { toastError(e); } };
   const hour = new Date().getHours();
   const hello = hour < 12 ? 'Bom dia' : hour < 18 ? 'Boa tarde' : 'Boa noite';
 
@@ -58,11 +64,11 @@ export default async function render({ root, app }) {
     <div id="editBar" class="callout accent" hidden style="margin-bottom:14px">${icon('sliders')}<span class="grow">Use as setas para reorganizar e o × para remover. Suas escolhas valem só para você.</span><button class="btn secondary sm" id="add">${icon('plus')}Adicionar card</button><button class="btn primary sm" id="doneEdit">Concluir</button></div>
     <div id="dash">${skeleton(4)}</div>`;
 
-  const cmp = (a, b) => {
+  const cmp = (a, b, f = fmtInt) => {
     if (!b && !a) return '<span>sem variação</span>';
     if (!b) return `<span class="up">${icon('arrow-up-right')}novo</span><span>vs período anterior</span>`;
     const p = Math.round(((a - b) / b) * 100);
-    return `<span class="${p >= 0 ? 'up' : 'dn'}">${icon(p >= 0 ? 'arrow-up-right' : 'arrow-down-right')}${Math.abs(p)}%</span><span>vs período anterior (${fmtInt(b)})</span>`;
+    return `<span class="${p >= 0 ? 'up' : 'dn'}">${icon(p >= 0 ? 'arrow-up-right' : 'arrow-down-right')}${Math.abs(p)}%</span><span>vs período anterior (${f(b)})</span>`;
   };
   const kpi = (c, v, d) => `<div class="l">${icon(c.ic)}${esc(c.t)}</div><div class="v">${v}</div><div class="d">${d}</div>`;
 
@@ -70,7 +76,7 @@ export default async function render({ root, app }) {
     const c = CARDS[id], D = data.data, P = data.period;
     if (c.locked) {
       const m = S.boot.modules.find(x => x.key === c.module);
-      return `<div class="l">${icon(c.ic)}${esc(c.t)}</div><div class="empty" style="padding:18px 4px">${icon('lock')}<p>Calculado pelo <b>${esc(c.moduleName)}</b>, ${m && m.status === 'planned' ? 'em desenvolvimento' : 'que não está ativo'}. Nenhum valor é estimado.</p></div>`;
+      return `<div class="l">${icon(c.ic)}${esc(c.t)}</div><div class="empty" style="padding:18px 4px">${icon('lock')}<p>Calculado pelo <b>${esc(c.moduleName)}</b>, ${m && m.status === 'planned' ? 'em desenvolvimento' : m && m.active ? 'sem permissão para o seu usuário' : 'que não está ativo'}. Nenhum valor é estimado.</p></div>`;
     }
     const tl = D.tasks && D.tasks.scope === 'mine' ? ' (suas)' : '';
     switch (id) {
@@ -92,6 +98,18 @@ export default async function render({ root, app }) {
       case 'tasks_upcoming': return `<div class="card-h">${icon(c.ic)}<h3>${esc(c.t)}${tl}</h3><a class="hint" href="#/tarefas">ver todas</a></div>
         ${D.tasks.upcoming.length ? `<div class="list">${D.tasks.upcoming.map(t => `<a href="#/tarefas?id=${t.id}"><span class="t1">${esc(t.title)}</span>${t.priority === 'urgent' || t.priority === 'high' ? badge(PRIORITY[t.priority][0], PRIORITY[t.priority][1]) : ''}<span class="hint">${fmtDate(t.due_date)}</span></a>`).join('')}</div>`
           : empty('clock', 'Nenhum prazo pela frente', 'Tarefas com prazo aparecem aqui.')}`;
+      case 'revenue': return kpi(c, `<span class="num">${brl(D.finance.revenue_cents)}</span>`, cmp(D.finance.revenue_cents, D.finance.revenue_prev_cents, brl));
+      case 'net_profit': return kpi(c, `<span class="num ${D.finance.profit_cents < 0 ? 'dn' : ''}">${brl(D.finance.profit_cents)}</span>`, `<span>recebido menos pago no período</span>`);
+      case 'margin': return kpi(c, D.finance.margin_pct === null ? '—' : `<span class="num">${D.finance.margin_pct.toLocaleString('pt-BR')}%</span>`, `<span>${D.finance.margin_pct === null ? 'sem receitas no período' : 'lucro sobre o recebido'}</span>`);
+      case 'payables': return kpi(c, `<span class="num">${brl(D.finance.payables_cents)}</span>`, D.finance.payables_overdue_count ? `<a class="dn" href="#/financeiro?aba=lancamentos&tipo=expense&status=overdue">${D.finance.payables_overdue_count} vencida${D.finance.payables_overdue_count > 1 ? 's' : ''} (${brl(D.finance.payables_overdue_cents)})</a>` : `<span>${D.finance.payables_count} em aberto, nenhuma vencida</span>`);
+      case 'receivables': return kpi(c, `<span class="num">${brl(D.finance.receivables_cents)}</span>`, D.finance.receivables_overdue_count ? `<a class="dn" href="#/financeiro?aba=lancamentos&tipo=income&status=overdue">${D.finance.receivables_overdue_count} em atraso (${brl(D.finance.receivables_overdue_cents)})</a>` : `<span>${D.finance.receivables_count} em aberto, nenhum atrasado</span>`);
+      case 'cash_flow': {
+        const s = D.finance.cashflow, mx = Math.max(1, ...s.map(x => Math.max(x.in, x.out))), step = Math.max(1, Math.ceil(s.length / 6));
+        const lb = k => (k.length === 7 ? new Date(k + '-15T12:00:00').toLocaleDateString('pt-BR', { month: 'short' }).replace('.', '') : fmtDate(k));
+        return `<div class="card-h">${icon(c.ic)}<h3>${esc(c.t)}</h3><a class="hint" href="#/financeiro?aba=fluxo">detalhes</a></div>
+          ${s.some(x => x.in || x.out) ? `<div class="cf-chart sm" role="img" aria-label="Entradas e saídas realizadas no período">${s.map((x, i) => `<div title="${lb(x.k)} · entradas ${brl(x.in)} · saídas ${brl(x.out)}"><span class="pair"><span class="col in"><i style="height:${(x.in / mx) * 100}%"></i></span><span class="col out"><i style="height:${(x.out / mx) * 100}%"></i></span></span><small>${i % step === 0 ? lb(x.k) : '&nbsp;'}</small></div>`).join('')}</div>`
+            : empty('activity', 'Sem entradas ou saídas no período', `Entre ${fmtDate(P.from)} e ${fmtDate(P.to)}.`)}`;
+      }
       case 'tasks_priority': {
         const by = Object.fromEntries(D.tasks.byPriority.map(r => [r.priority, r.n])), mx = Math.max(1, ...Object.values(by));
         return `<div class="card-h">${icon(c.ic)}<h3>${esc(c.t)}${tl}</h3><span class="hint">abertas</span></div>

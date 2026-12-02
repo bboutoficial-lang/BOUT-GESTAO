@@ -666,9 +666,13 @@ on('GET', '/dashboard', (ctx, req) => {
         WHERE t.company_id=? AND t.archived_at IS NULL${s.sql} AND t.status IN ('open','in_progress') AND t.due_date >= ? ORDER BY t.due_date LIMIT 6`, ...a, t),
     };
   }
+  if (can(ctx, 'finance.view')) out.data.finance = require('./finance').dashboardData(cid, P.from, P.to, P.prevFrom, P.prevTo);
   // Recomendações por regras (sem IA): explícitas e baseadas apenas nos dados existentes
   const rec = [];
   const dt = out.data.tasks, dc = out.data.customers;
+  const df = out.data.finance;
+  if (df && df.payables_overdue_count) rec.push({ tone: 'warning', title: `${df.payables_overdue_count} conta${df.payables_overdue_count > 1 ? 's' : ''} a pagar vencida${df.payables_overdue_count > 1 ? 's' : ''}`, body: 'Pague ou renegocie para evitar juros.', link: '#/financeiro?aba=lancamentos&tipo=expense&status=overdue' });
+  if (df && df.receivables_overdue_count) rec.push({ tone: 'warning', title: `${df.receivables_overdue_count} recebimento${df.receivables_overdue_count > 1 ? 's' : ''} em atraso`, body: 'Cobre os clientes ou registre o recebimento.', link: '#/financeiro?aba=lancamentos&tipo=income&status=overdue' });
   if (dt && dt.overdue) rec.push({ tone: 'warning', title: `${dt.overdue} tarefa${dt.overdue > 1 ? 's' : ''} atrasada${dt.overdue > 1 ? 's' : ''}`, body: 'Revise prazos ou redistribua responsáveis.', link: '#/tarefas?filtro=overdue' });
   if (dc && dc.total === 0) rec.push({ tone: 'info', title: 'Cadastre seus primeiros clientes', body: 'Eles serão usados por CRM, agenda, vendas e relatórios.', link: '#/clientes?novo=1' });
   if (dc && dc.newPrev > 0 && dc.newInPeriod < dc.newPrev) rec.push({ tone: 'info', title: 'Menos clientes novos que no período anterior', body: `${dc.newInPeriod} agora contra ${dc.newPrev} antes.`, link: '#/clientes' });
@@ -718,6 +722,7 @@ on('GET', '/audit', (ctx, req) => {
 require('./billing').register(on);
 require('./jobs').register(on);
 require('./ai').register(on);
+require('./finance').register(on);
 
 /* ================= despacho ================= */
 async function handle(req, res, p) {

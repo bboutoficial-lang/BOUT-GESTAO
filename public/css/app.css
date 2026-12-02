@@ -472,3 +472,29 @@ kbd{font:11px/1 Geist,system-ui;padding:4px 6px;border-radius:6px;border:1px sol
 @keyframes aiDot{0%,80%,100%{opacity:.25;transform:translateY(0)}40%{opacity:1;transform:translateY(-3px)}}
 @media (prefers-reduced-motion:reduce){.ai-dots i{animation:none}}
 @media (max-width:900px){.ai-wrap{grid-template-columns:minmax(0,1fr)}.ai-side{display:none}.ai-msgs{max-height:none}}
+
+/* ---------- BOUT Finance ---------- */
+.fin-tabs{max-width:100%;overflow-x:auto;flex-wrap:nowrap}
+.fin-tabs button{white-space:nowrap;flex:none}
+.fin-more summary,.card details summary{cursor:pointer;font-size:13px;font-weight:550;color:var(--muted-foreground)}
+.muted-row{opacity:.55}
+.cf-chart{display:flex;align-items:flex-end;gap:3px;height:170px;padding-top:6px}
+.cf-chart.sm{height:130px}
+.cf-chart>div{flex:1;min-width:0;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;gap:6px;height:100%}
+.cf-chart .pair{flex:1;width:100%;max-width:34px;display:flex;align-items:flex-end;gap:2px}
+.cf-chart .col{flex:1;height:100%;display:flex;flex-direction:column-reverse}
+.cf-chart .col i{display:block;width:100%;min-height:0;border-radius:3px 3px 1px 1px;transition:height .5s var(--ease)}
+.cf-chart .col.in i{background:var(--success)}
+.cf-chart .col.out i{background:var(--destructive)}
+.cf-chart .col i.proj{opacity:.35}
+.cf-chart small{font-size:10.5px;color:var(--muted-foreground);white-space:nowrap}
+.cf-dot{display:inline-block;width:9px;height:9px;border-radius:3px;margin:0 4px 0 10px;vertical-align:-1px;font-style:normal}
+.cf-dot.in{background:var(--success)}.cf-dot.out{background:var(--destructive)}.cf-dot.proj{background:var(--muted-foreground);opacity:.4}
+.fin-dre tr.tot td{font-weight:600}
+.fin-dre tr.res td{font-weight:650;background:var(--muted)}
+.fin-dre tr.res.neg td:last-child{color:var(--destructive)}
+.fin-dre td{width:auto}.fin-dre td.r{width:220px}
+.prio.fin-bars>div{grid-template-columns:minmax(90px,170px) 1fr auto}
+.prio.fin-bars>div>span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.prio.fin-bars b{min-width:96px;text-align:right}
+.fin-inl{display:inline-flex;align-items:center;gap:8px;font-size:13px;font-weight:550;color:var(--muted-foreground)}.fin-inl .input{width:auto}

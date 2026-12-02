@@ -29,17 +29,18 @@ Atualizado em 02/12/2026 (etapa 2 + ajuste do primeiro acesso).
 - [x] Página pública para o Google (`/`), robots.txt, sitemap.xml, dados estruturados, verificação do Search Console por variável
 - [x] Pagamentos Asaas: assinatura mensal, troca de plano, cancelamento, cobrança única, webhook com token + consulta ao gateway, idempotência, faturas
 - [x] Painel BOUT: empresas, MRR/ARR, inadimplência, plano manual, cobrança única, rotinas
+- [x] **BOUT Finance** (02/12/2026): contas a pagar e a receber, baixa e estorno, parcelamentos e recorrências, contas/caixa/cartão com saldo, transferências, categorias fixas/variáveis, centros de custo, metas mensais, fluxo de caixa realizado + projetado, DRE gerencial (competência e caixa) com margem de contribuição e ponto de equilíbrio, importar/exportar CSV, cards no dashboard e na BOUT IA
 - [x] Rotinas automáticas: conciliação, mensalidades, fim de assinatura, lembretes, avisos de tarefas, backup diário, limpeza; deploy automático e `/healthz`
 
 \* Dependem de `RESEND_API_KEY` e `MAIL_FROM`. Sem isso, a tela informa que o envio não está configurado e os convites geram link para copiar.
 
 ## Pendente / limitações conhecidas
-- [ ] BOUT IA: falta a ANTHROPIC_API_KEY no Render; agenda e financeiro entram na IA quando esses módulos existirem
+- [ ] BOUT IA: chave salva, falta saldo na Anthropic. Financeiro já entra na IA; agenda entra quando o módulo existir
+- [ ] BOUT Finance: conciliação bancária automática (OFX/extrato) e ligação com vendas/PDV ficam para quando esses módulos existirem
 - [ ] Provedor de e-mail não configurado (nada é enviado até configurar)
 - [ ] Pagamentos homologados no sandbox; falta repetir na conta de produção (antes: **não testados contra o Asaas real**) (o ambiente de desenvolvimento não acessa a internet). Homologar no sandbox antes de produção; conferir especialmente `billingType: UNDEFINED` em assinaturas
 - [ ] Domínio próprio, Search Console e envio do sitemap (dependem de ações do proprietário)
 - [ ] Preços e benefícios dos planos editáveis pelo Painel BOUT (hoje no banco, sem tela)
-- [ ] Bloqueio por inadimplência não é automático (decisão de negócio pendente): só avisos e faixa no app
 - [ ] Exportação de dados da empresa (LGPD) e políticas de retenção
 - [ ] Notificações push (PWA): só notificações internas por enquanto
 - [ ] Formulário de tarefa lista só os 25 primeiros clientes (falta seletor com busca)

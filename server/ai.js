@@ -116,12 +116,26 @@ const TOOLS = [
         concluidas_hoje: D.get("SELECT count(*) n FROM tasks WHERE company_id=? AND assignee_user_id=? AND status='done' AND substr(completed_at,1,10)=?", cid, uid, t).n,
         anotacoes_pendentes: D.all('SELECT body AS texto FROM user_notes WHERE company_id=? AND user_id=? AND done_at IS NULL ORDER BY created_at DESC LIMIT 10', cid, uid).map(r => r.texto) };
     } },
+  { name: 'financeiro', perm: 'finance.view',
+    description: 'Financeiro da empresa (valores em centavos; divida por 100 para reais). Traz, para o mês pedido (AAAA-MM, padrão: mês atual): receitas e despesas previstas, realizadas e pendentes, resultado, saldo das contas, contas vencidas, próximos vencimentos, maiores despesas e DRE gerencial (margem de contribuição e ponto de equilíbrio).',
+    input_schema: { type: 'object', properties: { mes: { type: 'string', description: 'Mês no formato AAAA-MM' } } },
+    run(ctx, i) {
+      const F = require('./finance'), cid = ctx.company.id;
+      const mes = /^\d{4}-(0[1-9]|1[0-2])$/.test(i.mes || '') ? i.mes : F.today().slice(0, 7);
+      F.ensureSetup(ctx);
+      const s = F.monthSummary(cid, mes), contas = F.balances(cid).filter(a => !a.archived_at);
+      const lista = (kind, cond) => D.all(`SELECT description AS descricao, amount_cents AS valor_centavos, due_date AS vencimento FROM fin_entries WHERE company_id=? AND kind=? AND canceled_at IS NULL AND paid_date IS NULL AND ${cond} ORDER BY due_date LIMIT 10`, cid, kind, F.today());
+      return { mes, hoje: F.today(), receitas: s.income, despesas: s.expense, resultado_realizado_centavos: s.result_realized_cents, resultado_previsto_centavos: s.result_forecast_cents, meta: s.goal,
+        saldo_total_centavos: contas.reduce((x, a) => x + a.balance_cents, 0), contas: contas.map(a => ({ nome: a.name, saldo_centavos: a.balance_cents })),
+        pagar_vencidas: lista('expense', 'due_date < ?'), receber_atrasados: lista('income', 'due_date < ?'), proximos_pagamentos: lista('expense', 'due_date >= ?'), proximos_recebimentos: lista('income', 'due_date >= ?'),
+        dre_competencia: (({ revenue_cents, variable_cents, contribution_margin_cents, contribution_margin_pct, fixed_cents, result_cents, break_even_cents }) => ({ revenue_cents, variable_cents, contribution_margin_cents, contribution_margin_pct, fixed_cents, result_cents, break_even_cents }))(F.dre(cid, s.from, s.to, 'competence')) };
+    } },
   { name: 'calcular', perm: null,
     description: 'Calcula uma expressão matemática com precisão. SEMPRE use para qualquer conta (somas, médias, porcentagens, margem, lucro, comparações). Aceita + - * / ( ) ^ e % (10% = 0,1). Use ponto ou vírgula como decimal.',
     input_schema: { type: 'object', properties: { expressao: { type: 'string', description: 'Ex.: (1500-900)/1500*100' } }, required: ['expressao'] },
     run(ctx, i) { return { expressao: i.expressao, resultado: calc(i.expressao) }; } },
 ];
-const MODULE_OF = { 'customers.view': 'customers', 'tasks.view': 'tasks', 'my_day.view': 'my_day' };
+const MODULE_OF = { 'customers.view': 'customers', 'tasks.view': 'tasks', 'my_day.view': 'my_day', 'finance.view': 'finance' };
 const toolsFor = ctx => TOOLS.filter(t => !t.perm || (can(ctx, t.perm) && ctx.modules.active.has(MODULE_OF[t.perm])));
 
 function systemPrompt(ctx, tools) {
@@ -133,7 +147,7 @@ Módulos ativos: ${mods || 'nenhum'}. Ferramentas que você pode usar: ${tools.m
 Regras:
 - Use SOMENTE dados obtidos pelas ferramentas. Nunca invente números, nomes, datas ou valores.
 - Para QUALQUER conta, use a ferramenta "calcular" e mostre o resultado dela.
-- Se a pergunta for sobre algo que ainda não existe no app (agenda/agendamentos, financeiro, estoque, vendas, etc.) ou que a pessoa não tem permissão de ver, diga isso com honestidade e explique o que você consegue responder hoje.
+- Se a pergunta for sobre algo que ainda não existe no app (por exemplo, um módulo que não aparece nas ferramentas) ou que a pessoa não tem permissão de ver, diga isso com honestidade e explique o que você consegue responder hoje.
 - Você só consulta e explica. Não diga que criou, alterou ou apagou nada.
 - Valores em reais no formato R$ 1.234,56. Datas no formato dd/mm/aaaa.`;
 }
