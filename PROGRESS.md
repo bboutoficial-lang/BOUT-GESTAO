@@ -12,7 +12,7 @@ Atualizado em 02/12/2026 (etapa 2 + ajuste do primeiro acesso).
 - [x] Primeiro acesso e cadastro com captcha próprio (sem APP_KEY)
 - [x] Asaas sandbox homologado de ponta a ponta (assinatura → pagamento → webhook → plano ativo → cancelamento), 02/12/2026
 - [x] Arquivar/restaurar empresa no Painel BOUT; troca de e-mail da conta
-- [x] Cobrança automática no cartão de crédito (opcional, por assinatura)
+- [x] Assinatura só no cartão de crédito com cobrança automática; plano anual com 10% de desconto; aviso 10 dias antes; aviso de cartão recusado
 - [x] Google Search Console validado (tag HTML) e sitemap enviado, 02/12/2026
 - [x] BOUT IA com créditos por plano (30/100/300/sob medida), ferramentas com permissões e calculadora exata
 - [x] Multiempresa: isolamento no servidor, unidades, convites, troca de empresa, funções, permissões individuais, suspensão, auditoria

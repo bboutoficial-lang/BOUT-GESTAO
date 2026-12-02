@@ -71,7 +71,7 @@ test('assinatura mensal: plano só ativa com pagamento confirmado no gateway', a
   assert.equal(r.status, 200);
   assert.match(r.data.invoiceUrl, /^https:\/\/sandbox\.asaas\.com\/i\/pay_/);
   const sub = Object.values(fake.subs)[0];
-  assert.equal(sub.value, 594.21); assert.equal(sub.cycle, 'MONTHLY'); assert.equal(sub.billingType, 'UNDEFINED');
+  assert.equal(sub.value, 594.21); assert.equal(sub.cycle, 'MONTHLY'); assert.equal(sub.billingType, 'CREDIT_CARD', 'assinatura só no cartão');
   assert.equal(Object.values(fake.customers)[0].cpfCnpj, '52998224725');
   let b = (await own.get('/billing')).data;
   assert.equal(b.subscription.plan_id, 'start', 'ainda não pago');
@@ -187,22 +187,48 @@ test('página pública para o Google, robots, sitemap e app fora do índice', as
   assert.equal(logged.status, 302); assert.equal(logged.headers.get('location'), '/entrar');
 });
 
-test('cobrança automática no cartão: assinatura CREDIT_CARD e troca da forma de cobrança', async () => {
+test('plano anual com 10% de desconto, só no cartão, aviso de 10 dias e cartão recusado', async () => {
   const c = client(S.base);
-  await c.post('/api/auth/signup', { name: 'Cartão', email: 'dono@cartao.com', password: 'SenhaSegura123', companyName: 'Cartão Auto', remember: true });
-  assert.equal((await c.put('/billing/profile', { legal_name: 'Cartão Auto Ltda', cpf_cnpj: '529.982.247-25', email: 'fin@cartao.com' })).status, 200);
-  const start = (await c.get('/billing')).data.plans.find(p => p.price_cents);
-  const r = await c.post('/billing/subscribe', { planId: start.id, confirm: true, expectedCents: start.price_cents, mode: 'card_auto' });
-  assert.equal(r.status, 200);
-  const subId = Object.keys(fake.subs).pop();
-  assert.equal(fake.subs[subId].billingType, 'CREDIT_CARD', 'assinatura criada com cobrança automática no cartão');
-  assert.equal(fake.subs[subId].value, start.price_cents / 100);
-  assert.ok(!JSON.stringify(fake.subs[subId]).includes('creditCard"'), 'nenhum dado de cartão passa pelo BOUT Business');
-  assert.equal((await c.get('/billing')).data.subscription.payment_mode, 'card_auto');
-  assert.equal((await c.put('/billing/payment-mode', { mode: 'manual' })).status, 400, 'exige confirmação');
-  assert.equal((await c.put('/billing/payment-mode', { mode: 'manual', confirm: true })).status, 200);
-  assert.equal(fake.subs[subId].billingType, 'UNDEFINED');
-  assert.equal((await c.get('/billing')).data.subscription.payment_mode, 'manual');
-  assert.equal((await c.put('/billing/payment-mode', { mode: 'manual', confirm: true })).status, 400, 'já é a forma atual');
-  assert.equal(Object.values(fake.payments).filter(p => p.subscription === subId).length, 1, 'trocar a forma não gera cobrança extra');
+  await c.post('/api/auth/signup', { name: 'Anual', email: 'dono@anual.com', password: 'SenhaSegura123', companyName: 'Anual Ltda', remember: true });
+  assert.equal((await c.put('/billing/profile', { legal_name: 'Anual Ltda', cpf_cnpj: '529.982.247-25', email: 'fin@anual.com' })).status, 200);
+  const B = (await c.get('/billing')).data;
+  const growth = B.plans.find(p => p.id === 'growth');
+  assert.equal(growth.annual_cents, Math.round(119894 * 12 * 0.9), '10% de desconto no anual');
+  assert.equal(B.annual_discount_pct, 10);
+  assert.equal((await c.post('/billing/subscribe', { planId: 'growth', confirm: true, cycle: 'yearly', expectedCents: 119894 })).status, 400, 'valor anual tem que bater');
+  const r = await c.post('/billing/subscribe', { planId: 'growth', confirm: true, cycle: 'yearly', expectedCents: growth.annual_cents });
+  assert.equal(r.status, 200, JSON.stringify(r.data));
+  const subId = Object.keys(fake.subs).pop(), sub = fake.subs[subId];
+  assert.deepEqual([sub.cycle, sub.billingType, sub.value], ['YEARLY', 'CREDIT_CARD', growth.annual_cents / 100]);
+  assert.ok(!JSON.stringify(sub).includes('creditCard"'), 'nenhum dado de cartão passa pelo BOUT Business');
+  const pay = Object.values(fake.payments).find(p => p.subscription === subId);
+  // cartão recusado: aviso + botão para atualizar o cartão
+  assert.equal((await hook({ id: 'evt_ref', event: 'PAYMENT_CREDIT_CARD_CAPTURE_REFUSED', payment: pay })).status, 200);
+  await wait(300);
+  let b = (await c.get('/billing')).data;
+  assert.ok(b.card_problem && b.card_problem.invoice_url, 'mostra Atualizar cartão');
+  assert.ok((await c.get('/notifications')).data.some(n => n.title === 'Não conseguimos cobrar no seu cartão'));
+  // pagamento confirmado: período de 1 ano e aviso some
+  pay.status = 'CONFIRMED'; pay.paymentDate = new Date().toISOString().slice(0, 10);
+  await hook({ id: 'evt_ok_anual', event: 'PAYMENT_CONFIRMED', payment: pay }); await wait(300);
+  b = (await c.get('/billing')).data;
+  assert.equal(b.subscription.status, 'active');
+  assert.equal(b.subscription.cycle, 'yearly');
+  const end = new Date(pay.dueDate + 'T12:00:00Z'); end.setUTCFullYear(end.getUTCFullYear() + 1);
+  assert.equal(b.subscription.current_period_end, end.toISOString().slice(0, 10), 'pago por 1 ano');
+  assert.equal(b.card_problem, null);
+  assert.equal(b.charges[0].description, 'Anuidade BOUT GROWTH');
+  assert.equal((await c.post('/billing/subscribe', { planId: 'essential', confirm: true, expectedCents: 59421 })).status, 409, 'troca de plano anual é com a equipe BOUT');
+  assert.equal((await c.put('/billing/payment-mode', { mode: 'manual', confirm: true })).status, 400, 'não volta para Pix/boleto');
+  // aviso prévio de 10 dias (só informa a data)
+  const in10 = new Date(Date.now() - 3 * 36e5 + 10 * 864e5).toISOString().slice(0, 10);
+  sql('UPDATE subscriptions SET current_period_end=? WHERE gateway_subscription_id=?', in10, subId);
+  const j = await own.post('/admin/jobs/renewal-notice/run');
+  assert.equal(j.data.ok, true, j.data.detail);
+  const n = (await c.get('/notifications')).data.find(x => x.title === 'Faltam 10 dias para a renovação do seu plano');
+  assert.ok(n, 'aviso de 10 dias');
+  assert.match(n.body, new RegExp(in10.split('-').reverse().join('/')));
+  assert.doesNotMatch(n.body, /cancel/i, 'o aviso não sugere cancelar');
+  await own.post('/admin/jobs/renewal-notice/run');
+  assert.equal((await c.get('/notifications')).data.filter(x => x.title === n.title).length, 1, 'um aviso por período');
 });

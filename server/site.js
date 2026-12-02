@@ -4,6 +4,7 @@
 const D = require('./db');
 const C = require('./catalog');
 const { SECURITY_HEADERS } = require('./http');
+const annualCents = c => Math.round(c * 12 * 0.9); // mesmo cálculo de server/billing.js (10% de desconto no anual)
 
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const brl = c => (c / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
@@ -16,7 +17,7 @@ const FAQ = [
   ['Posso usar as cores e o logo da minha empresa?', 'Sim. O proprietário escolhe um tema pronto ou cria o próprio, envia logo e ícone e define o nome comercial. O sistema confere o contraste das cores para manter tudo legível.'],
   ['Funciona no celular?', 'Sim. O BOUT Business funciona no navegador do computador, do tablet e do celular, e pode ser instalado como aplicativo na tela inicial.'],
   ['Os dados da minha empresa ficam separados?', 'Sim. Cada empresa tem um ambiente próprio, e o acesso é verificado no servidor em cada operação. As senhas são guardadas criptografadas e há verificação em duas etapas.'],
-  ['Como funciona o pagamento?', 'Os planos são mensais. O pagamento é feito em página segura do gateway, por Pix, boleto ou cartão, e o BOUT Business não guarda dados de cartão. Serviços avulsos, como implantação, podem ser cobrados uma única vez.'],
+  ['Como funciona o pagamento?', 'Os planos podem ser mensais ou anuais (com 10% de desconto) e são pagos no cartão de crédito, com renovação automática. Você recebe um aviso 10 dias antes de cada renovação e pode cancelar quando quiser. O cartão é informado em página segura do gateway; o BOUT Business não guarda dados de cartão. Serviços avulsos, como implantação, podem ser cobrados uma única vez.'],
 ];
 
 function home(req, res) {
@@ -67,7 +68,7 @@ ${process.env.GOOGLE_SITE_VERIFICATION ? `<meta name="google-site-verification" 
    <h1>Sistema de gestão empresarial <span class="shine">com consultoria</span>, em um só lugar.</h1>
    <p class="lead">Clientes, tarefas, equipe e indicadores da sua empresa no BOUT Business, com a identidade da sua marca e o acompanhamento de consultores da BOUT.</p>
    <div class="ctas"><a class="btn primary" href="${esc(cta.href)}"${cta.ext ? ' rel="noopener" target="_blank"' : ''}>${esc(cta.t)}</a><a class="btn ghost" href="#planos">Ver planos</a></div>
-   <ul class="ticks"><li>Funciona no computador e no celular</li><li>Dados de cada empresa separados</li><li>Pix, boleto ou cartão</li></ul></div>
+   <ul class="ticks"><li>Funciona no computador e no celular</li><li>Dados de cada empresa separados</li><li>Plano anual com 10% de desconto</li></ul></div>
   <figure class="mock" aria-label="Ilustração da tela inicial do BOUT Business">
    <div class="mock-sb"><span class="mk sm">${MARK}</span><i class="on"></i><i></i><i></i><i></i></div>
    <div class="mock-m"><b>Visão geral</b><div class="k"><span><small>Clientes ativos</small><strong>—</strong></span><span><small>Tarefas abertas</small><strong>—</strong></span></div>
@@ -105,9 +106,9 @@ ${process.env.GOOGLE_SITE_VERIFICATION ? `<meta name="google-site-verification" 
 
 <section class="sec" id="planos"><div class="wrap">
  <p class="eyebrow">Planos</p><h2>Planos mensais com consultoria incluída.</h2>
- <div class="plans">${plans.map((p, i) => `<article class="plan ${i === 1 ? 'hl' : ''}"><h3>${esc(p.name)}</h3><p class="price">${p.price_cents == null ? 'Sob consulta' : `${brl(p.price_cents)}<small>/mês</small>`}</p>
+ <div class="plans">${plans.map((p, i) => `<article class="plan ${i === 1 ? 'hl' : ''}"><h3>${esc(p.name)}</h3><p class="price">${p.price_cents == null ? 'Sob consulta' : `${brl(p.price_cents)}<small>/mês</small>`}</p>${p.price_cents != null ? `<p class="annual">ou <b>${brl(annualCents(p.price_cents))}/ano</b> no plano anual · 10% de desconto</p>` : ''}
   <ul>${benefits.filter(b => b.plan_id === p.id).map(b => `<li>${esc(b.benefit)}</li>`).join('')}</ul></article>`).join('')}</div>
- <p class="muted small">Pagamento mensal por Pix, boleto ou cartão em página segura. Serviços avulsos, como implantação, marketing, jurídico e contábil, podem ser contratados à parte.</p>
+ <p class="muted small">Assinatura mensal ou anual (10% de desconto) no cartão de crédito, com renovação automática, aviso 10 dias antes e cancelamento quando quiser. Serviços avulsos, como implantação, marketing, jurídico e contábil, podem ser contratados à parte.</p>
 </div></section>
 
 <section class="sec alt" id="perguntas"><div class="wrap narrow">

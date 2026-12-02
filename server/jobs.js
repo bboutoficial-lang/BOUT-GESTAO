@@ -7,6 +7,7 @@ const gw = require('./asaas');
 const billing = require('./billing');
 const { backup } = require('./backup');
 const { fail } = require('./http');
+const mail = require('./mail');
 
 let DATA_DIR = null;
 const hours = h => h * 36e5;
@@ -39,6 +40,27 @@ const JOBS = {
     for (const s of D.all("SELECT company_id FROM subscriptions WHERE status='past_due'"))
       billing.notifyBilling(s.company_id, { title: 'Mensalidade em atraso', body: 'Regularize em Configurações › Plano e pagamentos para evitar interrupções.', dedupe: `pastdue:${today()}` });
     return `${ended} assinatura(s) encerrada(s)`;
+  } },
+  // Aviso prévio: 10 dias antes do fim do período do plano (só informa a data; não sugere nada)
+  'renewal-notice': { every: hours(6), async run() {
+    const local = new Date(Date.now() - hours(3));
+    const target = new Date(local.getTime() + hours(24 * 10)).toISOString().slice(0, 10);
+    const br = target.split('-').reverse().join('/');
+    let n = 0;
+    for (const s of D.all(`SELECT s.id, s.company_id, s.current_period_end, s.canceled_at, s.payment_mode, s.cycle, p.name AS plan FROM subscriptions s JOIN plans p ON p.id=s.plan_id
+      JOIN companies c ON c.id=s.company_id WHERE c.archived_at IS NULL AND s.status IN ('active','past_due') AND s.current_period_end = ?`, target)) {
+      const title = s.canceled_at ? `Seu plano termina em 10 dias` : `Faltam 10 dias para a renovação do seu plano`;
+      const body = s.canceled_at ? `O período do ${s.plan} vai até ${br}.`
+        : `O período atual do ${s.plan} vai até ${br}.${s.payment_mode === 'card_auto' ? ` A ${s.cycle === 'yearly' ? 'anuidade' : 'mensalidade'} seguinte será cobrada automaticamente no cartão cadastrado.` : ' A próxima fatura será gerada nessa data.'}`;
+      const users = D.all(`SELECT DISTINCT u.id, u.name, u.email FROM memberships m JOIN role_permissions rp ON rp.role_id=m.role_id JOIN users u ON u.id=m.user_id
+        WHERE m.company_id=? AND m.status='active' AND rp.permission_key='billing.manage' AND u.disabled_at IS NULL`, s.company_id);
+      for (const u of users) {
+        const ins = D.run('INSERT OR IGNORE INTO notifications (id, company_id, user_id, kind, title, body, link, dedupe_key, created_at) VALUES (?,?,?,?,?,?,?,?,?)',
+          D.uuid(), s.company_id, u.id, 'billing', title, body, '#/configuracoes/plano', `renew10:${s.id}:${s.current_period_end}:${u.id}`, D.now()).changes;
+        if (ins) { n++; if (mail.configured()) await mail.sendMail({ to: u.email, subject: `BOUT Business · ${title}`, text: `Olá, ${u.name}!\n\n${body}\n\nDetalhes em Configurações › Plano e pagamentos: ${(process.env.PUBLIC_URL || '').replace(/\/$/, '')}/entrar#/configuracoes/plano\n\nEquipe BOUT` }).catch(e => console.error('[jobs] aviso de renovação por e-mail', e.message)); }
+      }
+    }
+    return `${n} aviso(s) de 10 dias`;
   } },
   // Avisa responsáveis sobre tarefas atrasadas (uma vez por tarefa por dia)
   'tasks-overdue': { every: hours(6), async run() {

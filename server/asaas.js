@@ -39,7 +39,7 @@ module.exports = {
   updateCustomer: (id, p) => call('PUT', `/customers/${id}`, { name: p.legal_name, cpfCnpj: p.cpf_cnpj, email: p.email, mobilePhone: p.phone || undefined }),
   // Assinatura mensal. UNDEFINED: o pagador escolhe Pix, boleto ou cartão em cada fatura.
   // CREDIT_CARD (cobrança automática): o pagador informa o cartão uma vez na página do Asaas e as próximas mensalidades são cobradas sozinhas.
-  createSubscription: ({ customer, cents, dueDate, description, ref, billingType = 'UNDEFINED' }) => call('POST', '/subscriptions', { customer, billingType, value: reais(cents), nextDueDate: dueDate, cycle: 'MONTHLY', description, externalReference: ref }),
+  createSubscription: ({ customer, cents, dueDate, description, ref, billingType = 'UNDEFINED', cycle = 'MONTHLY' }) => call('POST', '/subscriptions', { customer, billingType, value: reais(cents), nextDueDate: dueDate, cycle, description, externalReference: ref }),
   updateSubscription: (id, { cents, description, billingType }) => call('PUT', `/subscriptions/${id}`, { ...(cents != null ? { value: reais(cents) } : {}), ...(description ? { description } : {}), ...(billingType ? { billingType } : {}), updatePendingPayments: true }),
   cancelSubscription: id => call('DELETE', `/subscriptions/${id}`),
   subscriptionPayments: id => call('GET', `/subscriptions/${id}/payments`),

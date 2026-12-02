@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.3.1] · 02/12/2026 · Plano anual, só cartão e aviso de 10 dias
+### Adicionado
+- **Plano anual com 10% de desconto** em todos os planos (Asaas `YEARLY`), na assinatura, na página pública e em Plano e pagamentos. Migration `006_annual_card`.
+- **Aviso 10 dias antes** do fim de cada período (rotina `renewal-notice`): notificação no app e e-mail (quando configurado) só informando a data e a renovação automática.
+- **Cartão recusado**: o webhook `PAYMENT_CREDIT_CARD_CAPTURE_REFUSED` gera aviso e o botão **Atualizar cartão** em Plano e pagamentos.
+### Alterado
+- Assinaturas novas **somente no cartão de crédito**, com cobrança automática (Pix e boleto saem da assinatura). Cobranças únicas continuam com Pix, boleto ou cartão.
+- Troca de plano em assinatura anual (ou de mensal para anual) é feita com a equipe BOUT, para não cobrar a mais nem a menos.
+- MRR do Painel BOUT considera o anual dividido por 12.
+
 ## [0.3.0] · 02/12/2026 · BOUT IA
 ### Adicionado
 - Módulo **BOUT IA** (`intelligence`), em todos os planos, com créditos mensais: START 30, ESSENTIAL 100, GROWTH 300 perguntas; ENTERPRISE sob medida (Painel BOUT › Créditos IA). Migration `005_ai`.

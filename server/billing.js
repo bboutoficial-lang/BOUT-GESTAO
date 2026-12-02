@@ -10,6 +10,9 @@ const { fail, send, readBody, readJson, ipOf, V } = require('./http');
 const { need } = require('./access');
 
 const today = () => new Date().toISOString().slice(0, 10);
+const ANNUAL_DISCOUNT = 0.10;
+const annualCents = c => (c == null ? null : Math.round(c * 12 * (1 - ANNUAL_DISCOUNT)));
+const addYear = d => { const x = new Date(d + 'T12:00:00Z'); x.setUTCFullYear(x.getUTCFullYear() + 1); return x.toISOString().slice(0, 10); };
 const addMonth = d => { const x = new Date(d + 'T12:00:00Z'); x.setUTCMonth(x.getUTCMonth() + 1); return x.toISOString().slice(0, 10); };
 const cents = v => Math.round(Number(v) * 100);
 const MODE = { manual: 'UNDEFINED', card_auto: 'CREDIT_CARD' };
@@ -52,23 +55,23 @@ function applyPayment(p) {
       const plan = D.get('SELECT * FROM plans WHERE id=?', sub.pending_plan_id || sub.plan_id);
       const id = D.uuid();
       D.run(`INSERT INTO charges (id, company_id, kind, description, amount_cents, status, due_date, plan_id, gateway, gateway_payment_id, gateway_subscription_id, invoice_url, created_at, updated_at)
-        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, id, sub.company_id, 'subscription', `Mensalidade ${plan.name}`, cents(p.value), 'pending', p.dueDate || today(), plan.id, 'asaas', p.id, p.subscription, p.invoiceUrl || null, D.now(), D.now());
+        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, id, sub.company_id, 'subscription', `${sub.cycle === 'yearly' ? 'Anuidade' : 'Mensalidade'} ${plan.name}`, cents(p.value), 'pending', p.dueDate || today(), plan.id, 'asaas', p.id, p.subscription, p.invoiceUrl || null, D.now(), D.now());
       ch = D.get('SELECT * FROM charges WHERE id=?', id);
     }
     if (!ch) { console.warn('[billing] cobrança sem vínculo no BOUT Business:', p.id); return null; }
     if (!sub && ch.gateway_subscription_id) sub = D.get('SELECT * FROM subscriptions WHERE gateway_subscription_id=?', ch.gateway_subscription_id);
     const status = p.deleted ? 'canceled' : STATUS[p.status] || ch.status;
     const wasPaid = ch.status === 'paid';
-    D.run(`UPDATE charges SET status=?, amount_cents=?, due_date=?, invoice_url=COALESCE(?, invoice_url), gateway_payment_id=?, paid_at=?, last_checked_at=?, updated_at=? WHERE id=?`,
+    D.run(`UPDATE charges SET status=?, amount_cents=?, due_date=?, invoice_url=COALESCE(?, invoice_url), gateway_payment_id=?, paid_at=?, last_checked_at=?, updated_at=?, card_refused_at=CASE WHEN ?='paid' THEN NULL ELSE card_refused_at END WHERE id=?`,
       status, p.value ? cents(p.value) : ch.amount_cents, p.dueDate || ch.due_date, p.invoiceUrl || null, p.id,
-      status === 'paid' ? (ch.paid_at || p.clientPaymentDate || p.paymentDate || D.now()) : null, D.now(), D.now(), ch.id);
+      status === 'paid' ? (ch.paid_at || p.clientPaymentDate || p.paymentDate || D.now()) : null, D.now(), D.now(), status, ch.id);
     if (status !== ch.status) audit.log({ companyId: ch.company_id, action: 'status', entity: 'charge', entityId: ch.id, changes: { status: [ch.status, status] } });
 
     if (ch.kind === 'subscription' && sub) {
       if (status === 'paid' && !wasPaid) {
         const plan = ch.plan_id || sub.pending_plan_id || sub.plan_id;
         D.run(`UPDATE subscriptions SET status='active', plan_id=?, pending_plan_id=NULL, past_due_since=NULL, current_period_end=?, updated_at=? WHERE id=?`,
-          plan, addMonth(p.dueDate || today()), D.now(), sub.id);
+          plan, (sub.cycle === 'yearly' ? addYear : addMonth)(p.dueDate || today()), D.now(), sub.id);
         notifyBilling(ch.company_id, { title: 'Pagamento confirmado', body: `${ch.description}: obrigado! Seu plano está ativo.`, dedupe: `paid:${ch.id}` });
       }
       if (status === 'overdue' && sub.status !== 'canceled') {
@@ -91,7 +94,11 @@ async function processEvent(id) {
     if (body.payment && body.payment.id) {
       // Nunca confia no corpo recebido: consulta a cobrança diretamente no gateway
       const fresh = await gw.getPayment(body.payment.id).catch(e => { if (/não encontrad|not found|404/i.test(e.message)) return { ...body.payment, deleted: true }; throw e; });
-      applyPayment(ev.event === 'PAYMENT_DELETED' ? { ...fresh, deleted: true } : fresh);
+      const ch = applyPayment(ev.event === 'PAYMENT_DELETED' ? { ...fresh, deleted: true } : fresh);
+      if (ch && ev.event === 'PAYMENT_CREDIT_CARD_CAPTURE_REFUSED' && ch.status !== 'paid') {
+        D.run('UPDATE charges SET card_refused_at=?, updated_at=? WHERE id=?', D.now(), D.now(), ch.id);
+        notifyBilling(ch.company_id, { title: 'Não conseguimos cobrar no seu cartão', body: `${ch.description}: atualize o cartão em Plano e pagamentos para manter o plano ativo.`, dedupe: `cardref:${ch.id}` });
+      }
     } else if (body.subscription && body.subscription.id && /SUBSCRIPTION_(DELETED|INACTIVATED)/.test(ev.event)) {
       D.run('UPDATE subscriptions SET canceled_at=COALESCE(canceled_at, ?), updated_at=? WHERE gateway_subscription_id=?', D.now(), D.now(), body.subscription.id);
     }
@@ -119,7 +126,7 @@ async function webhook(req, res) {
 const profileOf = cid => D.get('SELECT * FROM billing_profiles WHERE company_id=?', cid);
 const subOf = cid => D.get('SELECT * FROM subscriptions WHERE company_id=?', cid);
 const pubProfile = p => p && { legal_name: p.legal_name, cpf_cnpj: p.cpf_cnpj, email: p.email, phone: p.phone, linked: !!p.gateway_customer_id };
-const plansOut = () => D.all('SELECT id, name, price_cents FROM plans WHERE active=1 ORDER BY sort');
+const plansOut = () => D.all('SELECT id, name, price_cents FROM plans WHERE active=1 ORDER BY sort').map(p => ({ ...p, annual_cents: annualCents(p.price_cents) }));
 const chargesOf = cid => D.all('SELECT id, kind, description, amount_cents, status, due_date, paid_at, invoice_url, created_at FROM charges WHERE company_id=? ORDER BY due_date DESC, created_at DESC LIMIT 60', cid);
 
 async function ensureCustomer(profile, companyId) {
@@ -136,8 +143,9 @@ function register(on) {
     const s = subOf(ctx.company.id);
     return { configured: gw.configured(), environment: gw.environment(), profile: pubProfile(profileOf(ctx.company.id)),
       subscription: s && { plan_id: s.plan_id, plan: (D.get('SELECT name FROM plans WHERE id=?', s.plan_id) || {}).name, status: s.status, pending_plan_id: s.pending_plan_id,
-        current_period_end: s.current_period_end, canceled_at: s.canceled_at, past_due_since: s.past_due_since, recurring: !!s.gateway_subscription_id && !s.canceled_at, payment_mode: s.payment_mode || 'manual' },
-      plans: plansOut(), charges: chargesOf(ctx.company.id) };
+        current_period_end: s.current_period_end, canceled_at: s.canceled_at, past_due_since: s.past_due_since, recurring: !!s.gateway_subscription_id && !s.canceled_at, payment_mode: s.payment_mode || 'manual', cycle: s.cycle || 'monthly' },
+      plans: plansOut(), charges: chargesOf(ctx.company.id), annual_discount_pct: ANNUAL_DISCOUNT * 100,
+      card_problem: D.get("SELECT id, description, invoice_url, due_date FROM charges WHERE company_id=? AND kind='subscription' AND status IN ('pending','overdue') AND invoice_url IS NOT NULL AND (card_refused_at IS NOT NULL OR status='overdue') ORDER BY due_date LIMIT 1", ctx.company.id) };
   });
 
   on('PUT', '/billing/profile', async (ctx, req) => {
@@ -162,13 +170,16 @@ function register(on) {
     const plan = D.get('SELECT * FROM plans WHERE id=? AND active=1', String(b.planId || ''));
     if (!plan) fail(400, 'Plano inválido');
     if (plan.price_cents == null) fail(400, `${plan.name} tem condições personalizadas. Fale com a equipe BOUT.`);
-    if (b.confirm !== true || Number(b.expectedCents) !== plan.price_cents) fail(400, 'Confirme o plano e o valor mensal antes de continuar');
+    const cycle = b.cycle === 'yearly' ? 'yearly' : 'monthly';
+    const price = cycle === 'yearly' ? annualCents(plan.price_cents) : plan.price_cents;
+    if (b.confirm !== true || Number(b.expectedCents) !== price) fail(400, 'Confirme o plano e o valor antes de continuar');
     const profile = profileOf(ctx.company.id); if (!profile) fail(400, 'Preencha os dados de cobrança antes');
     const sub = subOf(ctx.company.id);
     const desc = `${plan.name} · BOUT Business · ${ctx.company.name}`.slice(0, 300);
     if (sub.gateway_subscription_id && !sub.canceled_at) {
       // Troca de plano: vale a partir da próxima mensalidade, sem cobrança proporcional (nada é cobrado duas vezes)
       if ((sub.pending_plan_id || sub.plan_id) === plan.id) fail(400, 'Este já é o seu plano');
+      if ((sub.cycle || 'monthly') === 'yearly' || cycle === 'yearly') fail(409, 'Mudanças em plano anual (ou de mensal para anual) são feitas com a equipe BOUT, para ajustar o valor proporcional certinho. Fale com a gente.');
       await gw.updateSubscription(sub.gateway_subscription_id, { cents: plan.price_cents, description: desc });
       D.tx(() => {
         if (sub.status === 'active' || sub.status === 'past_due') D.run('UPDATE subscriptions SET plan_id=?, pending_plan_id=NULL, updated_at=? WHERE id=?', plan.id, D.now(), sub.id);
@@ -179,11 +190,12 @@ function register(on) {
       const open = D.get("SELECT invoice_url FROM charges WHERE company_id=? AND kind='subscription' AND status IN ('pending','overdue') ORDER BY due_date LIMIT 1", ctx.company.id);
       return { changed: true, invoiceUrl: open ? open.invoice_url : null };
     }
-    const mode = b.mode === 'card_auto' ? 'card_auto' : 'manual';
+    // Assinaturas novas: somente cartão de crédito com cobrança automática
+    const mode = 'card_auto';
     const customer = await ensureCustomer(profile, ctx.company.id);
-    const created = await gw.createSubscription({ customer, cents: plan.price_cents, dueDate: today(), description: desc, ref: ctx.company.id, billingType: MODE[mode] });
-    D.run("UPDATE subscriptions SET gateway='asaas', gateway_subscription_id=?, pending_plan_id=?, payment_mode=?, canceled_at=NULL, updated_at=? WHERE id=?", created.id, plan.id, mode, D.now(), sub.id);
-    audit.log({ companyId: ctx.company.id, userId: ctx.user.id, action: 'subscribe', entity: 'subscription', entityId: sub.id, ip: ipOf(req), changes: { plan: plan.id, amount_cents: plan.price_cents, payment_mode: mode } });
+    const created = await gw.createSubscription({ customer, cents: price, dueDate: today(), description: `${desc}${cycle === 'yearly' ? ' · anual' : ''}`, ref: ctx.company.id, billingType: MODE[mode], cycle: cycle === 'yearly' ? 'YEARLY' : 'MONTHLY' });
+    D.run("UPDATE subscriptions SET gateway='asaas', gateway_subscription_id=?, pending_plan_id=?, payment_mode=?, cycle=?, canceled_at=NULL, updated_at=? WHERE id=?", created.id, plan.id, mode, cycle, D.now(), sub.id);
+    audit.log({ companyId: ctx.company.id, userId: ctx.user.id, action: 'subscribe', entity: 'subscription', entityId: sub.id, ip: ipOf(req), changes: { plan: plan.id, amount_cents: price, cycle, payment_mode: mode } });
     let invoiceUrl = null;
     try {
       const pays = await gw.subscriptionPayments(created.id);
@@ -197,7 +209,8 @@ function register(on) {
     need(ctx, 'billing.manage');
     if (!gw.configured()) fail(503, 'Pagamentos ainda não configurados neste servidor');
     const b = await readJson(req);
-    const mode = b.mode === 'card_auto' ? 'card_auto' : b.mode === 'manual' ? 'manual' : null; if (!mode) fail(400, 'Forma de cobrança inválida');
+    if (b.mode !== 'card_auto') fail(400, 'As assinaturas são cobradas no cartão de crédito');
+    const mode = 'card_auto';
     const sub = subOf(ctx.company.id);
     if (!sub.gateway_subscription_id || sub.canceled_at) fail(400, 'Não há assinatura recorrente ativa');
     if ((sub.payment_mode || 'manual') === mode) fail(400, 'Esta já é a forma de cobrança da assinatura');
@@ -229,14 +242,14 @@ function register(on) {
   const admin = ctx => { if (!ctx.user.is_platform_admin) fail(403, 'Área exclusiva da equipe BOUT'); };
   on('GET', '/admin/overview', ctx => {
     admin(ctx);
-    const all = D.all(`SELECT c.id, c.name, c.segment, c.created_at, c.archived_at, c.ai_monthly_limit AS ai_custom, s.plan_id, p.name AS plan, p.price_cents, s.status, s.gateway_subscription_id IS NOT NULL AND s.canceled_at IS NULL AS recurring,
+    const all = D.all(`SELECT c.id, c.name, c.segment, c.created_at, c.archived_at, c.ai_monthly_limit AS ai_custom, s.plan_id, s.cycle, p.name AS plan, p.price_cents, s.status, s.gateway_subscription_id IS NOT NULL AND s.canceled_at IS NULL AS recurring,
       s.past_due_since, (SELECT count(*) FROM memberships m WHERE m.company_id=c.id AND m.status='active') AS members, bp.legal_name IS NOT NULL AS has_profile
       FROM companies c JOIN subscriptions s ON s.company_id=c.id JOIN plans p ON p.id=s.plan_id LEFT JOIN billing_profiles bp ON bp.company_id=c.id ORDER BY c.created_at DESC`);
     const ai = require('./ai');
     for (const c of all) c.ai = ai.credits(c.id);
     const companies = all.filter(c => !c.archived_at), archived = all.filter(c => c.archived_at);
     const paying = companies.filter(c => c.status === 'active' && c.recurring && c.price_cents);
-    const mrr = paying.reduce((a, c) => a + c.price_cents, 0);
+    const mrr = paying.reduce((a, c) => a + (c.cycle === 'yearly' ? Math.round(annualCents(c.price_cents) / 12) : c.price_cents), 0);
     const month = today().slice(0, 7);
     const oneTime = D.get("SELECT COALESCE(sum(amount_cents),0) v FROM charges WHERE kind='one_time' AND status='paid' AND substr(paid_at,1,7)=?", month).v;
     return { configured: gw.configured(), environment: gw.environment(), companies, archived, plans: plansOut(),
@@ -300,4 +313,4 @@ function register(on) {
   });
 }
 
-module.exports = { register, webhook, applyPayment, processEvent, validDoc, notifyBilling };
+module.exports = { register, webhook, applyPayment, processEvent, validDoc, notifyBilling, annualCents };
