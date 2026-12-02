@@ -60,3 +60,14 @@ button,input,textarea,select{font:inherit;color:inherit}
 .ag-foot{text-align:center;color:var(--muted);font-size:12.5px;padding:10px 0 28px}
 :focus-visible{outline:2px solid var(--fg);outline-offset:2px}
 @media (prefers-reduced-motion:reduce){*{animation:none!important}}
+/* Aprovação de orçamento (/os/<código>) */
+.os-items{width:100%;border-collapse:collapse;font-size:14px}
+.os-items td{padding:8px 0;border-bottom:1px solid var(--line);vertical-align:top}
+.os-items td.r{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums;padding-left:12px}
+.os-items small{color:var(--muted)}
+.os-tot{display:flex;justify-content:space-between;padding:6px 0;font-variant-numeric:tabular-nums}
+.os-tot.big{font-size:20px;font-weight:700;border-top:1px solid var(--line);margin-top:6px;padding-top:12px}
+.os-photos{display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:8px}
+.os-photos img{width:100%;aspect-ratio:1;object-fit:cover;border-radius:10px;border:1px solid var(--line)}
+.os-check{display:flex;gap:10px;align-items:flex-start;font-size:14px}
+.os-acts{display:grid;gap:10px}

@@ -123,3 +123,14 @@ Gatilhos `sch_appt_conflict_ins/upd` impedem, no próprio banco, dois agendament
 | `pdv_sales` / `pdv_sale_items` | `company_id` | Vendas numeradas, total = subtotal − desconto (CHECK), quem autorizou o desconto, comissão, cancelamento; itens com quantidade devolvida |
 | `pdv_payments` | `company_id` | Pagamentos por forma, valor recebido, parcelas e `fin_entry_id` |
 | `pdv_returns` | `company_id` | Trocas e devoluções com itens, valor e forma de reembolso |
+
+## BOUT Operations (migration 012)
+| Tabela | Escopo | Conteúdo |
+|---|---|---|
+| `ops_orders` | `company_id` | OS numerada: cliente, equipamento, relato, diagnóstico, status (quote→awaiting→approved/rejected→in_progress→done→delivered, ou canceled), responsável, prazo, desconto, aprovação (hash do link, nome, via, valor aprovado), datas de cada etapa, `stock_applied_at`, `fin_entry_id` único |
+| `ops_items` | `company_id` | Serviços e produtos do orçamento (qtd. em milésimos, preço e custo em centavos); arquivados saem do orçamento |
+| `ops_costs` | `company_id` | Custos internos da OS |
+| `ops_checklist` | `company_id` | Itens do checklist com quem marcou e quando |
+| `ops_attachments` | `company_id` | Fotos e anexos em base64 (até 3 MB), `is_public` para aparecer no link do cliente |
+| `ops_events` | `company_id` | Histórico da OS (trigger impede alteração) |
+

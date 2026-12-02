@@ -166,6 +166,16 @@ const TOOLS = [
       const a = St.analytics(cid, from, t);
       return { produtos: prods, filtro: termo ? 'busca' : 'abaixo do mínimo', valor_estoque_centavos: a.stock_value_cents, curva_abc: a.abc.slice(0, 15), reposicao: a.restock.slice(0, 15) };
     } },
+  { name: 'ordens_servico', perm: 'operations.view',
+    description: 'Ordens de serviço (BOUT Operations), valores em centavos. Sem termo traz o resumo (orçamentos, aguardando aprovação, aprovadas, em execução, concluídas, atrasadas) e as OS abertas; com termo busca por cliente, título, equipamento ou número. Com período (de/ate, AAAA-MM-DD) e permissão, inclui faturamento, custo, margem, ticket médio, tempo médio e taxa de aprovação das OS entregues.',
+    input_schema: { type: 'object', properties: { termo: { type: 'string' }, de: { type: 'string' }, ate: { type: 'string' } } },
+    run(ctx, i) {
+      const O = require('./operations'), termo = String(i.termo || '').trim().slice(0, 80), ok = v => /^\d{4}-\d{2}-\d{2}$/.test(v || '');
+      const r = O.listRows(ctx, { status: termo ? 'all' : 'open', q: termo, size: 20 });
+      const out = { resumo: O.summary(ctx), ordens: r.rows.map(o => ({ numero: o.number, titulo: o.title, cliente: o.customer, equipamento: o.equipment, situacao: o.status_label, prazo: o.due_date, atrasada: o.late, responsavel: o.assigned, total_centavos: o.total_cents })) };
+      if (can(ctx, 'operations.close')) { const ate = ok(i.ate) ? i.ate : O.today(), de = ok(i.de) ? i.de : ate.slice(0, 8) + '01'; out.periodo = O.report(ctx, de, ate); }
+      return out;
+    } },
   { name: 'vendas_pdv', perm: 'pdv.manage',
     description: 'Vendas no balcão (BOUT PDV), valores em centavos e quantidades em milésimos: total vendido, número de vendas, ticket médio, descontos, devoluções, vendas por forma de pagamento, por vendedor (com comissão), por dia e produtos mais vendidos no período (padrão: mês atual).',
     input_schema: { type: 'object', properties: { de: { type: 'string', description: 'AAAA-MM-DD' }, ate: { type: 'string', description: 'AAAA-MM-DD' } } },
@@ -184,7 +194,7 @@ const TOOLS = [
     input_schema: { type: 'object', properties: { expressao: { type: 'string', description: 'Ex.: (1500-900)/1500*100' } }, required: ['expressao'] },
     run(ctx, i) { return { expressao: i.expressao, resultado: calc(i.expressao) }; } },
 ];
-const MODULE_OF = { 'customers.view': 'customers', 'tasks.view': 'tasks', 'my_day.view': 'my_day', 'finance.view': 'finance', 'schedule.view': 'schedule', 'crm.view': 'crm', 'stock.view': 'stock', 'pdv.manage': 'pdv' };
+const MODULE_OF = { 'customers.view': 'customers', 'tasks.view': 'tasks', 'my_day.view': 'my_day', 'finance.view': 'finance', 'schedule.view': 'schedule', 'crm.view': 'crm', 'stock.view': 'stock', 'pdv.manage': 'pdv', 'operations.view': 'operations' };
 const toolsFor = ctx => TOOLS.filter(t => !t.perm || (can(ctx, t.perm) && ctx.modules.active.has(MODULE_OF[t.perm])));
 
 function systemPrompt(ctx, tools) {

@@ -467,6 +467,8 @@ http.createServer(async (req, res) => {
       }
       // Página pública de agendamento (sem login; captcha e limite de tentativas)
       if (p.startsWith('/api/public/agenda/')) return await require('./server/schedule').publicApi(req, res, p);
+      // Link público de aprovação de orçamento (BOUT Operations)
+      if (p.startsWith('/api/public/os/')) return await require('./server/operations').publicApi(req, res, p);
       // Pagamentos: aviso do gateway (autenticado por token, sem sessão)
       if (p === '/api/billing/webhook' && req.method === 'POST') return await ONE_BILLING.webhook(req, res);
       // BOUT Business: autenticação e API (com proteção contra requisições de outros sites)
@@ -513,7 +515,9 @@ http.createServer(async (req, res) => {
     if (p === '/healthz') { ONE_DB.get('SELECT 1'); return send(res, 200, { ok: true }); }
     if (p === '/index.html') return redirect(res, '/entrar');
     // Página pública de agendamento de cada empresa: /agendar/<endereço>
-    if (/^\/agendar\/[a-z0-9-]{3,40}\/?$/.test(p)) return fs.readFile(path.join(PUBLIC_DIR, 'agendar.html'), (e, data) => {
+    // Aprovação de orçamento: /os/<código>
+    const pubPage = /^\/agendar\/[a-z0-9-]{3,40}\/?$/.test(p) ? 'agendar.html' : /^\/os\/[A-Za-z0-9_-]{20,60}\/?$/.test(p) ? 'os.html' : null;
+    if (pubPage) return fs.readFile(path.join(PUBLIC_DIR, pubPage), (e, data) => {
       if (e) return send(res, 404, 'not found', { 'content-type': 'text/plain' });
       res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-cache', ...SECURITY_HEADERS, 'x-robots-tag': 'noindex',
         'content-security-policy': "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'" });

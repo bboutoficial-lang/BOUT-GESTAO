@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.9.0] · 02/12/2026 · BOUT Operations (ordens de serviço)
+### Adicionado
+- Módulo **BOUT Operations** (`#/os`), plano GROWTH. Migration `012_operations`; permissões `operations.view`, `operations.manage` (recepção, profissional, gestor) e `operations.close` (gestor: cancelar, entregar, cobrar e relatório).
+- **OS numerada** com cliente, equipamento/veículo/local, problema relatado, diagnóstico, responsável, prazo, validade do orçamento e observações internas.
+- **Orçamento** com serviços e produtos (produto do BOUT Stock traz preço e custo médio), desconto, total, custo e margem; **custos internos** (terceiros, deslocamento).
+- **Aprovação do cliente** por link público `/os/<código>` (sem login, nome + aceite, registra IP no histórico) ou registro interno ("aprovou por telefone"); recusa com motivo; botão de WhatsApp com o link. Alterar o orçamento depois de aprovado volta para orçamento e invalida o link antigo.
+- **Execução**: iniciar, checklist (conclusão com item pendente pede confirmação e fica no histórico), concluir **baixa os produtos no estoque**, entregar pode gerar **conta a receber no Finance** (uma vez só); cancelar devolve os produtos ao estoque.
+- **Fotos e anexos** (até 3 MB, fotos reduzidas no navegador; fotos marcadas aparecem no link do cliente), **histórico imutável**, impressão da OS (sem valor fiscal), arquivamento.
+- **Relatório**: entregues, faturamento, custo, margem, ticket médio, tempo médio, taxa de aprovação e por responsável. Card no Início, recomendações (prazo vencido, aguardando aprovação), ação rápida "Nova ordem de serviço" e consulta `ordens_servico` na BOUT IA.
+
 ## [0.8.0] · 02/12/2026 · BOUT PDV
 ### Adicionado
 - Módulo **BOUT PDV** (`#/pdv`). Migration `011_pdv`; permissões `pdv.sell` (vendedor, recepção) e `pdv.manage` (gestor).

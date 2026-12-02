@@ -622,7 +622,7 @@ on('POST', '/notifications/read', async (ctx, req) => {
 
 /* ================= dashboard ================= */
 const CARD_IDS = ['customers_total', 'customers_new', 'tasks_open', 'tasks_overdue', 'tasks_done', 'customers_chart', 'tasks_priority', 'tasks_upcoming', 'recommendations',
-  'revenue', 'net_profit', 'margin', 'cash_flow', 'sales', 'goals', 'conversion', 'payables', 'receivables', 'appointments', 'followups', 'kpis', 'stock_low'];
+  'revenue', 'net_profit', 'margin', 'cash_flow', 'sales', 'goals', 'conversion', 'payables', 'receivables', 'appointments', 'followups', 'kpis', 'stock_low', 'service_orders'];
 
 function period(q) {
   const parse = v => (/^\d{4}-\d{2}-\d{2}$/.test(v || '') ? v : null);
@@ -675,6 +675,7 @@ on('GET', '/dashboard', (ctx, req) => {
         WHERE a.company_id=? AND a.status IN ('scheduled','confirmed') AND a.ends_at >= ?${scopeSql} ORDER BY a.starts_at LIMIT 6`, cid, now, ...(mine || [])) };
   }
   if (can(ctx, 'stock.view')) out.data.stock = require('./stock').dashboardData(ctx);
+  if (can(ctx, 'operations.view')) out.data.operations = require('./operations').dashboardData(ctx);
   if (can(ctx, 'crm.view')) out.data.crm = require('./crm').dashboardData(ctx, P.from, P.to);
   if (can(ctx, 'finance.view')) out.data.finance = require('./finance').dashboardData(cid, P.from, P.to, P.prevFrom, P.prevTo);
   // Recomendações por regras (sem IA): explícitas e baseadas apenas nos dados existentes
@@ -685,6 +686,9 @@ on('GET', '/dashboard', (ctx, req) => {
   if (df && df.receivables_overdue_count) rec.push({ tone: 'warning', title: `${df.receivables_overdue_count} recebimento${df.receivables_overdue_count > 1 ? 's' : ''} em atraso`, body: 'Cobre os clientes ou registre o recebimento.', link: '#/financeiro?aba=lancamentos&tipo=income&status=overdue' });
   const dst = out.data.stock;
   if (dst && dst.low_count) rec.push({ tone: 'warning', title: `${dst.low_count} produto${dst.low_count > 1 ? 's' : ''} abaixo do estoque mínimo`, body: 'Veja as sugestões de reposição e faça o pedido de compra.', link: '#/estoque?aba=relatorios' });
+  const dop = out.data.operations;
+  if (dop && dop.late) rec.push({ tone: 'warning', title: `${dop.late} ordem${dop.late > 1 ? 'ns' : ''} de serviço com prazo vencido`, body: 'Ajuste o prazo ou avise o cliente.', link: '#/os?status=late' });
+  if (dop && dop.awaiting) rec.push({ tone: 'info', title: `${dop.awaiting} orçamento${dop.awaiting > 1 ? 's' : ''} aguardando aprovação`, body: 'Lembre o cliente de responder pelo link.', link: '#/os?status=awaiting' });
   const dcr = out.data.crm;
   if (dcr && dcr.followups_overdue) rec.push({ tone: 'warning', title: `${dcr.followups_overdue} follow-up${dcr.followups_overdue > 1 ? 's' : ''} vencido${dcr.followups_overdue > 1 ? 's' : ''} no CRM`, body: 'Retome o contato antes que o cliente esfrie.', link: '#/crm?aba=followups' });
   if (dt && dt.overdue) rec.push({ tone: 'warning', title: `${dt.overdue} tarefa${dt.overdue > 1 ? 's' : ''} atrasada${dt.overdue > 1 ? 's' : ''}`, body: 'Revise prazos ou redistribua responsáveis.', link: '#/tarefas?filtro=overdue' });
@@ -741,6 +745,7 @@ require('./schedule').register(on);
 require('./crm').register(on);
 require('./stock').register(on);
 require('./pdv').register(on);
+require('./operations').register(on);
 
 /* ================= despacho ================= */
 async function handle(req, res, p) {
