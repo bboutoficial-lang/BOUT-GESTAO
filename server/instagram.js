@@ -1,10 +1,11 @@
 'use strict';
-// Instagram Direct no BOUT Inbox: API do Instagram com login do Instagram (conta Profissional: Comercial ou Criador
-// de conteúdo; não precisa de Página do Facebook). A empresa clica em "Conectar Instagram", entra na conta dela no
-// próprio Instagram e autoriza; o BOUT guarda só o token (criptografado) e renova sozinho antes de vencer (60 dias).
-// Servidor: IG_APP_ID e IG_APP_SECRET (Meta for Developers › app › Instagram › Configuração da API com login do
-// Instagram). Webhook do app: /api/public/instagram/webhook, com o mesmo token de verificação do WhatsApp
-// (WA_VERIFY_TOKEN) e assinatura pela chave secreta do app do Instagram.
+// Instagram Direct no BOUT Inbox: API do Instagram com LOGIN UNIFICADO da Meta (Login do Facebook para Empresas com
+// uma configuração "compatível com login do Instagram"; não precisa de Página do Facebook). A empresa clica em
+// "Conectar Instagram", entra com o Facebook ou o Instagram e escolhe a conta Profissional; o BOUT recebe um token de
+// usuário do sistema da empresa (não vence) e guarda criptografado. Tudo passa por graph.facebook.com.
+// Servidor: META_APP_ID e META_APP_SECRET (app da Meta; IG_APP_ID/IG_APP_SECRET substituem se existirem) e
+// IG_CONFIG_ID (ID da configuração do login unificado). Webhook do app: /api/public/instagram/webhook, token de
+// verificação = WA_VERIFY_TOKEN, assinatura pela chave secreta do app.
 const crypto = require('crypto');
 const D = require('./db');
 const { fail, readBody, ipOf, rateLimit, send, HttpError } = require('./http');
@@ -13,13 +14,13 @@ const audit = require('./audit');
 const IB = () => require('./inbox').internals;
 
 const VER = 'v21.0';
-const SCOPES = ['instagram_business_basic', 'instagram_business_manage_messages', 'instagram_business_content_publish', 'instagram_business_manage_insights'];
 const base = () => (process.env.PUBLIC_URL || '').replace(/\/$/, '');
+const appId = () => process.env.IG_APP_ID || process.env.META_APP_ID || '';
+const appSecret = () => process.env.IG_APP_SECRET || process.env.META_APP_SECRET || '';
 const cfg = {
-  configured: () => !!(process.env.IG_APP_ID && process.env.IG_APP_SECRET),
-  graph: () => (process.env.IG_GRAPH_URL || 'https://graph.instagram.com').replace(/\/$/, ''),
-  oauth: () => (process.env.IG_OAUTH_URL || 'https://api.instagram.com').replace(/\/$/, ''),
-  authorize: () => process.env.IG_AUTHORIZE_URL || 'https://www.instagram.com/oauth/authorize',
+  configured: () => !!(appId() && appSecret() && process.env.IG_CONFIG_ID),
+  graph: () => (process.env.IG_GRAPH_URL || 'https://graph.facebook.com').replace(/\/$/, ''),
+  authorize: () => process.env.IG_AUTHORIZE_URL || 'https://www.facebook.com/dialog/oauth',
   redirect: () => base() + '/api/public/instagram/callback',
   webhook: () => base() + '/api/public/instagram/webhook',
 };
@@ -36,14 +37,14 @@ async function call(url, opt = {}) {
   if (!r.ok || (j && j.error)) throw new HttpError(502, `Instagram recusou: ${errOf(j) || r.status}`);
   return j;
 }
-// Chamada com o token da conta (Authorization: Bearer)
+// Chamada com o token da empresa (Authorization: Bearer)
 function api(p, token, opt = {}) {
   const h = { authorization: `Bearer ${token}`, ...(opt.body ? { 'content-type': 'application/json' } : {}) };
   return call(`${cfg.graph()}/${VER}${p}`, { ...opt, headers: h });
 }
 const secretsOf = ch => IB().secretsOf(ch);
 const tokenOf = ch => { const s = secretsOf(ch); if (!s || !s.token) throw new HttpError(409, 'O acesso a este Instagram não abre mais. Conecte o Instagram de novo.'); return s.token; };
-const profile = token => api('/me?fields=user_id,username,name,account_type,followers_count,follows_count,media_count', token);
+const profile = (igId, token) => api(`/${encodeURIComponent(igId)}?fields=id,username,name,followers_count,follows_count,media_count`, token);
 
 /* ---------- envio (usado pelo Atendimento e pelo funcionário IA) ---------- */
 // O Direct não mostra *negrito*: tira os asteriscos. Texto longo vai em partes (até 1.000 letras cada).
@@ -54,56 +55,44 @@ function parts(text) {
   if (t) out.push(t);
   return out;
 }
+const msgPath = ch => `/${encodeURIComponent(ch.phone_number_id)}/messages`;
 async function sendText(ch, to, text) {
   const token = tokenOf(ch); let id = null;
-  for (const p of parts(text)) { const j = await api('/me/messages', token, { method: 'POST', body: JSON.stringify({ recipient: { id: String(to) }, message: { text: p } }) }); id = j.message_id || id; }
+  for (const p of parts(text)) { const j = await api(msgPath(ch), token, { method: 'POST', body: JSON.stringify({ recipient: { id: String(to) }, message: { text: p } }) }); id = j.message_id || id; }
   return id;
 }
 // Respostas rápidas do Direct: até 13 opções com até 20 letras; o "payload" leva a opção inteira de volta
 async function sendOptions(ch, to, text, options) {
   const ops = options.map(o => String(o).replace(/\s+/g, ' ').trim()).filter(Boolean).slice(0, 13);
   if (ops.length < 2 || ops.some(o => o.length > 20) || plain(text).length > MAX_TEXT) throw new Error('Opções longas: vai a lista numerada');
-  const j = await api('/me/messages', tokenOf(ch), { method: 'POST', body: JSON.stringify({ recipient: { id: String(to) }, message: { text: plain(text), quick_replies: ops.map(o => ({ content_type: 'text', title: o, payload: o })) } }) });
+  const j = await api(msgPath(ch), tokenOf(ch), { method: 'POST', body: JSON.stringify({ recipient: { id: String(to) }, message: { text: plain(text), quick_replies: ops.map(o => ({ content_type: 'text', title: o, payload: o })) } }) });
   return j.message_id || null;
 }
 
-/* ---------- token: troca, longa duração e renovação ---------- */
-async function longLived(short) {
-  const u = new URL(cfg.graph() + '/access_token');
-  u.searchParams.set('grant_type', 'ig_exchange_token'); u.searchParams.set('client_secret', process.env.IG_APP_SECRET); u.searchParams.set('access_token', short);
-  return call(u);
-}
-const expiresAt = j => new Date(Date.now() + (Number(j.expires_in) > 0 ? Number(j.expires_in) * 1000 : 60 * DAY)).toISOString();
-function saveToken(ch, token, exp) {
-  const s = secretsOf(ch) || {};
-  D.run("UPDATE ibx_channels SET secret_enc=?, token_expires_at=?, status='active', last_error=NULL, updated_at=? WHERE id=?", IB().enc({ ...s, token }, 'ibx:' + ch.id), exp, D.now(), ch.id);
-}
-// Rotina diária: renova tokens com menos de 15 dias (o Instagram só renova tokens com mais de 24 h)
+/* ---------- validade do acesso ---------- */
+// O token do login unificado (usuário do sistema) normalmente não vence. Se a Meta mandar validade, a rotina diária
+// avisa a equipe 10 dias antes para conectar de novo (não existe renovação automática para esse tipo de token).
+const expiresAt = j => (Number(j.expires_in) > 0 ? new Date(Date.now() + Number(j.expires_in) * 1000).toISOString() : null);
 async function refreshAll() {
-  if (!cfg.configured()) return 'Instagram não configurado';
-  let n = 0, e = 0;
-  const lim = new Date(Date.now() + 15 * DAY).toISOString(), old = new Date(Date.now() - DAY).toISOString();
-  for (const ch of D.all("SELECT * FROM ibx_channels WHERE kind='instagram' AND archived_at IS NULL AND token_expires_at IS NOT NULL AND token_expires_at < ? AND updated_at < ?", lim, old)) {
-    try {
-      const u = new URL(cfg.graph() + '/refresh_access_token'); u.searchParams.set('grant_type', 'ig_refresh_token'); u.searchParams.set('access_token', tokenOf(ch));
-      const j = await call(u); saveToken(ch, j.access_token, expiresAt(j)); n++;
-    } catch (x) {
-      e++; D.run("UPDATE ibx_channels SET status='error', last_error=?, updated_at=? WHERE id=?", ('Não renovou o acesso: ' + x.message).slice(0, 300), D.now(), ch.id);
-    }
+  let n = 0;
+  const lim = new Date(Date.now() + 10 * DAY).toISOString(), day = new Date().toISOString().slice(0, 10);
+  for (const ch of D.all("SELECT * FROM ibx_channels WHERE kind='instagram' AND archived_at IS NULL AND token_expires_at IS NOT NULL AND token_expires_at < ?", lim)) {
+    const late = ch.token_expires_at < new Date().toISOString();
+    if (late && ch.status === 'active') D.run("UPDATE ibx_channels SET status='error', last_error='O acesso ao Instagram venceu. Conecte de novo.', updated_at=? WHERE id=?", D.now(), ch.id);
+    for (const u of IB().managers(ch.company_id)) IB().notify(ch.company_id, u, { title: late ? 'O acesso ao Instagram venceu' : 'O acesso ao Instagram vence em breve', body: `${ch.display_phone || 'Instagram'}: em Atendimento › Configurar, clique em "Conectar de novo".`, link: '#/atendimento?aba=configurar', dedupe: `igexp:${ch.id}:${day}:${u}` });
+    n++;
   }
-  return `${n} token(s) do Instagram renovado(s)${e ? `, ${e} com erro` : ''}`;
+  return `${n} Instagram(s) com acesso perto de vencer`;
 }
 
-/* ---------- conectar (OAuth) ---------- */
+/* ---------- conectar (login unificado) ---------- */
 function connectUrl(ctx) {
   if (!cfg.configured()) fail(409, 'A conexão com o Instagram ainda não foi ativada no servidor da BOUT.');
   const state = crypto.randomBytes(24).toString('hex');
   D.run('DELETE FROM ig_oauth_states WHERE created_at < ?', new Date(Date.now() - 15 * 6e4).toISOString());
   D.run('INSERT INTO ig_oauth_states (state, company_id, user_id, created_at) VALUES (?,?,?,?)', state, ctx.company.id, ctx.user.id, D.now());
   const u = new URL(cfg.authorize());
-  u.searchParams.set('enable_fb_login', '0'); u.searchParams.set('force_authentication', '1');
-  u.searchParams.set('client_id', process.env.IG_APP_ID); u.searchParams.set('redirect_uri', cfg.redirect());
-  u.searchParams.set('response_type', 'code'); u.searchParams.set('scope', SCOPES.join(',')); u.searchParams.set('state', state);
+  for (const [k, v] of Object.entries({ client_id: appId(), config_id: process.env.IG_CONFIG_ID, redirect_uri: cfg.redirect(), response_type: 'code', override_default_response_type: 'true', state, prompt: 'login' })) u.searchParams.set(k, v);
   return u.toString();
 }
 async function callback(req, res) {
@@ -114,35 +103,31 @@ async function callback(req, res) {
   if (st) D.run('DELETE FROM ig_oauth_states WHERE state=?', st.state);
   if (!st || Date.now() - Date.parse(st.created_at) > 15 * 6e4) return back('ig_erro', 'Sessão expirada. Clique em Conectar Instagram de novo.');
   const code = String(q.get('code') || '').replace(/#_$/, '');
-  if (!code) return back('ig_erro', q.get('error_description') || 'O Instagram não autorizou a conexão.');
+  if (!code) return back('ig_erro', q.get('error_description') || q.get('error_message') || 'A conexão com o Instagram não foi autorizada.');
   try {
-    const form = new URLSearchParams({ client_id: process.env.IG_APP_ID, client_secret: process.env.IG_APP_SECRET, grant_type: 'authorization_code', redirect_uri: cfg.redirect(), code });
-    const t = await call(cfg.oauth() + '/oauth/access_token', { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: form.toString() });
-    const short = t.access_token || (t.data && t.data[0] && t.data[0].access_token);
-    if (!short) throw new Error('O Instagram não devolveu o acesso.');
-    const L = await longLived(short), me = await profile(L.access_token);
-    const igId = String(me.user_id || me.id || ''), user = String(me.username || '');
-    if (!/^\d{3,40}$/.test(igId)) throw new Error('O Instagram não informou a conta.');
-    if (me.account_type && !['BUSINESS', 'MEDIA_CREATOR'].includes(String(me.account_type).toUpperCase())) throw new Error('A conta precisa ser Profissional (Comercial ou Criador de conteúdo).');
-    const other = D.get('SELECT id, company_id FROM ibx_channels WHERE phone_number_id=? AND archived_at IS NULL', igId);
-    if (other && other.company_id !== st.company_id) return back('ig_erro', 'Esse Instagram já está conectado em outra empresa.');
-    // Liga o aviso das mensagens do Direct para o webhook do app
-    await api(`/me/subscribed_apps?subscribed_fields=messages`, L.access_token, { method: 'POST' });
-    const t0 = D.now(), exp = expiresAt(L), display = '@' + user;
-    let id = other && other.id;
-    if (id) {
-      D.run("UPDATE ibx_channels SET display_phone=?, status='active', last_error=NULL, updated_at=? WHERE id=?", display, t0, id);
-      saveToken(D.get('SELECT * FROM ibx_channels WHERE id=?', id), L.access_token, exp);
-    } else {
-      id = D.uuid();
-      D.run("INSERT INTO ibx_channels (id, company_id, kind, name, phone_number_id, display_phone, secret_enc, status, created_by, created_at, updated_at, token_expires_at) VALUES (?,?,'instagram','Instagram',?,?,?,'active',?,?,?,?)",
-        id, st.company_id, igId, display, IB().enc({ token: L.access_token }, 'ibx:' + id), st.user_id, t0, t0, exp);
+    const u = new URL(`${cfg.graph()}/${VER}/oauth/access_token`);
+    for (const [k, v] of Object.entries({ client_id: appId(), client_secret: appSecret(), redirect_uri: cfg.redirect(), code })) u.searchParams.set(k, v);
+    const t = await call(u); if (!t.access_token) throw new Error('A Meta não devolveu o acesso.');
+    const accs = ((await api('/me/assigned_instagram_accounts?fields=id,username', t.access_token)).data || []).filter(a => /^\d{3,40}$/.test(String(a.id)));
+    if (!accs.length) throw new Error('Nenhuma conta do Instagram foi escolhida. Conecte de novo e marque a conta Profissional da empresa.');
+    const taken = accs.find(a => { const o = D.get('SELECT company_id FROM ibx_channels WHERE phone_number_id=? AND archived_at IS NULL', String(a.id)); return o && o.company_id !== st.company_id; });
+    if (taken) return back('ig_erro', `O Instagram @${taken.username || taken.id} já está conectado em outra empresa.`);
+    const exp = expiresAt(t), names = [];
+    for (const a of accs) {
+      const igId = String(a.id), display = '@' + (a.username || igId);
+      // Liga o aviso das mensagens do Direct desta conta para o webhook do app
+      await api(`/${igId}/subscribed_apps?subscribed_fields=messages`, t.access_token, { method: 'POST' });
+      const cur = D.get('SELECT id FROM ibx_channels WHERE phone_number_id=? AND archived_at IS NULL', igId), t0 = D.now();
+      const id = cur ? cur.id : D.uuid(), sec = IB().enc({ token: t.access_token }, 'ibx:' + id);
+      if (cur) D.run("UPDATE ibx_channels SET display_phone=?, secret_enc=?, token_expires_at=?, status='active', last_error=NULL, updated_at=? WHERE id=?", display, sec, exp, t0, id);
+      else D.run("INSERT INTO ibx_channels (id, company_id, kind, name, phone_number_id, display_phone, secret_enc, status, created_by, created_at, updated_at, token_expires_at) VALUES (?,?,'instagram','Instagram',?,?,?,'active',?,?,?,?)",
+        id, st.company_id, igId, display, sec, st.user_id, t0, t0, exp);
+      audit.log({ companyId: st.company_id, userId: st.user_id, action: 'inbox.instagram_connect', entity: 'inbox_channel', entityId: id, changes: { account: display }, ip: ipOf(req) });
+      names.push(a.username || igId);
     }
-    audit.log({ companyId: st.company_id, userId: st.user_id, action: 'inbox.instagram_connect', entity: 'inbox_channel', entityId: id, changes: { account: display }, ip: ipOf(req) });
-    return back('ig', user);
-  } catch (e) { return back('ig_erro', String(e.message).replace(/^Instagram recusou: /, 'O Instagram recusou: ')); }
+    return back('ig', names.join(', @'));
+  } catch (e) { return back('ig_erro', String(e.message).replace(/^Instagram recusou: /, 'A Meta recusou: ')); }
 }
-
 /* ---------- webhook (Direct) ---------- */
 const ATT = { image: '[imagem]', video: '[vídeo]', audio: '[áudio]', file: '[arquivo]', share: '[post compartilhado]', story_mention: '[mencionou você no story]', ig_reel: '[reel compartilhado]', reel: '[reel compartilhado]' };
 function bodyOf(m) {
@@ -221,7 +206,7 @@ async function webhook(req, res) {
   }
   if (req.method !== 'POST') return send(res, 405, { erro: 'Método não permitido' });
   rateLimit('ighook:' + ipOf(req), 600, 6e4);
-  const raw = await readBody(req, 1e6), secret = process.env.IG_APP_SECRET || '';
+  const raw = await readBody(req, 1e6), secret = appSecret();
   const sig = String(req.headers['x-hub-signature-256'] || ''), exp = 'sha256=' + crypto.createHmac('sha256', secret).update(raw).digest('hex');
   if (!secret || sig.length !== exp.length || !crypto.timingSafeEqual(Buffer.from(sig), Buffer.from(exp))) return send(res, 401, { erro: 'Assinatura inválida' });
   let b; try { b = JSON.parse(raw || '{}'); } catch (_) { return send(res, 400, { erro: 'JSON inválido' }); }
@@ -243,7 +228,7 @@ function register(on) {
   on('POST', '/inbox/instagram/connect', ctx => { need(ctx, 'inbox.manage'); return { url: connectUrl(ctx) }; });
 }
 // Conferência do canal (botão "Testar"): lê o perfil com o token salvo
-async function check(ch) { const me = await profile(tokenOf(ch)); return '@' + (me.username || ch.display_phone || ''); }
+async function check(ch) { const me = await profile(ch.phone_number_id, tokenOf(ch)); return '@' + (me.username || String(ch.display_phone || '').replace(/^@/, '')); }
 
 const status = () => ({ configured: cfg.configured(), webhook: cfg.webhook(), redirect: cfg.redirect() });
 module.exports = { register, publicApi, sendText, sendOptions, refreshAll, check, status, api, tokenOf, cfg, internals: { bodyOf, parts, receive } };

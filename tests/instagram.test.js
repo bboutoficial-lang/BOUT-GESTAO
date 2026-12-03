@@ -1,5 +1,5 @@
 'use strict';
-// Instagram Direct no Atendimento: login do Instagram (OAuth com "state" de uso único), token de longa duração
+// Instagram Direct no Atendimento: login unificado da Meta (OAuth com "state" de uso único), token da empresa
 // guardado criptografado, webhook assinado, conversa com origem Instagram, resposta da equipe e do funcionário IA
 // (respostas rápidas), eco do app do Instagram pausando a IA, isolamento entre empresas e a migration 046
 // preservando conversas antigas. API do Instagram e Anthropic são servidores falsos locais.
@@ -20,20 +20,19 @@ function listen(handler) { return new Promise(res => { const s = http.createServ
 const body = req => new Promise(r => { let b = ''; req.on('data', c => { b += c; }); req.on('end', () => r(b)); });
 async function ig(req, r) {
   const b = await body(req), u = new URL(req.url, 'http://x'), json = (o, code = 200) => { r.writeHead(code, { 'content-type': 'application/json' }); r.end(JSON.stringify(o)); };
-  if (u.pathname === '/oauth/access_token' && req.method === 'POST') {
-    const f = new URLSearchParams(b); G.codes.push(f.get('code'));
-    if (f.get('client_secret') !== APP_SECRET || f.get('code') !== 'CODE1') return json({ error_type: 'OAuthException', code: 400, error_message: 'Invalid code' }, 400);
-    return json({ data: [{ access_token: 'IGSHORT', user_id: IG_ID, permissions: 'instagram_business_basic' }] });
+  if (u.pathname === '/v21.0/oauth/access_token') {
+    const q = u.searchParams; G.codes.push(q.get('code'));
+    if (q.get('client_secret') !== APP_SECRET || q.get('code') !== 'CODE1' || !/\/api\/public\/instagram\/callback$/.test(q.get('redirect_uri'))) return json({ error: { message: 'Invalid verification code format.' } }, 400);
+    return json({ access_token: LONG, token_type: 'bearer' });
   }
-  if (u.pathname === '/access_token') return u.searchParams.get('access_token') === 'IGSHORT' && u.searchParams.get('client_secret') === APP_SECRET ? json({ access_token: LONG, token_type: 'bearer', expires_in: 5184000 }) : json({ error: { message: 'bad' } }, 400);
   if (req.headers.authorization !== 'Bearer ' + LONG) return json({ error: { message: 'Invalid OAuth access token' } }, 401);
-  if (u.pathname === '/v21.0/me') return json({ id: '999', user_id: IG_ID, username: 'studio.ig', account_type: 'BUSINESS', followers_count: 1200, media_count: 34 });
-  if (u.pathname === '/v21.0/me/subscribed_apps' && req.method === 'POST') { G.subs++; return json({ success: true }); }
-  if (u.pathname === '/v21.0/me/messages' && req.method === 'POST') { const m = JSON.parse(b); G.sent.push(m); return json({ recipient_id: m.recipient.id, message_id: 'igmid.OUT' + (G.n = (G.n || 0) + 1) }); }
+  if (u.pathname === '/v21.0/me/assigned_instagram_accounts') return json({ data: [{ id: IG_ID, username: 'studio.ig' }] });
+  if (u.pathname === `/v21.0/${IG_ID}/subscribed_apps` && req.method === 'POST') { G.subs++; return json({ success: true }); }
+  if (u.pathname === `/v21.0/${IG_ID}/messages` && req.method === 'POST') { const m = JSON.parse(b); G.sent.push(m); return json({ recipient_id: m.recipient.id, message_id: 'igmid.OUT' + (G.n = (G.n || 0) + 1) }); }
+  if (u.pathname === `/v21.0/${IG_ID}`) return json({ id: IG_ID, username: 'studio.ig', followers_count: 1200, media_count: 34 });
   if (/^\/v21\.0\/\d+$/.test(u.pathname)) return json({ name: 'Ana Souza', username: 'ana.souza' });
   json({ error: { message: 'not found' } }, 404);
-}
-async function anthropic(req, r) {
+}async function anthropic(req, r) {
   const b = JSON.parse(await body(req)); AI.calls.push(b);
   const json = o => { r.writeHead(200, { 'content-type': 'application/json' }); r.end(JSON.stringify(o)); };
   const usage = { input_tokens: 200, output_tokens: 30 };
@@ -70,7 +69,7 @@ function oldDb(dir) {
 before(async () => {
   GS = await listen(ig); AS = await listen(anthropic);
   const url = `http://localhost:${GS.address().port}`;
-  S = await startServer({ ALLOW_SIGNUP: '1', DEFAULT_PLAN: 'growth', IG_APP_ID: '123456', IG_APP_SECRET: APP_SECRET, IG_GRAPH_URL: url, IG_OAUTH_URL: url, IG_AUTHORIZE_URL: url + '/oauth/authorize',
+  S = await startServer({ ALLOW_SIGNUP: '1', DEFAULT_PLAN: 'growth', META_APP_ID: '123456', META_APP_SECRET: APP_SECRET, IG_CONFIG_ID: '777888', IG_GRAPH_URL: url, IG_AUTHORIZE_URL: url + '/dialog/oauth',
     IG_ECHO_DELAY_MS: '0', WA_VERIFY_TOKEN: 'vtok', ANTHROPIC_API_KEY: 'chave-ia-teste', ANTHROPIC_BASE_URL: `http://localhost:${AS.address().port}`, AGENT_DELAY_MS: '0' }, oldDb);
   own = client(S.base); await own.post('/api/auth/signup', { name: 'Dona', email: 'dona@ig.com', password: 'SenhaSegura123', companyName: 'Studio IG', remember: true });
   other = client(S.base); await other.post('/api/auth/signup', { name: 'Outro', email: 'outro@ig.com', password: 'SenhaSegura123', companyName: 'Outra IG', remember: true });
@@ -98,11 +97,11 @@ test('conectar: só quem gerencia, state de uso único e conta guardada sem expo
   assert.equal(g.instagram.configured, true); assert.match(g.instagram.webhook, /\/api\/public\/instagram\/webhook$/);
   const r = await own.post('/inbox/instagram/connect', {}); assert.equal(r.status, 200);
   const u = new URL(r.data.url), st = u.searchParams.get('state');
-  assert.equal(u.searchParams.get('client_id'), '123456'); assert.match(u.searchParams.get('scope'), /instagram_business_manage_messages/);
+  assert.equal(u.searchParams.get('client_id'), '123456'); assert.equal(u.searchParams.get('config_id'), '777888'); assert.equal(u.searchParams.get('response_type'), 'code');
   assert.match(u.searchParams.get('redirect_uri'), /\/api\/public\/instagram\/callback$/);
   // código errado: volta com erro e o state não serve mais
   let cb = await fetch(`${S.base}/api/public/instagram/callback?code=ERRADO&state=${st}`, { redirect: 'manual' });
-  assert.equal(cb.status, 302); assert.match(decodeURIComponent(cb.headers.get('location')), /ig_erro=.*Invalid code/);
+  assert.equal(cb.status, 302); assert.match(decodeURIComponent(cb.headers.get('location')), /ig_erro=.*Invalid verification code/);
   cb = await fetch(`${S.base}/api/public/instagram/callback?code=CODE1&state=${st}`, { redirect: 'manual' });
   assert.match(decodeURIComponent(cb.headers.get('location')), /ig_erro=Sessão expirada/, 'state usado não vale de novo');
   const st2 = new URL((await own.post('/inbox/instagram/connect', {})).data.url).searchParams.get('state');
@@ -113,7 +112,7 @@ test('conectar: só quem gerencia, state de uso único e conta guardada sem expo
   assert.equal(ch.display_phone, '@studio.ig'); assert.equal(ch.status, 'active');
   assert.ok(!JSON.stringify(ch).includes(LONG), 'token não aparece');
   const db = new DatabaseSync(path.join(S.dir, 'bout-one.db'));
-  try { const row = db.prepare("SELECT secret_enc, token_expires_at FROM ibx_channels WHERE kind='instagram'").get(); assert.ok(!row.secret_enc.includes(LONG)); assert.ok(row.token_expires_at > new Date(Date.now() + 50 * 864e5).toISOString()); } finally { db.close(); }
+  try { const row = db.prepare("SELECT secret_enc, token_expires_at FROM ibx_channels WHERE kind='instagram'").get(); assert.ok(!row.secret_enc.includes(LONG)); assert.equal(row.token_expires_at, null, 'token do usuário do sistema não vence'); } finally { db.close(); }
   assert.equal((await own.put('/inbox/channels/' + ch.id, { test: true })).data.display_phone, '@studio.ig');
   assert.equal((await own.put('/inbox/channels/' + ch.id, { access_token: 'x' })).status, 400, 'Instagram não se edita por chave');
   // outra empresa não consegue ligar a mesma conta

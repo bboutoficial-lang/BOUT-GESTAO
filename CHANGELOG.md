@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.44.1] · 03/12/2026 · Instagram pelo login unificado da Meta
+### Alterado
+- **Conectar Instagram** agora usa o login unificado da Meta (Login do Facebook para Empresas com configuração compatível com o Instagram), o único disponível para apps novos. A empresa entra com o Facebook ou o Instagram e escolhe a conta Profissional; não precisa de Página do Facebook. O acesso é um token da empresa que não vence (se a Meta mandar validade, a equipe é avisada 10 dias antes para conectar de novo).
+- Tudo passa por graph.facebook.com: contas escolhidas em /me/assigned_instagram_accounts, aviso de mensagens por conta (/{conta}/subscribed_apps) e envio por /{conta}/messages.
+### Técnico
+- Servidor: META_APP_ID, META_APP_SECRET e IG_CONFIG_ID (IG_APP_ID/IG_APP_SECRET substituem se existirem). Webhook assinado com a chave secreta do app.
 ## [0.44.0] · 03/12/2026 · Instagram Direct no Atendimento
 ### Adicionado
 - **Instagram Direct no Atendimento**: em Atendimento › Configurar, o botão **Conectar Instagram** abre o login do próprio Instagram (conta Profissional, sem precisar de Página do Facebook). As mensagens do Direct chegam na central como conversas com origem "Instagram" e a equipe responde dali (até 24 h depois da última mensagem do cliente, como no WhatsApp).

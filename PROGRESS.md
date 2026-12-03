@@ -82,7 +82,7 @@ Atualizado em 02/12/2026 (etapa 2 + ajuste do primeiro acesso).
 - [x] **Agenda 30 min sem corte e e-mail ativo** (03/12/2026): meia hora com 50 px, curtos numa linha; e-mail via Resend em produção.
 - [x] **Modelos da Meta sem trava** (03/12/2026): modelo que não existe na Meta sai de "Em análise" e é reenviado.
 - [x] **Celular sem zoom e sem cortes** (03/12/2026): campos 16 px, escala travada, topo enxuto, textos longos quebram linha.
-- [x] **Instagram Direct no Atendimento** (03/12/2026): login do Instagram, Direct na central, funcionário IA respondendo, token renovado sozinho. Falta: a BOUT ativar IG_APP_ID/IG_APP_SECRET no servidor e o webhook no app da Meta.
+- [x] **Instagram Direct no Atendimento** (03/12/2026): login do Instagram, Direct na central, funcionário IA respondendo, token renovado sozinho. 0.44.1: login unificado da Meta (META_APP_ID/META_APP_SECRET + IG_CONFIG_ID). Falta: variáveis no Render, webhook do Instagram no app da Meta e conectar a conta da BOUT.
 - [x] Rotinas automáticas: conciliação, mensalidades, fim de assinatura, lembretes, avisos de tarefas, backup diário, limpeza; deploy automático e `/healthz`
 
 \* Dependem de `RESEND_API_KEY` e `MAIL_FROM`. Sem isso, a tela informa que o envio não está configurado e os convites geram link para copiar.
