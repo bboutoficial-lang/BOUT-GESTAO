@@ -297,3 +297,13 @@ Todo texto clínico fica em colunas `*_enc` (AES-256-GCM, chave derivada de `APP
 |---|---|---|
 | `web_sites` | `company_id` (uma por empresa) | Endereço (único), rascunho e versão publicada (JSON), publicada, publicada em/por, enviar ao CRM, domínio próprio anotado |
 | `web_leads` | `company_id` | Contato ou pedido de orçamento: nome, e-mail, telefone, mensagem, item, autorização de contato comercial, negociação criada no CRM, status |
+
+## BOUT Academy (migration 032)
+| Tabela | Escopo | Conteúdo |
+|---|---|---|
+| `aca_courses` | `owner_company_id` (NULL = BOUT) | Curso: título, categoria, nível, descrição, instrutor, capa, plano mínimo (cursos BOUT), status |
+| `aca_lessons` | via curso | Aulas: ordem, título, link do vídeo e endereço incorporado (YouTube/Vimeo), texto, duração |
+| `aca_materials` | via curso | Materiais complementares (até 3 MB) |
+| `aca_tracks` / `aca_track_courses` | `owner_company_id` | Trilhas e a ordem dos cursos |
+| `aca_progress` / `aca_enrollments` | `company_id` + pessoa | Aulas concluídas; início, última aula, último acesso e conclusão do curso |
+| `aca_favorites` / `aca_reviews` | `company_id` + pessoa | Favoritos; avaliação (1 a 5) e comentário, uma por pessoa e curso |

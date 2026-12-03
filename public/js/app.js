@@ -37,9 +37,11 @@ export const ROUTES = [
   { path: 'contabil', title: 'Contabilidade', icon: 'calculator', module: 'accounting', perm: 'accounting.view', load: () => import('./pages/contabil.js') },
   { path: 'contabil-pro', title: 'BOUT Accounting · Contador', icon: 'calculator', accPro: true, load: () => import('./pages/contabil.js') },
   { path: 'site', title: 'Página da empresa', icon: 'globe', module: 'website', perm: 'website.view', load: () => import('./pages/website.js') },
+  { path: 'academia', title: 'Cursos', icon: 'graduation-cap', module: 'academy', perm: 'academy.view', load: () => import('./pages/academia.js') },
+  { path: 'academia-bout', title: 'Cursos BOUT (catálogo)', icon: 'graduation-cap', admin: true, load: () => import('./pages/academia.js') },
   { path: 'consultoria-bout', title: 'Consultoria BOUT', icon: 'handshake', admin: true, load: () => import('./pages/consultoria.js') },
 ];
-const MAIN_NAV = ['inicio', 'meu-dia', 'atendimento', 'agenda', 'clientes', 'crm', 'tarefas', 'projetos', 'marketing', 'site', 'os', 'saude', 'barbearia', 'pet', 'restaurante', 'pessoas', 'pdv', 'estoque', 'financeiro', 'relatorios', 'automacoes', 'documentos', 'juridico', 'contabil', 'consultoria', 'ia'];
+const MAIN_NAV = ['inicio', 'meu-dia', 'atendimento', 'agenda', 'clientes', 'crm', 'tarefas', 'projetos', 'marketing', 'site', 'os', 'saude', 'barbearia', 'pet', 'restaurante', 'pessoas', 'pdv', 'estoque', 'financeiro', 'relatorios', 'automacoes', 'documentos', 'juridico', 'contabil', 'consultoria', 'academia', 'ia'];
 
 export const S = { boot: null };
 let root, cleanup = null, renderSeq = 0;
@@ -143,7 +145,7 @@ export function renderShell() {
         <div class="sb-sec">Menu</div>${nav.map(r => item(r)).join('') || '<p class="hint" style="padding:0 10px">Nenhum módulo liberado para você.</p>'}
       </nav>
       <div class="sb-foot">
-        ${['modulos', 'configuracoes', 'ajuda', 'admin', 'consultoria-bout', 'juridico-pro', 'contabil-pro'].map(routeBy).filter(routeOk).map(r => item(r, { fav: false })).join('')}
+        ${['modulos', 'configuracoes', 'ajuda', 'admin', 'consultoria-bout', 'juridico-pro', 'contabil-pro', 'academia-bout'].map(routeBy).filter(routeOk).map(r => item(r, { fav: false })).join('')}
         <button class="nav-item btnlike" id="orgBtn" title="Organizar menu">${icon('sliders')}<span class="nl">Organizar menu</span></button>
         <div class="pw">${BOUT_MARK}<span>Powered by BOUT</span></div>
       </div>

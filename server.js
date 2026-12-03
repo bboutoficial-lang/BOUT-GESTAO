@@ -548,7 +548,7 @@ http.createServer(async (req, res) => {
       if (e) return send(res, 404, 'not found', { 'content-type': 'text/plain' });
       res.writeHead(200, { 'content-type': MIME[path.extname(f)] || 'application/octet-stream', 'cache-control': /\.(html|js|css|webmanifest)$/.test(f) ? 'no-cache' : 'public, max-age=3600', ...SECURITY_HEADERS,
         ...(p === '/entrar' ? { 'x-robots-tag': 'noindex, nofollow' } : {}),
-        ...(/\.html$/.test(f) ? { 'content-security-policy': "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'" } : {}) });
+        ...(/\.html$/.test(f) ? { 'content-security-policy': "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self'; frame-src https://www.youtube-nocookie.com https://player.vimeo.com; frame-ancestors 'none'; base-uri 'self'; form-action 'self'" } : {}) });
       res.end(data);
     });
   } catch (e) { console.error(e); send(res, 500, { erro: 'Erro interno. Tente de novo em instantes.' }); }

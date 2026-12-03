@@ -630,7 +630,7 @@ on('POST', '/notifications/read', async (ctx, req) => {
 
 /* ================= dashboard ================= */
 const CARD_IDS = ['customers_total', 'customers_new', 'tasks_open', 'tasks_overdue', 'tasks_done', 'customers_chart', 'tasks_priority', 'tasks_upcoming', 'recommendations',
-  'revenue', 'net_profit', 'margin', 'cash_flow', 'sales', 'goals', 'conversion', 'payables', 'receivables', 'appointments', 'followups', 'kpis', 'stock_low', 'service_orders', 'projects', 'people', 'pet', 'restaurant', 'health', 'marketing', 'barber', 'consulting', 'documents', 'inbox', 'legal', 'accounting', 'website'];
+  'revenue', 'net_profit', 'margin', 'cash_flow', 'sales', 'goals', 'conversion', 'payables', 'receivables', 'appointments', 'followups', 'kpis', 'stock_low', 'service_orders', 'projects', 'people', 'pet', 'restaurant', 'health', 'marketing', 'barber', 'consulting', 'documents', 'inbox', 'legal', 'accounting', 'website', 'academy'];
 
 function period(q) {
   const parse = v => (/^\d{4}-\d{2}-\d{2}$/.test(v || '') ? v : null);
@@ -695,6 +695,7 @@ on('GET', '/dashboard', (ctx, req) => {
   if (can(ctx, 'legal.view')) out.data.legal = require('./legal').summary(ctx);
   if (can(ctx, 'accounting.view')) out.data.accounting = require('./accounting').summary(ctx);
   if (can(ctx, 'website.view')) out.data.website = require('./website').summary(ctx);
+  if (can(ctx, 'academy.view')) out.data.academy = require('./academy').summary(ctx);
   if (can(ctx, 'projects.view')) out.data.projects = require('./projects').dashboardData(ctx);
   if (can(ctx, 'operations.view')) out.data.operations = require('./operations').dashboardData(ctx);
   if (can(ctx, 'crm.view')) out.data.crm = require('./crm').dashboardData(ctx, P.from, P.to);
@@ -814,6 +815,7 @@ require('./inbox').register(on);
 require('./legal').register(on);
 require('./accounting').register(on);
 require('./website').register(on);
+require('./academy').register(on);
 
 /* ================= despacho ================= */
 async function handle(req, res, p) {

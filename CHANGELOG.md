@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.29.0] · 03/12/2026 · BOUT Academy
+### Adicionado
+- Módulo **BOUT Academy** (`#/academia`, plano START). Migration `032_academy`; permissões `academy.view` (todas as funções) e `academy.manage` (dono, administrador e gestor).
+- Catálogo da BOUT mantido pela equipe BOUT em `#/academia-bout` (categorias marketing, vendas, gestão, finanças, e-commerce, liderança, IA e produtividade), com plano mínimo por curso: quem tem plano menor vê o curso bloqueado, sem acesso às aulas e materiais. Nenhum curso de exemplo: só aparece o que for publicado.
+- Treinamentos internos criados pela empresa (só a equipe dela vê).
+- Videoaulas do YouTube ou do Vimeo incorporadas (link convertido no servidor; só esses provedores liberados no CSP `frame-src`), aulas em texto, ordem das aulas, materiais complementares de até 3 MB, rascunho e publicação.
+- Trilhas, filtros por categoria, busca e favoritos; progresso por aula, "continuar de onde parou", histórico, avaliações (nota e comentário, depois de fazer uma aula) e acompanhamento da equipe para gestores.
+- Card "Cursos" no Início e ferramenta `cursos` na BOUT IA. Novo `server/embed.js` (também será usado pelo BOUT Live).
+
 ## [0.28.0] · 03/12/2026 · BOUT Website
 ### Adicionado
 - Módulo **BOUT Website** (`#/site`, plano GROWTH). Migration `031_website`; permissões `website.view` e `website.manage` (gestor e marketing editam; comercial vê).

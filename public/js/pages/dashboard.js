@@ -35,6 +35,7 @@ const CARDS = {
   health: { t: 'Clínica', ic: 'heart-pulse', size: 1, module: 'health', moduleName: 'BOUT Health', fperm: 'health.view' },
   marketing: { t: 'Marketing', ic: 'megaphone', size: 1, module: 'marketing', moduleName: 'BOUT Marketing', fperm: 'marketing.view' },
   documents: { t: 'Documentos', ic: 'file-text', size: 2, module: 'documents', moduleName: 'BOUT Documents', fperm: 'documents.view' },
+  academy: { t: 'Cursos', ic: 'graduation-cap', size: 1, module: 'academy', moduleName: 'BOUT Academy', fperm: 'academy.view' },
   website: { t: 'Página da empresa', ic: 'globe', size: 1, module: 'website', moduleName: 'BOUT Website', fperm: 'website.view' },
   accounting: { t: 'Contabilidade', ic: 'calculator', size: 1, module: 'accounting', moduleName: 'BOUT Accounting', fperm: 'accounting.view' },
   legal: { t: 'Jurídico', ic: 'scale', size: 1, module: 'legal', moduleName: 'BOUT Legal', fperm: 'legal.view' },
@@ -162,6 +163,10 @@ export default async function render({ root, app }) {
         return `<div class="card-h">${icon(c.ic)}<h3>${esc(c.t)}</h3>${K.late ? `<span class="badge destructive">${K.late} vencido${K.late > 1 ? 's' : ''}</span>` : ''}<a class="hint" href="#/documentos">ver todos</a></div>
           <div class="chips" style="margin-bottom:8px"><span class="badge neutral">${K.drafts} rascunho${K.drafts === 1 ? '' : 's'}</span><span class="badge warning">${K.awaiting} aguardando assinatura</span></div>
           ${K.soon.length ? `<div class="list">${K.soon.map(d => `<a href="#/documentos?id=${d.id}"><span class="t1">nº ${d.number} · ${esc(d.title)}</span><span class="hint">${esc(d.kind_label)}</span><b class="num">${br(d.due_date)}</b></a>`).join('')}</div>` : empty('file-text', 'Nenhum prazo nos próximos 30 dias')}`;
+      }
+      case 'academy': {
+        const K = D.academy;
+        return kpi(c, `<span class="num">${K.completed}</span>`, `<span>curso(s) concluído(s) de ${K.started} iniciado(s)${K.continue ? ` · <a href="#/academia">continuar ${esc(K.continue.title)}</a>` : ' · <a href="#/academia">ver cursos</a>'}</span>`);
       }
       case 'website': {
         const K = D.website;

@@ -297,6 +297,10 @@ const TOOLS = [
     description: 'Página pública da empresa (BOUT Website): se existe, se está publicada, se há alterações não publicadas, endereço, contatos novos e contatos recebidos nos últimos 30 dias.',
     input_schema: { type: 'object', properties: {} },
     run(ctx) { const s = require('./website').summary(ctx); return { criada: s.exists, publicada: s.published, alteracoes_nao_publicadas: s.changed, endereco: s.slug ? '/site/' + s.slug : null, contatos_novos: s.leads_new, contatos_30_dias: s.leads_30d }; } },
+  { name: 'cursos', perm: 'academy.view',
+    description: 'Cursos da pessoa no BOUT Academy: quantos começou e concluiu e qual curso continuar. Para conteúdo, sugira abrir a aba Cursos.',
+    input_schema: { type: 'object', properties: {} },
+    run(ctx) { const s = require('./academy').summary(ctx); return { cursos_iniciados: s.started, cursos_concluidos: s.completed, continuar: s.continue && s.continue.title }; } },
   { name: 'vendas_pdv', perm: 'pdv.manage',
     description: 'Vendas no balcão (BOUT PDV), valores em centavos e quantidades em milésimos: total vendido, número de vendas, ticket médio, descontos, devoluções, vendas por forma de pagamento, por vendedor (com comissão), por dia e produtos mais vendidos no período (padrão: mês atual).',
     input_schema: { type: 'object', properties: { de: { type: 'string', description: 'AAAA-MM-DD' }, ate: { type: 'string', description: 'AAAA-MM-DD' } } },
@@ -315,7 +319,7 @@ const TOOLS = [
     input_schema: { type: 'object', properties: { expressao: { type: 'string', description: 'Ex.: (1500-900)/1500*100' } }, required: ['expressao'] },
     run(ctx, i) { return { expressao: i.expressao, resultado: calc(i.expressao) }; } },
 ];
-const MODULE_OF = { 'customers.view': 'customers', 'tasks.view': 'tasks', 'my_day.view': 'my_day', 'finance.view': 'finance', 'schedule.view': 'schedule', 'crm.view': 'crm', 'stock.view': 'stock', 'pdv.manage': 'pdv', 'operations.view': 'operations', 'projects.view': 'projects', 'people.view': 'people', 'pet.view': 'pet', 'barber.view': 'barber', 'restaurant.view': 'restaurant', 'health.finance': 'health', 'marketing.view': 'marketing', 'consulting.view': 'consulting', 'documents.view': 'documents', 'inbox.view': 'inbox', 'legal.view': 'legal', 'accounting.view': 'accounting', 'website.view': 'website' };
+const MODULE_OF = { 'customers.view': 'customers', 'tasks.view': 'tasks', 'my_day.view': 'my_day', 'finance.view': 'finance', 'schedule.view': 'schedule', 'crm.view': 'crm', 'stock.view': 'stock', 'pdv.manage': 'pdv', 'operations.view': 'operations', 'projects.view': 'projects', 'people.view': 'people', 'pet.view': 'pet', 'barber.view': 'barber', 'restaurant.view': 'restaurant', 'health.finance': 'health', 'marketing.view': 'marketing', 'consulting.view': 'consulting', 'documents.view': 'documents', 'inbox.view': 'inbox', 'legal.view': 'legal', 'accounting.view': 'accounting', 'website.view': 'website', 'academy.view': 'academy' };
 const toolsFor = ctx => TOOLS.filter(t => !t.perm || (can(ctx, t.perm) && ctx.modules.active.has(MODULE_OF[t.perm])));
 
 function systemPrompt(ctx, tools) {
