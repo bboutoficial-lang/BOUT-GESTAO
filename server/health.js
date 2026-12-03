@@ -3,8 +3,8 @@
 // pacotes de sessões (usadas e restantes), registro de sessões e faltas a partir dos agendamentos (uma vez só),
 // pagamentos (cobrança no BOUT Finance), retornos, repasses pagos pelo Finance, taxa de ocupação, taxa de ausência,
 // receita por profissional, histórico administrativo e portal individual do paciente (link sem login).
-// Separação rigorosa: este módulo NÃO guarda prontuário, evolução, exames nem documentos clínicos (fase futura,
-// condicionada a validação jurídica, profissional, técnica e de segurança). A BOUT IA recebe só números agregados.
+// Separação rigorosa: este arquivo só trata dados administrativos. O prontuário (anamnese, evolução, fotos) fica em
+// server/health-clinical.js, criptografado e com permissões próprias. A BOUT IA recebe só números agregados.
 const crypto = require('crypto');
 const D = require('./db');
 const { fail, readJson, ipOf, rateLimit, send, V } = require('./http');
@@ -89,7 +89,7 @@ function register(on) {
     return { today: today(), return_statuses: RSTATUS,
       professionals: D.all('SELECT h.*, r.name, r.user_id FROM hlt_professionals h JOIN sch_resources r ON r.id=h.resource_id WHERE h.company_id=? ORDER BY h.archived_at IS NOT NULL, r.name COLLATE NOCASE', cid),
       accounts: ctx.modules.active.has('finance') ? D.all('SELECT id, name FROM fin_accounts WHERE company_id=? AND archived_at IS NULL ORDER BY name', cid) : [],
-      can: { manage: can(ctx, 'health.manage'), finance: can(ctx, 'health.finance'), fin_module: ctx.modules.active.has('finance'), schedule: ctx.modules.active.has('schedule') } };
+      can: { manage: can(ctx, 'health.manage'), finance: can(ctx, 'health.finance'), clinical: can(ctx, 'health.clinical'), clinical_all: can(ctx, 'health.clinical_all'), fin_module: ctx.modules.active.has('finance'), schedule: ctx.modules.active.has('schedule') } };
   });
 
   /* ----- profissionais ----- */
@@ -133,6 +133,7 @@ function register(on) {
     need(ctx, 'health.view'); const p = getPatient(ctx, P.id), cid = ctx.company.id, t = today();
     const fin = can(ctx, 'health.finance');
     return { ...p, portal_token_hash: undefined, portal_active: !!p.portal_token_hash,
+      consent_active: !!D.get('SELECT 1 FROM hlt_consents WHERE company_id=? AND patient_id=? AND revoked_at IS NULL', cid, p.id), consent_terms: require('./health-clinical').consentTerms(cid),
       packages: D.all('SELECT k.*, r.name AS professional FROM hlt_packages k LEFT JOIN hlt_professionals h ON h.id=k.professional_id LEFT JOIN sch_resources r ON r.id=h.resource_id WHERE k.company_id=? AND k.patient_id=? ORDER BY k.status=\'active\' DESC, k.created_at DESC', cid, p.id)
         .map(k => ({ ...k, remaining: k.total_sessions - k.used_sessions, expired: !!(k.valid_until && k.valid_until < t) })),
       sessions: D.all('SELECT s.id, s.date, s.status, s.price_cents, s.package_id, s.appointment_id, s.fin_entry_id, s.admin_notes, s.canceled_at, r.name AS professional FROM hlt_sessions s JOIN hlt_professionals h ON h.id=s.professional_id JOIN sch_resources r ON r.id=h.resource_id WHERE s.company_id=? AND s.patient_id=? ORDER BY s.date DESC, s.created_at DESC LIMIT 100', cid, p.id),

@@ -171,7 +171,7 @@ Gatilhos `sch_appt_conflict_ins/upd` impedem, no próprio banco, dois agendament
 | `rst_order_items` | `company_id` | Itens com preço do momento, adicionais (JSON) e situação na cozinha |
 | `rst_payments` | `company_id` | Pagamentos de cada comanda por forma |
 
-## BOUT Health (migration 017) · somente dados administrativos
+## BOUT Health (migration 017) · dados administrativos
 | Tabela | Escopo | Conteúdo |
 |---|---|---|
 | `hlt_patients` | `company_id` | Paciente = cliente (único por empresa): nascimento, convênio, carteirinha, contato de emergência, observações administrativas, hash do link do portal |
@@ -198,3 +198,16 @@ Gatilhos `sch_appt_conflict_ins/upd` impedem, no próprio banco, dois agendament
 | `mkt_results` | `company_id` | Resultados informados por data com a fonte |
 | `mkt_posts` | `company_id` | Calendário editorial: título, canal, formato, data, roteiro, legenda, situação, aprovação, link publicado |
 - `crm_deals.campaign_id`: atribuição de negócios do CRM a campanhas.
+
+## BOUT Health · Prontuário (migration 021) · conteúdo clínico criptografado
+Todo texto clínico fica em colunas `*_enc` (AES-256-GCM, chave derivada de `APP_KEY` por HKDF; sem `APP_KEY`, chave aleatória em `DATA_DIR/clinical.key`). **Não troque a `APP_KEY` de produção**: o servidor recusa abrir o prontuário com outra chave (`hlt_clinical_key` guarda a impressão digital).
+| Tabela | Escopo | Conteúdo |
+|---|---|---|
+| `hlt_clinical_key` | sistema | Impressão digital da chave de criptografia (linha única) |
+| `hlt_anamnesis_templates` | `company_id` | Modelos de anamnese por especialidade, perguntas em JSON (texto, longa, sim/não com detalhe, escolha, número) |
+| `hlt_consents` | `company_id` | Consentimento LGPD do paciente: presencial ou pelo link, nome de quem autorizou, versão do texto, revogação |
+| `hlt_anamneses` | `company_id` | Anamnese preenchida (versão por modelo), origem (atendimento ou link), `content_enc` = perguntas + respostas + assinatura |
+| `hlt_anamnesis_links` | `company_id` | Link público de anamnese: hash do código, validade de 7 dias, uso único, cancelamento |
+| `hlt_records` | `company_id` | Registro de atendimento (evolução): rascunho ou assinado, sessão (uma por sessão), `content_enc`, `content_hash` da assinatura, assinante e conselho; assinado não muda |
+| `hlt_record_addenda` | `company_id` | Adendos aos registros assinados (criptografados, com hash) |
+| `hlt_clinical_photos` | `company_id` | Fotos antes/depois/outras, ligadas ou não a um registro, foto e legenda criptografadas |

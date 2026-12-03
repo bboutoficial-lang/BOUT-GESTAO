@@ -89,3 +89,4 @@ button,input,textarea,select{font:inherit;color:inherit}
 .mn-qty{display:flex;align-items:center;gap:14px;margin:12px 0}
 .mn-qty button{width:40px;height:40px;border-radius:50%;border:1.5px solid var(--line);background:transparent;font-size:20px;cursor:pointer}
 .mn-chk{display:flex;align-items:center;gap:10px;padding:8px 0}
+.ag-f input[type=radio],.ag-f input[type=checkbox]{height:auto;width:auto;padding:0;box-shadow:none}

@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.18.0] · 02/12/2026 · BOUT Health · Prontuário (anamnese e histórico de atendimento)
+### Adicionado
+- **Prontuário do paciente** no BOUT Health (botão "Abrir prontuário" na ficha do paciente), para estética, clínicas e área da saúde. Migration `021_health_clinical`.
+- **Anamnese**: 6 modelos prontos (geral, estética, fisioterapia, odontologia, psicologia, nutrição) e aba **Anamnese** para criar e editar modelos (texto, resposta longa, sim/não com detalhe, escolha, número, obrigatória). Cada preenchimento vira uma nova versão; editar o modelo não muda o que já foi preenchido.
+- **Anamnese por link** (`/anamnese/<código>`): o paciente responde pelo celular antes da consulta, autoriza o uso dos dados e assina digitando o nome. Link de uso único, vale 7 dias, pode ser cancelado; enviado pelo WhatsApp. A recepção pode enviar, mas não vê as respostas.
+- **Histórico de atendimento** dentro do prontuário: registro por sessão ou avulso (queixa, procedimento, evolução, orientações), rascunho só do autor, **assinatura** com nome e registro no conselho; assinado não pode ser alterado nem apagado, só recebe **adendo**; aviso se o conteúdo não conferir com a assinatura. Sessões realizadas sem registro aparecem para registrar.
+- **Fotos antes/depois** ligadas ao atendimento, com legenda.
+- **Consentimento do paciente (LGPD)** obrigatório antes de anamnese, registros e fotos (presencial ou pelo link), com revogação.
+- **Imprimir prontuário** (anamneses e registros assinados, com aviso de documento confidencial).
+### Segurança
+- Conteúdo clínico **criptografado** no banco (AES-256-GCM); nenhum texto clínico fica aberto nos arquivos do banco (testado).
+- Permissões novas: `health.clinical` (profissional: só pacientes que atendeu ou que estão agendados com ele) e `health.clinical_all` (gestor). Proprietário e administrador veem tudo; recepção e financeiro não veem o prontuário.
+- **Cada leitura** do prontuário, impressão e foto aberta é gravada na auditoria (sem o conteúdo). A BOUT IA e o painel da plataforma não acessam o prontuário. O histórico administrativo da ficha não lista ações clínicas.
+### Testes
+- `tests/health-clinical.test.js` (7 testes): permissões, modelos, acesso só de quem atendeu, consentimento, versões, assinatura imutável e adendo, fotos, link de uso único, auditoria, criptografia no banco e isolamento. Total: 92 testes passando.
+
 ## [0.17.0] · 02/12/2026 · BOUT Marketing
 ### Adicionado
 - Módulo **BOUT Marketing** (`#/marketing`) liberado (plano GROWTH, como já estava no catálogo). Migration `020_marketing`; permissões `marketing.view`, `marketing.manage` e `marketing.spend` (função Marketing e gestor) e `marketing.approve` (gestor).

@@ -777,6 +777,7 @@ require('./people').register(on);
 require('./pet').register(on);
 require('./restaurant').register(on);
 require('./health').register(on);
+require('./health-clinical').register(on);
 require('./marketing').register(on);
 
 /* ================= despacho ================= */

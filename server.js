@@ -475,6 +475,7 @@ http.createServer(async (req, res) => {
       // Cardápio digital por QR (BOUT Restaurant)
       if (p.startsWith('/api/public/cardapio')) return await require('./server/restaurant').publicApi(req, res, p);
       if (p.startsWith('/api/public/paciente/')) return await require('./server/health').publicApi(req, res, p);
+      if (p.startsWith('/api/public/anamnese/')) return await require('./server/health-clinical').publicApi(req, res, p);
       // Pagamentos: aviso do gateway (autenticado por token, sem sessão)
       if (p === '/api/billing/webhook' && req.method === 'POST') return await ONE_BILLING.webhook(req, res);
       // BOUT Business: autenticação e API (com proteção contra requisições de outros sites)
@@ -522,7 +523,7 @@ http.createServer(async (req, res) => {
     if (p === '/index.html') return redirect(res, '/entrar');
     // Página pública de agendamento de cada empresa: /agendar/<endereço>
     // Aprovação de orçamento: /os/<código>
-    const pubPage = /^\/agendar\/[a-z0-9-]{3,40}\/?$/.test(p) ? 'agendar.html' : /^\/os\/[A-Za-z0-9_-]{20,60}\/?$/.test(p) ? 'os.html' : /^\/paciente\/[A-Za-z0-9_-]{20,60}\/?$/.test(p) ? 'paciente.html' : /^\/cardapio\/[A-Za-z0-9_-]{16,40}\/?$/.test(p) ? 'cardapio.html' : /^\/acompanhar-pet\/[A-Za-z0-9_-]{16,40}\/?$/.test(p) ? 'acompanhar-pet.html' : /^\/petshop\/[a-z0-9-]{3,40}\/?$/.test(p) ? 'petshop.html' : null;
+    const pubPage = /^\/agendar\/[a-z0-9-]{3,40}\/?$/.test(p) ? 'agendar.html' : /^\/os\/[A-Za-z0-9_-]{20,60}\/?$/.test(p) ? 'os.html' : /^\/paciente\/[A-Za-z0-9_-]{20,60}\/?$/.test(p) ? 'paciente.html' : /^\/anamnese\/[A-Za-z0-9_-]{20,60}\/?$/.test(p) ? 'anamnese.html' : /^\/cardapio\/[A-Za-z0-9_-]{16,40}\/?$/.test(p) ? 'cardapio.html' : /^\/acompanhar-pet\/[A-Za-z0-9_-]{16,40}\/?$/.test(p) ? 'acompanhar-pet.html' : /^\/petshop\/[a-z0-9-]{3,40}\/?$/.test(p) ? 'petshop.html' : null;
     if (pubPage) return fs.readFile(path.join(PUBLIC_DIR, pubPage), (e, data) => {
       if (e) return send(res, 404, 'not found', { 'content-type': 'text/plain' });
       res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-cache', ...SECURITY_HEADERS, 'x-robots-tag': 'noindex',

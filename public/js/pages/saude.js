@@ -1,5 +1,5 @@
-// BOUT Health (administrativo): atendimentos a registrar, pacientes, retornos, repasses, indicadores e profissionais.
-// Não há dados clínicos aqui: prontuário, evolução e exames ficam para uma fase futura validada.
+// BOUT Health: atendimentos a registrar, pacientes, retornos, repasses, indicadores e profissionais (administrativo).
+// O prontuário (anamnese, histórico de atendimento e fotos) fica em ./prontuario.js, só para quem tem health.clinical.
 import { get, post, put } from '../api.js';
 import { $, $$, esc, icon, empty, errorBox, skeleton, drawer, modal, toast, toastError, busy, opts, badge, fmtDateFull, fmtDateTime, localToday, confirmDialog } from '../ui.js';
 
@@ -18,7 +18,7 @@ const RT = { pending: 'warning', scheduled: 'accent', done: 'success', canceled:
 const ACTION = { create: 'Cadastro', update: 'Alteração', archive: 'Arquivamento', restore: 'Restauração', cancel: 'Cancelamento/estorno', portal_link: 'Link do portal gerado', portal_revoke: 'Link do portal desativado', status_scheduled: 'Retorno agendado', status_done: 'Retorno realizado', status_canceled: 'Retorno cancelado', status_pending: 'Retorno reaberto', pay: 'Repasse pago' };
 const ENT = { hlt_patient: 'paciente', hlt_session: 'sessão', hlt_package: 'pacote', hlt_return: 'retorno' };
 const changed = () => window.dispatchEvent(new CustomEvent('bout:data'));
-const NOTE = '<div class="callout" style="margin-bottom:14px">Módulo administrativo: prontuário, evolução clínica, exames e documentos clínicos não ficam aqui (fase futura, depende de validação jurídica, profissional e de segurança). Use as observações só para informações administrativas.</div>';
+const NOTE = '<div class="callout" style="margin-bottom:14px">As observações desta tela são administrativas. Anamnese, histórico de atendimento e fotos ficam no prontuário do paciente (criptografado, só para os profissionais com acesso).</div>';
 let SET = null;
 async function setup(force) { if (!SET || force) SET = await get('/health/setup'); return SET; }
 
@@ -58,6 +58,11 @@ export async function openPatient(app, id, onSaved) {
       <label class="field"><span>Telefone de emergência</span><input class="input" name="emergency_phone" maxlength="30" value="${esc(p.emergency_phone)}" ${dis}></label>
       <label class="field full"><span>Observações administrativas</span><textarea class="textarea" name="admin_notes" maxlength="1000" placeholder="Sem informações clínicas" ${dis}>${esc(p.admin_notes)}</textarea></label>
     </form>
+    ${S.can.clinical || M ? `<section class="card"><div class="card-h"><h3>Prontuário</h3></div>
+      <p class="hint">Anamnese, histórico de atendimento e fotos. Conteúdo criptografado e visível só para os profissionais com acesso.</p>
+      <div class="row" style="gap:6px;margin-top:8px;flex-wrap:wrap">${p.consent_active ? badge('Consentimento registrado', 'success') : badge('Sem consentimento', 'warning')}
+        ${S.can.clinical ? `<button class="btn primary sm" id="pCh">${icon('lock')}Abrir prontuário</button>` : ''}<button class="btn secondary sm" id="pAl">${icon('link')}Enviar anamnese</button>
+        ${M && !p.consent_active && !S.can.clinical ? '<button class="btn secondary sm" id="pCs">Registrar consentimento</button>' : ''}</div></section>` : ''}
     <section class="card"><div class="card-h"><h3>Portal do paciente</h3></div>
       <p class="hint">Link individual com próximos agendamentos, sessões restantes, retornos e pagamentos em aberto (sem dados clínicos). Gerar de novo desativa o link anterior.</p>
       <div class="row" style="gap:6px;margin-top:8px">${p.portal_active ? badge('Link ativo', 'success') : badge('Sem link', 'neutral')}${M ? `<button class="btn secondary sm" id="pLk">${p.portal_active ? 'Gerar novo link' : 'Gerar link'}</button>${p.portal_active ? '<button class="btn secondary sm" id="pRv">Desativar</button>' : ''}` : ''}</div><div id="pOut"></div></section>
@@ -72,6 +77,9 @@ export async function openPatient(app, id, onSaved) {
     <section class="card"><div class="card-h"><h3>Histórico administrativo</h3></div><div class="list">${p.history.map(h => `<div><span class="t1">${esc(ACTION[h.action] || h.action)} · ${esc(ENT[h.entity] || '')}</span><span class="hint">${esc(h.author || '')} · ${fmtDateTime(h.created_at)}</span></div>`).join('') || '<p class="hint">Sem registros.</p>'}</div></section></div>`,
     footer: M ? `<button class="btn secondary" id="pArc">${icon('archive')}Arquivar</button><span class="grow"></span><button class="btn secondary" data-close>Fechar</button><button class="btn primary" id="pSave">Salvar</button>` : '<button class="btn secondary" data-close>Fechar</button>' });
   const reopen = () => { d.close(); changed(); openPatient(app, id, onSaved); };
+  const ch = $('#pCh', d.el); if (ch) ch.onclick = async () => (await import('./prontuario.js')).openChart(app, id, () => changed());
+  const al = $('#pAl', d.el); if (al) al.onclick = async () => (await import('./prontuario.js')).openAnamnesisLink(id);
+  const cs = $('#pCs', d.el); if (cs) cs.onclick = async () => (await import('./prontuario.js')).openConsent(id, p.name, p.consent_terms, reopen);
   const f = $('#hF', d.el), sv = $('#pSave', d.el);
   if (sv) sv.onclick = async ev => { busy(ev.currentTarget, true); try { await put('/health/patients/' + id, { birth_date: f.birth_date.value || null, insurance: f.insurance.value, insurance_number: f.insurance_number.value, emergency_name: f.emergency_name.value, emergency_phone: f.emergency_phone.value, admin_notes: f.admin_notes.value }); toast('Paciente salvo'); d.close(); changed(); onSaved && onSaved(); } catch (x) { toastError(x); } finally { busy(ev.currentTarget, false); } };
   const ar = $('#pArc', d.el); if (ar) ar.onclick = async () => { if (!await confirmDialog({ title: 'Arquivar paciente', message: 'Sai da lista e o link do portal é desativado. O histórico fica guardado.', confirm: 'Arquivar' })) return; try { await put('/health/patients/' + id, { archive: true }); d.close(); changed(); onSaved && onSaved(); } catch (x) { toastError(x); } };
@@ -119,16 +127,16 @@ export async function openPatient(app, id, onSaved) {
 /* ---------- página ---------- */
 export default async function render({ root, query, app, route }) {
   let S; try { S = await setup(true); } catch (e) { root.innerHTML = errorBox(e, false); return; }
-  const TABS = [['registrar', 'A registrar', 'check-square'], ['pacientes', 'Pacientes', 'users'], ['retornos', 'Retornos', 'rotate-ccw'], ...(S.can.finance ? [['repasses', 'Repasses', 'dollar-sign'], ['indicadores', 'Indicadores', 'bar-chart']] : []), ['profissionais', 'Profissionais', 'id-card']];
+  const TABS = [['registrar', 'A registrar', 'check-square'], ['pacientes', 'Pacientes', 'users'], ['retornos', 'Retornos', 'rotate-ccw'], ...(S.can.finance ? [['repasses', 'Repasses', 'dollar-sign'], ['indicadores', 'Indicadores', 'bar-chart']] : []), ['profissionais', 'Profissionais', 'id-card'], ...(S.can.clinical ? [['anamnese', 'Anamnese', 'file-text']] : [])];
   const st = { tab: TABS.some(t => t[0] === query.get('aba')) ? query.get('aba') : 'registrar', q: '', rst: 'pending', from: localToday().slice(0, 8) + '01', to: localToday() };
-  root.innerHTML = `<div class="ph"><div><h2>${esc(app.label(route))}</h2><p>Gestão administrativa da clínica: sessões, pacotes, retornos, repasses e indicadores.</p></div>
+  root.innerHTML = `<div class="ph"><div><h2>${esc(app.label(route))}</h2><p>Clínica: sessões, prontuário, pacotes, retornos, repasses e indicadores.</p></div>
     <div class="actions">${S.can.manage ? `<button class="btn primary" id="nPt">${icon('plus')}Novo paciente</button>` : ''}</div></div>
     <div class="seg fin-tabs" style="margin-bottom:18px">${TABS.map(([k, t, ic]) => `<button data-tab="${k}">${icon(ic)}${t}</button>`).join('')}</div><div id="hlB">${skeleton(6)}</div>`;
   const box = $('#hlB', root);
   async function show() {
     $$('[data-tab]', root).forEach(b => b.classList.toggle('on', b.dataset.tab === st.tab));
     history.replaceState(null, '', `#/${route.path}?aba=${st.tab}`);
-    try { S = await setup(true); await ({ registrar, pacientes, retornos, repasses, indicadores, profissionais })[st.tab](); } catch (e) { box.innerHTML = errorBox(e); const r = $('[data-retry]', box); if (r) r.onclick = show; }
+    try { S = await setup(true); await ({ registrar, pacientes, retornos, repasses, indicadores, profissionais, anamnese })[st.tab](); } catch (e) { box.innerHTML = errorBox(e); const r = $('[data-retry]', box); if (r) r.onclick = show; }
   }
   async function registrar() {
     const r = await get('/health/pending'), now = new Date(Date.now() - new Date().getTimezoneOffset() * 6e4).toISOString().slice(0, 16);
@@ -179,6 +187,7 @@ export default async function render({ root, query, app, route }) {
     const ch = () => { const a = $('#f1', box).value, b = $('#f2', box).value; if (a && b) { st.from = a; st.to = b; indicadores(); } };
     $('#f1', box).onchange = ch; $('#f2', box).onchange = ch;
   }
+  async function anamnese() { await (await import('./prontuario.js')).renderTemplates(box); }
   async function profissionais() {
     box.innerHTML = `<p class="hint" style="margin-bottom:10px">Os profissionais vêm da agenda (BOUT Schedule). Aqui ficam especialidade, registro no conselho e percentual de repasse.</p>
       ${S.professionals.length ? `<div class="table-wrap"><table class="t"><thead><tr><th>Profissional</th><th>Especialidade</th><th class="hm">Registro</th><th>Repasse</th></tr></thead><tbody>${S.professionals.map(p => `<tr${S.can.finance ? ` class="click" data-pf="${p.id}"` : ''}><td><b style="font-weight:550">${esc(p.name)}</b></td><td>${esc(p.specialty || '—')}</td><td class="hm">${esc(p.council || '—')}</td><td class="num">${pctVal(p.repasse_bp)}%</td></tr>`).join('')}</tbody></table></div>`

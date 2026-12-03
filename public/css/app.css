@@ -609,3 +609,13 @@ kbd{font:11px/1 Geist,system-ui;padding:4px 6px;border-radius:6px;border:1px sol
 .pdv-ret{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:6px 0;border-bottom:1px solid var(--border)}
 .pdv-mrow{display:grid;grid-template-columns:150px 1fr 80px auto;gap:8px;align-items:center;margin:6px 0}
 @media (max-width:900px){.pdv{grid-template-columns:1fr}.pdv-right{position:static}.pdv-mrow{grid-template-columns:1fr 1fr}}
+/* BOUT Health · prontuário */
+.drawer.wide{width:min(760px,100vw)}
+.hc-rec{border-top:1px solid var(--border);padding:12px 0}.hc-rec:first-of-type{border-top:0;padding-top:4px}
+.hc-rec p{margin:6px 0}.hc-rec summary{cursor:pointer;font-weight:550}
+.hc-qa{margin:8px 0;display:grid;gap:2px}.hc-qa dt{font-weight:550;margin-top:6px}.hc-qa dd{margin:0;color:var(--muted-foreground)}
+.hc-photos{display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:8px;margin-top:8px}
+.hc-ph{display:flex;flex-direction:column;gap:4px;align-items:stretch;padding:4px;border:1px solid var(--border);border-radius:var(--radius);background:var(--muted);cursor:pointer;min-height:90px;justify-content:center;text-align:center;color:inherit;font:inherit}
+.hc-ph img{width:100%;aspect-ratio:1;object-fit:cover;border-radius:calc(var(--radius) - 2px)}
+.card-h + .hc-rec{border-top:0;padding-top:4px}
+.hc-add{margin-top:6px;padding:10px 12px;border-radius:var(--radius-sm);background:var(--muted);font-size:13.5px}
