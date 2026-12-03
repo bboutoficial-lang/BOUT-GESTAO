@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.24.1] · 03/12/2026 · Início sem espaços vazios
+### Alterado
+- Cartões do Início se encaixam sem buracos: os cartões grandes ocupam duas linhas e os indicadores pequenos preenchem os espaços ao lado (grade densa), mantendo o visual BOUT.
+
 ## [0.24.0] · 03/12/2026 · BOUT Automations
 ### Adicionado
 - Módulo **BOUT Automations** (`#/automacoes`, plano GROWTH). Migration `027_automations`; permissões `automations.view` e `automations.manage` (gestor; dono e administrador têm tudo).

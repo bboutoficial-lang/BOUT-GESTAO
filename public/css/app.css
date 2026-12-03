@@ -265,8 +265,8 @@ kbd{font:11px/1 Geist,system-ui;padding:4px 6px;border-radius:6px;border:1px sol
 .kpi .d{font-size:12.5px;color:var(--muted-foreground);display:flex;align-items:center;gap:4px}
 .kpi .d .i{width:14px;height:14px}
 .up{color:var(--success)}.dn{color:var(--destructive)}
-.dash{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px}
-.dash .w2{grid-column:span 2}.dash .w4{grid-column:1/-1}
+.dash{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px;grid-auto-flow:row dense;grid-auto-rows:minmax(118px,auto)}
+.dash .w2{grid-column:span 2;grid-row:span 2}.dash .w4{grid-column:1/-1}
 .dcard{position:relative}
 .dcard .tools{position:absolute;top:10px;right:10px;display:none;gap:2px;background:var(--card);border-radius:8px}
 .dash.editing .dcard{outline:1.5px dashed var(--border);outline-offset:3px}
@@ -587,7 +587,7 @@ kbd{font:11px/1 Geist,system-ui;padding:4px 6px;border-radius:6px;border:1px sol
 .crm-it.head{font-size:12px;font-weight:600;color:var(--muted-foreground);margin-bottom:4px}
 .crm-it .tot{text-align:right;font-size:13px}
 @media (max-width:760px){.crm-board{grid-auto-columns:minmax(240px,86vw)}.crm-act{grid-template-columns:1fr}.crm-it{grid-template-columns:1fr 60px 100px 28px}.crm-it .tot{display:none}.crm-it.head span:nth-child(4){display:none}}
-.dash>.kpi{align-self:start}
+.dash>.kpi{align-self:stretch}
 
 /* ---------- BOUT Stock ---------- */
 .stk-it{display:grid;grid-template-columns:1fr 100px 120px 32px;gap:8px;align-items:center;margin-bottom:8px}
