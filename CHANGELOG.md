@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.41.3] · 03/12/2026 · WhatsApp: trocar de número sem colar as chaves
+### Adicionado
+- Atendimento › Configurar › **Editar** canal: dá para trocar a identificação do número e da conta (ex.: do número de teste da Meta para o número oficial) deixando o token e a chave secreta em branco; o BOUT reaproveita as chaves já salvas, confere o novo número com a Meta e liga o recebimento de mensagens na conta. Número já usado em outro canal é recusado.
 ## [0.41.2] · 03/12/2026 · WhatsApp: recebimento ligado na conta
 ### Corrigido
 - Ao conectar, atualizar ou **testar** um canal do WhatsApp com a identificação da conta (WABA), o BOUT agora liga o envio das mensagens recebidas para o webhook do app (`POST /{waba}/subscribed_apps` na Meta). Sem isso a Meta não avisava o BOUT e as mensagens dos clientes não chegavam ao Atendimento. Se a Meta recusar, a tela mostra o motivo.

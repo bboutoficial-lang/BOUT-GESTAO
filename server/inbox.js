@@ -322,11 +322,12 @@ function register(on) {
 
   /* ----- canais (WhatsApp Business Cloud API) ----- */
   const chOf = (ctx, id) => { const c = D.get('SELECT * FROM ibx_channels WHERE id=? AND company_id=? AND archived_at IS NULL', id, ctx.company.id); if (!c) fail(404, 'Canal não encontrado'); return c; };
-  const readKeys = b => {
+  // cur: chaves já salvas do canal; campo de chave em branco mantém a atual
+  const readKeys = (b, cur) => {
     const phone = V.str(b.phone_number_id, { name: 'Identificação do número de telefone', max: 40, required: true });
     if (!/^\d{5,40}$/.test(phone)) fail(400, 'Identificação do número de telefone: só números (copie do painel da Meta)');
     const waba = V.str(b.waba_id, { name: 'Identificação da conta do WhatsApp Business', max: 40 }); if (waba && !/^\d{5,40}$/.test(waba)) fail(400, 'Identificação da conta do WhatsApp Business: só números');
-    const token = V.str(b.access_token, { name: 'Token de acesso', max: 1000, required: true }), secret = V.str(b.app_secret, { name: 'Chave secreta do aplicativo (App Secret)', max: 200, required: true });
+    const token = V.str(b.access_token, { name: 'Token de acesso', max: 1000, required: !cur }) || cur.token, secret = V.str(b.app_secret, { name: 'Chave secreta do aplicativo (App Secret)', max: 200, required: !cur }) || cur.app_secret;
     if (/\s/.test(token) || token.length < 20) fail(400, 'Token de acesso inválido');
     if (!/^[A-Za-z0-9]{16,200}$/.test(secret)) fail(400, 'Chave secreta do aplicativo inválida');
     return { phone, waba, token, secret };
@@ -355,10 +356,15 @@ function register(on) {
       try { const d = await check(c.phone_number_id, s.token); await subscribe(c.waba_id, s.token); D.run("UPDATE ibx_channels SET status='active', last_error=NULL, display_phone=?, updated_at=? WHERE id=?", d, t, c.id); return { ok: true, display_phone: d }; }
       catch (e) { D.run("UPDATE ibx_channels SET status='error', last_error=?, updated_at=? WHERE id=?", String(e.message).slice(0, 300), t, c.id); throw e; }
     }
-    const k = readKeys({ ...b, phone_number_id: c.phone_number_id }), display = await check(c.phone_number_id, k.token); await subscribe(k.waba, k.token);
-    D.run("UPDATE ibx_channels SET name=COALESCE(?, name), waba_id=?, display_phone=?, secret_enc=?, status='active', last_error=NULL, updated_at=? WHERE id=?",
-      V.str(b.name, { name: 'Nome do canal', max: 80 }), k.waba, display, enc({ token: k.token, app_secret: k.secret }, 'ibx:' + c.id), t, c.id);
-    LOG(ctx, req, 'update', 'inbox_channel', c.id); return { ok: true, display_phone: display };
+    // editar: pode trocar o número (ex.: do número de teste para o oficial) e manter as chaves salvas deixando-as em branco
+    const cur = (b.access_token && b.app_secret) ? null : secretsOf(c);
+    if (!(b.access_token && b.app_secret) && !cur) fail(409, 'As chaves deste canal não abrem mais. Informe o token e a chave secreta de novo.');
+    const k = readKeys({ ...b, phone_number_id: b.phone_number_id || c.phone_number_id }, cur);
+    if (k.phone !== c.phone_number_id && D.get('SELECT 1 FROM ibx_channels WHERE phone_number_id=? AND archived_at IS NULL AND id<>?', k.phone, c.id)) fail(409, 'Este número já está conectado ao BOUT');
+    const display = await check(k.phone, k.token); await subscribe(k.waba, k.token);
+    D.run("UPDATE ibx_channels SET name=COALESCE(?, name), phone_number_id=?, waba_id=?, display_phone=?, secret_enc=?, status='active', last_error=NULL, updated_at=? WHERE id=?",
+      V.str(b.name, { name: 'Nome do canal', max: 80 }), k.phone, k.waba, display, enc({ token: k.token, app_secret: k.secret }, 'ibx:' + c.id), t, c.id);
+    LOG(ctx, req, 'update', 'inbox_channel', c.id, k.phone !== c.phone_number_id ? { phone_number_id: k.phone } : undefined); return { ok: true, display_phone: display };
   });
 
   /* ----- etiquetas, respostas rápidas e distribuição ----- */

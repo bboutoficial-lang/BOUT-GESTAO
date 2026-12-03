@@ -189,7 +189,7 @@ export default async function render({ root, query, app, route }) {
         <p class="hint" style="margin:6px 0 12px">Usa a API oficial da Meta (WhatsApp Cloud API) com o número e as chaves da sua empresa. As chaves ficam guardadas criptografadas e ninguém consegue vê-las depois.</p>
         ${A.channels.length ? `<div class="list">${A.channels.map(c => `<div class="row" style="gap:8px;align-items:center;flex-wrap:wrap;padding:8px 0;border-bottom:1px solid var(--border)">${icon('inbox')}<b class="grow" style="font-weight:600">${esc(c.name)} <span class="hint">${esc(c.display_phone || '')}</span></b>
             ${badge(c.status === 'active' ? 'Conectado' : 'Com erro', c.status === 'active' ? 'success' : 'destructive')}${c.last_error ? `<span class="hint dn">${esc(c.last_error)}</span>` : ''}
-            <button class="btn secondary sm" data-test="${c.id}">Testar</button><button class="btn secondary sm" data-key="${c.id}">Trocar chaves</button><button class="btn ghost sm" data-off="${c.id}">Desconectar</button></div>`).join('')}</div>`
+            <button class="btn secondary sm" data-test="${c.id}">Testar</button><button class="btn secondary sm" data-key="${c.id}">Editar</button><button class="btn ghost sm" data-off="${c.id}">Desconectar</button></div>`).join('')}</div>`
           : empty('inbox', 'Nenhum número conectado', 'Conecte o WhatsApp Business para receber e responder mensagens aqui.')}
         <details style="margin-top:12px"><summary style="cursor:pointer;font-weight:600">Como conectar (passo a passo)</summary><ol class="hint" style="margin:8px 0 0;padding-left:18px;line-height:1.7">
           <li>No <b>Meta for Developers</b>, crie um aplicativo do tipo Empresa e adicione o produto <b>WhatsApp</b> com o número da empresa.</li>
@@ -217,14 +217,15 @@ export default async function render({ root, query, app, route }) {
     $$('[data-qr]', box).forEach(a => a.onclick = e => { e.preventDefault(); qrForm(A.quick_replies.find(q => q.id === a.dataset.qr)); });
   }
   function waForm(ch) {
-    const m = modal({ title: ch ? `Trocar chaves: ${ch.name}` : 'Conectar WhatsApp Business', body: `<form id="wF" class="form-grid" novalidate autocomplete="off">
-        <p class="hint full" style="margin:0">Cole os dados do painel da Meta (veja o passo a passo em Configurar). Depois de salvas, as chaves não aparecem mais na tela.</p>
+    const keep = ch ? ' placeholder="Em branco, mantém a atual"' : '';
+    const m = modal({ title: ch ? `Editar canal: ${ch.name}` : 'Conectar WhatsApp Business', body: `<form id="wF" class="form-grid" novalidate autocomplete="off">
+        <p class="hint full" style="margin:0">${ch ? 'Para trocar de número (ex.: do número de teste para o oficial), informe as novas identificações. Deixe as chaves em branco para manter as já salvas.' : 'Cole os dados do painel da Meta (veja o passo a passo em Configurar).'} Depois de salvas, as chaves não aparecem mais na tela.</p>
         <label class="field"><span>Nome do canal</span><input class="input" name="name" maxlength="80" value="${esc(ch ? ch.name : 'WhatsApp')}"></label>
-        <label class="field"><span>Identificação do número de telefone</span><input class="input num" name="phone_number_id" inputmode="numeric" maxlength="40" value="${esc(ch ? ch.phone_number_id : '')}" ${ch ? 'disabled' : ''}></label>
+        <label class="field"><span>Identificação do número de telefone</span><input class="input num" name="phone_number_id" inputmode="numeric" maxlength="40" value="${esc(ch ? ch.phone_number_id : '')}"></label>
         <label class="field full"><span>Identificação da conta do WhatsApp Business (opcional)</span><input class="input num" name="waba_id" inputmode="numeric" maxlength="40" value="${esc(ch && ch.waba_id ? ch.waba_id : '')}"></label>
-        <label class="field full"><span>Token de acesso permanente</span><input class="input" type="password" name="access_token" maxlength="1000" autocomplete="new-password"></label>
-        <label class="field full"><span>Chave secreta do aplicativo (App Secret)</span><input class="input" type="password" name="app_secret" maxlength="200" autocomplete="new-password"></label></form>`,
-      actions: `<button class="btn secondary" data-close>Voltar</button><button class="btn primary" data-ok>${ch ? 'Salvar chaves' : 'Conectar'}</button>` });
+        <label class="field full"><span>Token de acesso permanente</span><input class="input" type="password" name="access_token" maxlength="1000" autocomplete="new-password"${keep}></label>
+        <label class="field full"><span>Chave secreta do aplicativo (App Secret)</span><input class="input" type="password" name="app_secret" maxlength="200" autocomplete="new-password"${keep}></label></form>`,
+      actions: `<button class="btn secondary" data-close>Voltar</button><button class="btn primary" data-ok>${ch ? 'Salvar' : 'Conectar'}</button>` });
     const f = $('#wF', m.el);
     $('[data-ok]', m.el).onclick = async ev => {
       const btn = ev.currentTarget, b = Object.fromEntries(new FormData(f).entries()); busy(btn, true);

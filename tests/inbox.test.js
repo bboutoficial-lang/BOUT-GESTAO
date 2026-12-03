@@ -23,6 +23,7 @@ function fakeGraph() {
         r.setHeader('content-type', 'application/json');
         if (req.headers.authorization !== 'Bearer ' + TOKEN) { r.statusCode = 401; return r.end(JSON.stringify({ error: { message: 'Invalid OAuth access token' } })); }
         if (req.method === 'GET' && /^\/1234567890\?/.test(req.url)) return r.end(JSON.stringify({ verified_name: 'Loja Teste', display_phone_number: '+55 11 99999-0000', id: '1234567890' }));
+        if (req.method === 'GET' && /^\/5550001111\?/.test(req.url)) return r.end(JSON.stringify({ verified_name: 'Loja Oficial', display_phone_number: '+55 18 98888-0000', id: '5550001111' }));
         if (req.method === 'POST' && req.url === '/1234567890/messages') { sent.push(JSON.parse(b)); return r.end(JSON.stringify({ messages: [{ id: 'wamid.OUT' + sent.length }] })); }
         r.statusCode = 404; r.end(JSON.stringify({ error: { message: 'not found' } }));
       });
@@ -80,6 +81,11 @@ test('conectar WhatsApp: confere com a Meta, chaves não voltam para a tela, nú
   const g = JSON.stringify((await own.get('/inbox')).data); assert.ok(!g.includes(TOKEN) && !g.includes(SECRET), 'nunca devolve as chaves');
   assert.equal((await other.post('/inbox/channels', { phone_number_id: '1234567890', access_token: TOKEN, app_secret: SECRET })).status, 409);
   assert.equal((await own.put('/inbox/channels/' + CH, { test: true })).status, 200);
+  // trocar de número mantendo as chaves salvas (campos de chave em branco) e voltar
+  const mv = await own.put('/inbox/channels/' + CH, { phone_number_id: '5550001111', access_token: '', app_secret: '' });
+  assert.equal(mv.status, 200, JSON.stringify(mv.data)); assert.match(mv.data.display_phone, /Loja Oficial/);
+  assert.equal((await own.get('/inbox')).data.channels.find(c => c.id === CH).phone_number_id, '5550001111');
+  assert.equal((await own.put('/inbox/channels/' + CH, { phone_number_id: '1234567890' })).status, 200);
 });
 
 test('webhook: verificação, assinatura, recebimento, rodízio, cliente, resposta real, status e janela de 24 h', async () => {
