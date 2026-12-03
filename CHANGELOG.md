@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.41.7] · 03/12/2026 · Funcionário IA se apresenta antes do menu
+### Alterado
+- Na primeira mensagem, o Funcionário IA se apresenta ("Olá! Sou a ..., assistente virtual da ...") e logo abaixo vem o menu de atendimento para tocar; antes podia mandar só a pergunta do menu.
 ## [0.41.6] · 03/12/2026 · Funcionário IA em formato de questionário
 ### Adicionado
 - Atendimento › Funcionário IA › **Menu de atendimento** (uma opção por linha, de 2 a 10, até 24 letras): no começo da conversa o cliente recebe as opções para tocar no WhatsApp (ex.: "Agendar apresentação", "Planos e preços", "Falar com uma pessoa").
