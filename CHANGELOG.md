@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.24.0] · 03/12/2026 · BOUT Automations
+### Adicionado
+- Módulo **BOUT Automations** (`#/automacoes`, plano GROWTH). Migration `027_automations`; permissões `automations.view` e `automations.manage` (gestor; dono e administrador têm tudo).
+- Automações prontas (gatilho → criar tarefa ou avisar no sino): novo lead no CRM, follow-up vencido, estoque baixo (sugestão de compra), agendamento próximo (horas antes), pacote de sessões acabando, contrato perto do vencimento (dias antes), recebimento atrasado e meta de faturamento atingida.
+- Para quem: responsável pelo item (vendedor, profissional, quem criou), donos/administradores/gestores ou uma pessoa específica; prioridade e prazo da tarefa.
+- Ativar, desativar, editar, arquivar e **Executar agora**; roda sozinho a cada hora (rotina `automations`).
+- **Sem duplicidade** (cada item gera uma ação uma vez por regra; o que já existia antes da regra de novo lead não dispara), **histórico de execução**, erros registrados e **reprocessamento** (até 5 tentativas).
+- Lista das integrações que já são automáticas nos módulos (venda baixa estoque, pagamento atualiza o financeiro etc.).
+
 ## [0.23.0] · 03/12/2026 · BOUT Reports
 ### Adicionado
 - Módulo **BOUT Reports** (`#/relatorios`, plano ESSENTIAL). Migration `026_reports`; permissões `reports.view` (gestor, financeiro, comercial e marketing) e `reports.manage` (gestor).

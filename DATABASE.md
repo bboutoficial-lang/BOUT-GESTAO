@@ -253,3 +253,9 @@ Todo texto clínico fica em colunas `*_enc` (AES-256-GCM, chave derivada de `APP
 | Tabela | Escopo | Conteúdo |
 |---|---|---|
 | `rpt_saved` | `company_id` | Relatórios personalizados: nome, relatório, parâmetros (período, comparação, colunas) em JSON, visível para a equipe ou só para quem criou |
+
+## BOUT Automations (migration 027)
+| Tabela | Escopo | Conteúdo |
+|---|---|---|
+| `aut_rules` | `company_id` | Regra: gatilho, nome, ativa, parâmetro (JSON), ação (tarefa/aviso) e destino (JSON), última verificação |
+| `aut_runs` | `company_id` | Execução por item (único por regra e chave), assunto, link, resultado ou erro, tarefa criada, tentativas |

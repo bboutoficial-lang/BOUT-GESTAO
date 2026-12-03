@@ -14,6 +14,8 @@ const hours = h => h * 36e5;
 const today = () => new Date().toISOString().slice(0, 10);
 
 const JOBS = {
+  // BOUT Automations: executa as regras ativas de todas as empresas (cada assunto uma vez só)
+  'automations': { every: hours(1), async run() { return require('./automations').runAll(); } },
   // Processa eventos de pagamento pendentes e confere no gateway cobranças em aberto (cobre webhooks perdidos)
   'billing-reconcile': { every: hours(1), async run() {
     if (!gw.configured()) return 'pagamentos não configurados';

@@ -49,6 +49,7 @@ Atualizado em 02/12/2026 (etapa 2 + ajuste do primeiro acesso).
 - [x] **BOUT Documents** (03/12/2026): documentos numerados (contrato, proposta, orçamento, comprovante, documento da empresa) com versões imutáveis, modelos com variáveis, prazos com aviso, situação e assinatura registrada, restritos, arquivos até 3 MB e PDF. Assinatura eletrônica: integração futura. v0.21.0
 - [x] **BOUT Finance · caixas e bancos, contas a pagar e a receber** (03/12/2026): saldos por conta, movimentações com saldo, conciliação manual, lançamento de caixa, abas separadas de contas a pagar e a receber com forma de pagamento, emissão, vendedor, nº no banco, juros e multa informativos, ocorrência e anexos. v0.22.0
 - [x] **BOUT Reports** (03/12/2026): relatórios financeiros, comerciais, operacionais, marketing, por unidade e por profissional, comparação de períodos, personalizados salvos, PDF e Excel (.xlsx). v0.23.0
+- [x] **BOUT Automations** (03/12/2026): 8 gatilhos sobre dados reais (CRM, estoque, agenda, saúde, documentos, financeiro) com ação tarefa ou aviso, ativar/desativar/editar, execução a cada hora e manual, sem duplicidade, histórico e reprocessamento. v0.24.0
 - [x] Rotinas automáticas: conciliação, mensalidades, fim de assinatura, lembretes, avisos de tarefas, backup diário, limpeza; deploy automático e `/healthz`
 
 \* Dependem de `RESEND_API_KEY` e `MAIL_FROM`. Sem isso, a tela informa que o envio não está configurado e os convites geram link para copiar.
