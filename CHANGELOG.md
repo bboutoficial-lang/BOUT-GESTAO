@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.37.0] · 03/12/2026 · Consultoria só no painel BOUT e BOUT TV no topo
+### Alterado
+- **Consultoria sai do menu da empresa**: agenda, diagnóstico, metas, entregas e mensagens ficam só no painel BOUT (consultor). A empresa não vê mais a aba nem o atalho "Pedir reunião com o consultor".
+- **Início com as prioridades da consultoria**: o primeiro card do Início mostra o que o consultor definiu para a empresa (prazo e atraso), com "Começar" e "Feito" para quem gerencia, e a próxima reunião. O card fica fixo no topo.
+- **BOUT TV**: Cursos (Academy) e Lives saem do menu e viram um botão de TV no topo, à esquerda da pesquisa. Abre um painel com a live no ar ou a próxima, "Continuar de onde parou" e os atalhos para cursos e gravações. Ponto vermelho no botão quando há live no ar.
 ## [0.36.0] · 03/12/2026 · Amazon direto do BOUT
 ### Adicionado
 - **Conectar a conta de vendedor da Amazon** (Selling Partner API oficial, app da BOUT): cada empresa autoriza a própria conta da Amazon Brasil; a mesma conta não conecta em duas empresas. Desconectar a qualquer momento.

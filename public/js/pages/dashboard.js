@@ -1,6 +1,6 @@
 // Dashboard personalizável: indicadores calculados a partir dos dados cadastrados.
 import { get, put } from '../api.js';
-import { $, esc, icon, fmtInt, fmtDate, empty, errorBox, skeleton, modal, toastError, localToday, PRIORITY, badge } from '../ui.js';
+import { $, esc, icon, fmtInt, fmtDate, empty, errorBox, skeleton, modal, toast, toastError, busy, localToday, PRIORITY, badge } from '../ui.js';
 const brl = c => (c / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 
 const FUT = (mod, name) => ({ locked: true, module: mod, moduleName: name });
@@ -42,7 +42,7 @@ const CARDS = {
   accounting: { t: 'Contabilidade', ic: 'calculator', size: 1, module: 'accounting', moduleName: 'BOUT Accounting', fperm: 'accounting.view' },
   legal: { t: 'Jurídico', ic: 'scale', size: 1, module: 'legal', moduleName: 'BOUT Legal', fperm: 'legal.view' },
   inbox: { t: 'Atendimento', ic: 'inbox', size: 1, module: 'inbox', moduleName: 'BOUT Inbox', fperm: 'inbox.view' },
-  consulting: { t: 'Consultoria BOUT', ic: 'handshake', size: 1, module: 'consulting', moduleName: 'BOUT Consulting', fperm: 'consulting.view' },
+  consulting: { t: 'Prioridades da consultoria', ic: 'target', size: 2, module: 'consulting', moduleName: 'BOUT Consulting', fperm: 'consulting.view' },
   service_orders: { t: 'Ordens de serviço', ic: 'wrench', size: 2, module: 'operations', moduleName: 'BOUT Operations', fperm: 'operations.view' },
   stock_low: { t: 'Estoque abaixo do mínimo', ic: 'package', size: 2, module: 'stock', moduleName: 'BOUT Stock', fperm: 'stock.view' },
   kpis: { t: 'Indicadores de desempenho', ic: 'bar-chart', size: 2, ...FUT('reports', 'BOUT Reports') },
@@ -73,7 +73,9 @@ export default async function render({ root, app }) {
   const schOn = moduleActive('schedule') && can('schedule.view');
   const crmOn = moduleActive('crm') && can('crm.view'), stkOn = moduleActive('stock') && can('stock.view');
   const defaults = [...(schOn ? ['appointments'] : []), ...(crmOn ? ['sales', 'conversion', 'followups'] : []), ...(finOn ? ['revenue', 'net_profit', 'payables', 'receivables', 'cash_flow'] : []), ...(stkOn ? ['stock_low'] : []), ...(moduleActive('commerce') && can('commerce.view') ? ['commerce'] : []), ...(moduleActive('operations') && can('operations.view') ? ['service_orders'] : []), ...(moduleActive('projects') && can('projects.view') ? ['projects'] : []), ...(moduleActive('people') && can('people.view') ? ['people'] : []), ...(moduleActive('barber') && can('barber.view') ? ['barber'] : []), ...(moduleActive('pet') && can('pet.view') ? ['pet'] : []), ...(moduleActive('restaurant') && can('restaurant.view') ? ['restaurant'] : []), ...(moduleActive('health') && can('health.view') ? ['health'] : []), ...(moduleActive('marketing') && can('marketing.view') ? ['marketing'] : []), ...(moduleActive('documents') && can('documents.view') ? ['documents'] : []), ...(moduleActive('consulting') && can('consulting.view') ? ['consulting'] : []), ...(moduleActive('inbox') && can('inbox.view') ? ['inbox'] : []), ...(moduleActive('legal') && can('legal.view') ? ['legal'] : []), ...(moduleActive('accounting') && can('accounting.view') ? ['accounting'] : []), ...(moduleActive('website') && can('website.view') ? ['website'] : []), ...DEFAULT];
-  const cards = () => (pref.cards && pref.cards.length ? pref.cards : defaults).filter(visible);
+  // As prioridades da consultoria ficam sempre no topo do Início (não dá para tirar: é o que o consultor pediu para seguir)
+  const cnsOn = moduleActive('consulting') && can('consulting.view');
+  const cards = () => { const l = (pref.cards && pref.cards.length ? pref.cards : defaults).filter(id => visible(id) && id !== 'consulting'); return cnsOn ? ['consulting', ...l] : l; };
   const save = async () => { try { S.boot.prefs.dashboard = await put('/preferences/dashboard', { cards: pref.cards || [], preset: pref.preset }); } catch (e) { toastError(e); } };
   const hour = new Date().getHours();
   const hello = hour < 12 ? 'Bom dia' : hour < 18 ? 'Boa tarde' : 'Boa noite';
@@ -197,8 +199,12 @@ export default async function render({ root, app }) {
         return kpi(c, `<span class="num">${K.open + K.pending}</span>`, `<span>${K.open} aguardando resposta · ${K.pending} aguardando cliente${K.unassigned ? ` · <span class="dn">${K.unassigned} sem responsável</span>` : ''}${K.mine ? ` · <a href="#/atendimento?quem=mine">${K.mine} com você</a>` : ''}</span>`);
       }
       case 'consulting': {
-        const K = D.consulting, n = K.next, dt = x => `${x.slice(8, 10)}/${x.slice(5, 7)} às ${x.slice(11, 16)}`;
-        return kpi(c, n ? `<span class="num">${dt(n.starts_at)}</span>` : '<span>—</span>', `<span>${n ? `próxima reunião (${esc(n.mode_label.toLowerCase())})` : K.requested ? `${K.requested} pedido(s) aguardando data` : 'nenhuma reunião marcada'}${K.unread ? ` · ${K.unread} mensagem(ns) nova(s)` : ''}${K.new_deliverables ? ` · ${K.new_deliverables} entrega(s) nova(s)` : ''}${K.actions_late ? ` · <span class="dn">${K.actions_late} ação(ões) atrasada(s)</span>` : ''}</span>`);
+        // A consultoria é conduzida pela BOUT; aqui a empresa vê o que o consultor priorizou e marca o andamento.
+        const K = D.consulting, n = K.next, dt = x => `${x.slice(8, 10)}/${x.slice(5, 7)} às ${x.slice(11, 16)}`, t = localToday(), M = can('consulting.manage');
+        return `<div class="card-h">${icon(c.ic)}<h3>${esc(c.t)}</h3>${K.actions_late ? `<span class="badge destructive">${K.actions_late} atrasada${K.actions_late > 1 ? 's' : ''}</span>` : ''}${K.done_week ? `<span class="hint" style="margin-left:auto">${K.done_week} concluída${K.done_week > 1 ? 's' : ''} na semana</span>` : ''}</div>
+          ${K.priorities.length ? `<div class="list">${K.priorities.map(a => `<div><span class="t1">${esc(a.title)}${a.how ? `<span class="hint"> · ${esc(a.how.length > 90 ? a.how.slice(0, 90) + '…' : a.how)}</span>` : ''}</span>${a.due_date ? `<span class="hint ${a.late ? 'dn' : ''}">${a.due_date === t ? 'hoje' : fmtDate(a.due_date)}</span>` : ''}${M ? `<span class="seg" role="group" aria-label="Andamento">${a.status === 'todo' ? `<button data-cact="${a.id}|doing">Começar</button>` : badge('Fazendo', 'accent')}<button data-cact="${a.id}|done">${icon('check')}Feito</button></span>` : badge(a.status_label, a.status === 'doing' ? 'accent' : 'neutral')}</div>`).join('')}</div>`
+            : empty('check', 'Nenhuma prioridade em aberto', 'As próximas prioridades definidas pelo consultor BOUT aparecem aqui.')}
+          ${n ? `<p class="hint" style="margin-top:8px">${icon('calendar')} Próxima reunião com o consultor: ${dt(n.starts_at)} (${esc(n.mode_label.toLowerCase())})${n.meeting_url ? ` · <a href="${esc(n.meeting_url)}" target="_blank" rel="noopener">entrar</a>` : ''}</p>` : ''}`;
       }
       case 'service_orders': {
         const K = D.operations;
@@ -256,7 +262,7 @@ export default async function render({ root, app }) {
     box.innerHTML = list.map((id, i) => {
       const c = CARDS[id];
       return `<section class="card dcard ${c.size === 2 ? 'w2' : ''} ${fit[id] || ''} ${c.size === 1 && !c.locked ? 'kpi' : ''} ${c.locked ? 'locked kpi' : ''}" data-id="${id}">
-        <div class="tools"><button class="icon-btn" data-mv="${i}|-1" aria-label="Mover para trás">${icon('chevron-left')}</button><button class="icon-btn" data-mv="${i}|1" aria-label="Mover para frente">${icon('chevron-right')}</button><button class="icon-btn" data-rm="${id}" aria-label="Remover card">${icon('x')}</button></div>
+        ${id === 'consulting' ? '' : `<div class="tools"><button class="icon-btn" data-mv="${i}|-1" aria-label="Mover para trás">${icon('chevron-left')}</button><button class="icon-btn" data-mv="${i}|1" aria-label="Mover para frente">${icon('chevron-right')}</button><button class="icon-btn" data-rm="${id}" aria-label="Remover card">${icon('x')}</button></div>`}
         ${body(id)}</section>`;
     }).join('');
   }
@@ -270,7 +276,7 @@ export default async function render({ root, app }) {
 
   function library() {
     const cur = new Set(cards());
-    const ids = Object.keys(CARDS).filter(visible);
+    const ids = Object.keys(CARDS).filter(id => visible(id) && id !== 'consulting');
     const m = modal({ title: 'Adicionar ou remover cards', size: 'lg',
       body: `<div class="lib">${ids.map(id => { const c = CARDS[id]; return `<label class="${c.locked ? 'dis' : ''}"><input type="checkbox" class="cb" value="${id}" ${cur.has(id) ? 'checked' : ''}>${icon(c.ic)}<span class="grow">${esc(c.t)}${c.locked ? `<small>Depende do ${esc(c.moduleName)}. Mostra estado vazio até o módulo estar ativo.</small>` : ''}</span></label>`; }).join('')}</div>`,
       actions: '<button class="btn secondary" data-close>Cancelar</button><button class="btn primary" id="libOk">Aplicar</button>' });
@@ -281,7 +287,13 @@ export default async function render({ root, app }) {
     };
   }
 
-  root.addEventListener('click', e => {
+  root.addEventListener('click', async e => {
+    const ca = e.target.closest('[data-cact]');
+    if (ca) {
+      const [id, status] = ca.dataset.cact.split('|'); busy(ca, true);
+      try { await put('/consulting/actions/' + id, { status }); toast(status === 'done' ? 'Prioridade concluída' : 'Prioridade em andamento', { tone: 'success' }); await load(); } catch (x) { toastError(x); busy(ca, false); }
+      return;
+    }
     const p = e.target.closest('[data-p]');
     if (p) { pref.preset = p.dataset.p; root.querySelectorAll('[data-p]').forEach(b => b.classList.toggle('on', b === p)); $('#cust', root).hidden = pref.preset !== 'custom'; if (pref.preset !== 'custom') custom = null; save(); load(); }
     const mv = e.target.closest('[data-mv]');

@@ -27,7 +27,8 @@ export const ROUTES = [
   { path: 'automacoes', title: 'Automações', icon: 'workflow', module: 'automations', perm: 'automations.view', load: () => import('./pages/automacoes.js') },
   { path: 'relatorios', title: 'Relatórios', icon: 'bar-chart', module: 'reports', perm: 'reports.view', load: () => import('./pages/relatorios.js') },
   { path: 'documentos', title: 'Documentos', icon: 'file-text', module: 'documents', perm: 'documents.view', load: () => import('./pages/documentos.js') },
-  { path: 'consultoria', title: 'Consultoria', icon: 'handshake', module: 'consulting', perm: 'consulting.view', load: () => import('./pages/consultoria.js') },
+  // A consultoria é conduzida só pela BOUT: a empresa vê as prioridades no Início; a tela completa fica no painel BOUT
+  { path: 'consultoria', title: 'Consultoria', icon: 'handshake', admin: true, load: () => import('./pages/consultoria.js') },
   { path: 'ia', title: 'BOUT IA', icon: 'sparkles', module: 'intelligence', perm: 'ai.use', load: () => import('./pages/ia.js') },
   { path: 'modulos', title: 'Módulos', icon: 'grid', fixed: true, load: () => import('./pages/modulos.js') },
   { path: 'configuracoes', title: 'Configurações', icon: 'settings', fixed: true, load: () => import('./pages/configuracoes.js') },
@@ -45,7 +46,7 @@ export const ROUTES = [
   { path: 'marca', title: 'Marca própria', icon: 'badge-check', module: 'white_label', perm: 'white_label.manage', load: () => import('./pages/marca.js') },
   { path: 'consultoria-bout', title: 'Consultoria BOUT', icon: 'handshake', admin: true, load: () => import('./pages/consultoria.js') },
 ];
-const MAIN_NAV = ['inicio', 'meu-dia', 'atendimento', 'agenda', 'clientes', 'crm', 'tarefas', 'projetos', 'marketing', 'site', 'os', 'saude', 'barbearia', 'pet', 'restaurante', 'pessoas', 'pdv', 'vendas-online', 'estoque', 'financeiro', 'relatorios', 'automacoes', 'documentos', 'juridico', 'contabil', 'consultoria', 'academia', 'live', 'ia'];
+const MAIN_NAV = ['inicio', 'meu-dia', 'atendimento', 'agenda', 'clientes', 'crm', 'tarefas', 'projetos', 'marketing', 'site', 'os', 'saude', 'barbearia', 'pet', 'restaurante', 'pessoas', 'pdv', 'vendas-online', 'estoque', 'financeiro', 'relatorios', 'automacoes', 'documentos', 'juridico', 'contabil', 'ia'];   // Cursos e Lives ficam na TV do topo
 
 export const S = { boot: null };
 let root, cleanup = null, renderSeq = 0;
@@ -161,6 +162,7 @@ export function renderShell() {
         <button class="icon-btn mob-only" id="menuBtn" aria-label="Abrir menu">${icon('menu')}</button>
         <button class="icon-btn collapse-btn" id="colBtn" aria-label="${p.collapsed ? 'Expandir menu' : 'Recolher menu'}" title="Recolher menu">${icon('panel-left')}</button>
         <h1 id="pageTitle"></h1>
+        ${routeOk(routeBy('academia')) || routeOk(routeBy('live')) ? `<button class="icon-btn" id="tvBtn" aria-label="BOUT TV: cursos e lives" title="BOUT TV: cursos e lives">${icon('monitor')}${b.liveNow ? '<span class="dot" title="Live acontecendo agora"></span>' : ''}</button>` : ''}
         <button class="search-btn" id="searchBtn" aria-label="Buscar (Ctrl+K)">${icon('search')}<span>Buscar ou ir para…</span><kbd>${/Mac|iPhone|iPad/.test(navigator.platform) ? '⌘' : 'Ctrl'} K</kbd></button>
         ${routeOk(routeBy('ia')) ? `<a class="icon-btn" href="#/ia" aria-label="Pergunte à BOUT IA" title="Pergunte à BOUT IA">${icon('sparkles')}</a>` : ''}
         ${quickActions().length ? `<button class="icon-btn" id="qaBtn" aria-label="Ações rápidas" title="Ações rápidas">${icon('plus')}</button>` : ''}
@@ -191,6 +193,7 @@ export function renderShell() {
   $('#sb').addEventListener('click', e => { if (e.target.closest('a.nav-item') && !e.target.closest('button')) closeMenu(); });
   $('#colBtn').onclick = () => { const np = { ...navPrefs(), collapsed: !navPrefs().collapsed }; shell.classList.toggle('collapsed', np.collapsed); saveNav(np); };
   $('#searchBtn').onclick = () => openCommand();
+  const tv = $('#tvBtn'); if (tv) tv.onclick = e => openTv(e.currentTarget);
   const st = $('#searchTab'); if (st) st.onclick = () => openCommand();
   $('#bellBtn').onclick = e => openNotifications(e.currentTarget);
   $('#meBtn').onclick = e => openMe(e.currentTarget);
@@ -287,6 +290,22 @@ function closePop() {
   openPop.el.remove(); openPop = null;
 }
 
+// BOUT TV: cursos e lives num botão do topo (no lugar de dois itens do menu)
+async function openTv(anchor) {
+  const p = popover(anchor, `<div class="pop-h">BOUT TV</div><div id="tvL">${skeleton(2)}</div>`, { align: 'left' });
+  const dt = x => `${x.slice(8, 10)}/${x.slice(5, 7)} às ${x.slice(11, 16)}`;
+  try {
+    const t = await get('/tv'), box = $('#tvL', p); if (!box) return;
+    box.innerHTML = `${t.live_now ? `<a class="pop-item" href="#/live?id=${encodeURIComponent(t.live_now.id)}">${icon('radio')}<span class="grow"><b>Ao vivo agora</b><small>${esc(t.live_now.title)}</small></span><span class="badge destructive">AO VIVO</span></a>` : ''}
+      ${!t.live_now && t.live_next ? `<a class="pop-item" href="#/live?id=${encodeURIComponent(t.live_next.id)}">${icon('calendar')}<span class="grow">Próxima live<small>${esc(t.live_next.title)} · ${dt(t.live_next.starts_at)}</small></span></a>` : ''}
+      ${t.continue ? `<a class="pop-item" href="#/academia?curso=${encodeURIComponent(t.continue.id)}">${icon('graduation-cap')}<span class="grow">Continuar de onde parou<small>${esc(t.continue.title)}</small></span></a>` : ''}
+      ${(t.live_now || t.live_next || t.continue) ? '<div class="pop-sep"></div>' : ''}
+      ${t.academy ? `<a class="pop-item" href="#/academia">${icon('graduation-cap')}<span class="grow">Cursos e trilhas${t.started ? `<small>${t.completed} de ${t.started} concluído${t.started > 1 ? 's' : ''}</small>` : ''}</span></a>` : ''}
+      ${t.live ? `<a class="pop-item" href="#/live">${icon('radio')}<span class="grow">Lives e gravações</span></a>` : ''}`;
+    box.addEventListener('click', e => { if (e.target.closest('a')) closePop(); });
+  } catch (x) { const box = $('#tvL', p); if (box) box.innerHTML = `<p class="hint" style="padding:8px 12px">${esc(x.message)}</p>`; }
+}
+
 function openCompanies(anchor) {
   const b = S.boot;
   popover(anchor, `<div class="pop-h">Suas empresas</div>${b.companies.map(c => `<button class="pop-item ${c.id === b.company.id ? 'on' : ''}" data-co="${c.id}">${icon('building')}<span class="grow">${esc(c.name)}<small>${esc(c.role)}</small></span>${c.id === b.company.id ? icon('check', 'check') : ''}</button>`).join('')}
@@ -352,7 +371,6 @@ function quickActions() {
   if (moduleActive('accounting') && can('accounting.manage')) L.push({ k: 'acc', t: 'Enviar documento ao contador', ic: 'calculator', run: () => { location.hash = '#/contabil?aba=arquivos'; } });
   if (moduleActive('legal') && can('legal.manage')) L.push({ k: 'lgl', t: 'Nova solicitação jurídica', ic: 'scale', run: () => { location.hash = '#/juridico?novo=1'; } });
   if (moduleActive('documents') && can('documents.manage')) L.push({ k: 'doc', t: 'Novo documento', ic: 'file-text', run: () => { location.hash = '#/documentos?novo=1'; } });
-  if (moduleActive('consulting') && can('consulting.manage')) L.push({ k: 'cns', t: 'Pedir reunião com o consultor', ic: 'handshake', run: () => { location.hash = '#/consultoria?novo=1'; } });
   if (moduleActive('barber') && can('barber.operate')) L.push({ k: 'brb', t: 'Novo atendimento na barbearia', ic: 'scissors', run: () => { location.hash = '#/barbearia?novo=1'; } });
   if (moduleActive('pet') && can('pet.manage')) L.push({ k: 'pet', t: 'Novo atendimento pet', ic: 'paw-print', run: () => { location.hash = '#/pet?novo=1'; } });
   if (moduleActive('restaurant') && can('restaurant.order')) L.push({ k: 'rst', t: 'Nova comanda', ic: 'utensils', run: () => { location.hash = '#/restaurante?nova=1'; } });

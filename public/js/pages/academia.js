@@ -180,5 +180,6 @@ export default async function render({ root, query, app, route }) {
     const ar = $('[data-ar]', m.el); if (ar) ar.onclick = async () => { try { await put(`${base}/tracks/${t.id}`, { archive: true }); m.close(); done(); } catch (x) { toastError(x); } };
   }
 
-  show();
+  // vindo da TV do topo ("Continuar"): abre o curso direto
+  show().then(() => { const c = !BOUT && query.get('curso'); if (c) openCourse(c); });
 }

@@ -31,6 +31,7 @@ test('agendar, avisar, iniciar de verdade e encerrar', async () => {
   assert.equal((await admin.put('/admin/live/' + LV, { title: 'Vendas no WhatsApp', starts_at: later(2), host: 'Pedro', min_plan: 'growth', stream_url: 'https://www.youtube.com/live/abcdefghijk' })).status, 200);
   assert.equal((await admin.put('/admin/live/' + LV, { action: 'start' })).status, 200);
   assert.equal((await grow.get('/bootstrap')).data.liveNow, true);
+  const tv = (await grow.get('/tv')).data; assert.equal(tv.live, true); assert.equal(tv.live_now.id, LV, 'BOUT TV mostra a live no ar');
   const lv = (await grow.get('/live/' + LV)).data; assert.equal(lv.status, 'live'); assert.match(lv.embed_url, /youtube-nocookie\.com\/embed\/abcdefghijk/);
   assert.equal((await grow.post(`/live/${LV}/watch`, {})).status, 200);
   assert.equal((await admin.put('/admin/live/' + LV, { recording_url: 'https://youtu.be/abcdefghijk' })).status, 409, 'gravação só depois');
@@ -49,6 +50,7 @@ test('plano menor fica bloqueado; gravação e histórico', async () => {
   // empresa sem o módulo ligado não acessa
   assert.equal((await start.post('/modules/live/toggle', { enabled: false })).status, 200);
   assert.equal((await start.get('/live')).status, 403);
+  const st = await start.get('/tv'); assert.ok(st.status === 403 || st.data.live === false, 'BOUT TV sem lives quando o módulo está desligado');
   assert.equal((await admin.put('/admin/live/' + LV, { recording_url: 'https://vimeo.com/123456789' })).status, 200);
   const rec = (await grow.get('/live')).data.recordings.find(x => x.id === LV); assert.match(rec.recording_embed, /player\.vimeo\.com/);
   assert.equal((await grow.post(`/live/${LV}/watch`, {})).status, 200);

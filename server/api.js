@@ -741,8 +741,7 @@ on('GET', '/dashboard', (ctx, req) => {
   const dib = out.data.inbox;
   if (dib && dib.unassigned) rec.push({ tone: 'warning', title: `${dib.unassigned} atendimento${dib.unassigned > 1 ? 's' : ''} sem responsável`, body: 'Assuma ou distribua para o cliente não ficar sem resposta.', link: '#/atendimento?quem=unassigned' });
   const dcs = out.data.consulting;
-  if (dcs && dcs.unread) rec.push({ tone: 'accent', title: `${dcs.unread} mensage${dcs.unread > 1 ? 'ns' : 'm'} da consultoria BOUT`, body: 'Os consultores responderam. Veja na central de consultoria.', link: '#/consultoria?aba=mensagens' });
-  if (dcs && dcs.actions_late) rec.push({ tone: 'warning', title: `${dcs.actions_late} aç${dcs.actions_late > 1 ? 'ões' : 'ão'} do plano da consultoria atrasada${dcs.actions_late > 1 ? 's' : ''}`, body: 'Atualize o andamento ou combine novo prazo com o consultor.', link: '#/consultoria?aba=acoes' });
+  if (dcs && dcs.actions_late) rec.push({ tone: 'warning', title: `${dcs.actions_late} prioridade${dcs.actions_late > 1 ? 's' : ''} da consultoria atrasada${dcs.actions_late > 1 ? 's' : ''}`, body: 'Veja no card "Prioridades da consultoria" e atualize o andamento.', link: '#/inicio' });
   const dmk = out.data.marketing;
   if (dmk && dmk.review && can(ctx, 'marketing.approve')) rec.push({ tone: 'accent', title: `${dmk.review} publicaç${dmk.review > 1 ? 'ões' : 'ão'} esperando aprovação`, body: 'Aprove ou peça ajustes para não atrasar o calendário.', link: '#/marketing?aba=calendario' });
   if (dmk && dmk.late) rec.push({ tone: 'warning', title: `${dmk.late} publicaç${dmk.late > 1 ? 'ões' : 'ão'} atrasada${dmk.late > 1 ? 's' : ''} no calendário`, body: 'A data passou e ainda não foi publicada.', link: '#/marketing?aba=calendario' });
@@ -826,6 +825,14 @@ require('./accounting').register(on);
 require('./website').register(on);
 require('./academy').register(on);
 require('./live').register(on);
+// TV do topo: o que está no ar, a próxima live e o curso para continuar (só do que a empresa tem e a pessoa pode ver)
+on('GET', '/tv', ctx => {
+  const aca = ctx.modules.active.has('academy') && can(ctx, 'academy.view'), lv = ctx.modules.active.has('live') && can(ctx, 'live.view');
+  if (!aca && !lv) fail(403, 'Cursos e lives não estão liberados para você');
+  const L = lv ? require('./live').summary(ctx) : null, A = aca ? require('./academy').summary(ctx) : null;
+  return { academy: aca, live: lv, live_now: L && L.live ? { id: L.live.id, title: L.live.title } : null, live_next: L && L.next ? { id: L.next.id, title: L.next.title, starts_at: L.next.starts_at } : null,
+    continue: A && A.continue, started: A ? A.started : 0, completed: A ? A.completed : 0 };
+});
 require('./commerce').register(on);
 require('./whitelabel').register(on);
 require('./cep').register(on);

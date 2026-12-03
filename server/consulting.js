@@ -370,11 +370,15 @@ function register(on) {
   });
 }
 
-// Card do dashboard e Meu Dia da empresa
+// Card do Início da empresa: a consultoria é conduzida pela BOUT (painel BOUT); a empresa vê aqui as prioridades
+// (planos de ação) que o consultor definiu e só segue, marcando o andamento.
 function summary(ctx) {
   const cid = ctx.company.id;
+  const priorities = D.all(`SELECT a.id, a.title, a.why, a.how, a.due_date, a.status, u.name AS owner FROM cns_actions a LEFT JOIN users u ON u.id=a.owner_user_id
+    WHERE a.company_id=? AND a.archived_at IS NULL AND a.status IN ('todo','doing') ORDER BY a.due_date IS NULL, a.due_date, a.created_at LIMIT 10`, cid).map(actOut);
   const next = D.get("SELECT id, mode, topic, starts_at, meeting_url, location FROM cns_meetings WHERE company_id=? AND status='scheduled' AND starts_at >= ? ORDER BY starts_at LIMIT 1", cid, nowLocal().slice(0, 10) + 'T00:00');
-  return { next: next ? { ...next, mode_label: MODES[next.mode] } : null, quota: quota(cid),
+  return { priorities, done_week: D.get("SELECT count(*) n FROM cns_actions WHERE company_id=? AND archived_at IS NULL AND status='done' AND done_at >= ?", cid, new Date(Date.now() - 7 * 864e5).toISOString()).n,
+    next: next ? { ...next, mode_label: MODES[next.mode] } : null, quota: quota(cid),
     requested: D.get("SELECT count(*) n FROM cns_meetings WHERE company_id=? AND status='requested'", cid).n,
     unread: D.get('SELECT count(*) n FROM cns_messages WHERE company_id=? AND from_bout=1 AND read_at IS NULL', cid).n,
     new_deliverables: D.get('SELECT count(*) n FROM cns_deliverables WHERE company_id=? AND archived_at IS NULL AND received_at IS NULL', cid).n,

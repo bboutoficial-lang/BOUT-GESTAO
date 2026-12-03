@@ -112,3 +112,14 @@ test('entregas, mensagens, relatório, histórico e dashboard', async () => {
   assert.ok(h.some(x => x.action === 'minutes' || x.action === 'finish')); assert.ok(h.some(x => x.bout));
   assert.equal((await other.get('/consulting/history')).status, 403, 'outra empresa sem o módulo ativo');
 });
+
+test('Início da empresa mostra as prioridades que o consultor definiu', async () => {
+  const a = (await bout.post(`${BASE}/actions`, { title: 'Revisar preços', due_date: day(-2) })).data.id;
+  let C = (await own.get('/dashboard')).data.data.consulting;
+  const p = C.priorities.find(x => x.id === a);
+  assert.ok(p, 'prioridade aparece no Início'); assert.equal(p.status, 'todo');
+  assert.ok(C.actions_late >= 1);
+  assert.equal((await own.put(`/consulting/actions/${a}`, { status: 'done' })).status, 200);
+  C = (await own.get('/dashboard')).data.data.consulting;
+  assert.ok(!C.priorities.some(x => x.id === a), 'feita sai da lista'); assert.ok(C.done_week >= 1);
+});
