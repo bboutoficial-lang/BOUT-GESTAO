@@ -93,9 +93,9 @@ const MODULES = [
   { key: 'consulting', name: 'BOUT Consulting', icon: 'handshake', category: 'Serviços', status: 'available', deps: ['tasks'],
     description: 'Consultoria BOUT: agenda própria com os consultores, diagnóstico, planejamento estratégico, metas, planos de ação, atas e entregas.',
     features: ['Pedido de reunião online ou presencial, dentro do que o plano inclui', 'Agenda de consultoria separada da agenda da empresa', 'Atas das reuniões registradas pelo consultor', 'Diagnóstico empresarial por área com forças, fraquezas, oportunidades e ameaças', 'Planejamento estratégico com missão, visão, valores e prioridades', 'Metas com indicador, valor atual e progresso', 'Planos de ação (o quê, por quê, como, quem, quando e quanto) que viram tarefas', 'Entregas dos consultores com confirmação de recebimento', 'Mensagens com a equipe BOUT', 'Relatório da consultoria e histórico'] },
-  { key: 'white_label', name: 'White Label', icon: 'badge-check', category: 'Marca', status: 'planned',
-    description: 'Portal público com a sua marca, sem a identificação BOUT.',
-    features: ['Logo e cores próprias', 'Domínio personalizado (futuro)'] },
+  { key: 'white_label', name: 'White Label', icon: 'badge-check', category: 'Marca', status: 'available',
+    description: 'Marca própria: sua logo, nome e cores nas páginas públicas, relatórios e documentos, sem a identificação "Powered by BOUT".',
+    features: ['Logo, nome comercial e cores da Aparência em todas as páginas públicas', 'Agendamento online, portal do paciente, orçamento, cardápio, petshop e página da empresa com a sua marca', 'Remove "Powered by BOUT" das páginas públicas, do menu, dos relatórios e dos documentos', 'Rodapé próprio com e-mail e telefone de atendimento', 'Relatórios e documentos em PDF com a sua logo e o seu rodapé', 'Domínio próprio: pedido registrado para ativação pela BOUT'] },
 ];
 
 // module: null = permissão do núcleo (configurações), sempre disponível
@@ -161,6 +161,7 @@ const PERMISSIONS = [
   ['marketing.approve', 'marketing', 'Aprovar ou pedir ajustes em publicações'],
   ['marketing.spend', 'marketing', 'Lançar investimento e resultados das campanhas'],
   ['live.view', 'live', 'Assistir às lives e gravações da BOUT'],
+  ['white_label.manage', 'white_label', 'Configurar a marca própria (White Label)'],
   ['commerce.view', 'commerce', 'Ver pedidos, anúncios, precificação e relatórios de vendas online'],
   ['commerce.manage', 'commerce', 'Lançar e importar pedidos, expedir, cancelar, registrar devoluções e cuidar dos anúncios'],
   ['commerce.settings', 'commerce', 'Configurar canais de venda, taxas e conectar o Mercado Livre'],

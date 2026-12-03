@@ -57,6 +57,7 @@ on('GET', '/bootstrap', ctx => {
     modules: mods.map(m => ({ key: m.key, name: m.name, icon: m.icon, status: m.status, inPlan: ctx.modules.inPlan.has(m.key), active: ctx.modules.active.has(m.key) })),
     labels: labelsOf(c.id),
     branding: brandingOf(c.id),
+    whiteLabel: (({ hide_bout, report_logo, report_footer }) => ({ hide_bout, report_logo, report_footer }))(require('./whitelabel').effective(c.id)),
     prefs: { nav: prefs(ctx, 'nav'), dashboard: prefs(ctx, 'dashboard') },
     unread: D.get('SELECT count(*) n FROM notifications WHERE company_id=? AND user_id=? AND read_at IS NULL', c.id, ctx.user.id).n,
     units: D.all('SELECT id, name, is_primary FROM units WHERE company_id=? AND archived_at IS NULL ORDER BY is_primary DESC, name', c.id),
@@ -826,6 +827,7 @@ require('./website').register(on);
 require('./academy').register(on);
 require('./live').register(on);
 require('./commerce').register(on);
+require('./whitelabel').register(on);
 
 /* ================= despacho ================= */
 async function handle(req, res, p) {

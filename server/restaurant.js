@@ -300,7 +300,7 @@ async function publicApi(req, res, p) {
       const co = D.get('SELECT name FROM companies WHERE id=?', cid), br = D.get('SELECT b.display_name, b.logo_data, t.tokens_light FROM company_branding b LEFT JOIN themes t ON t.id=b.theme_id WHERE b.company_id=?', cid) || {};
       let primary = null; try { primary = JSON.parse(br.tokens_light || '{}').primary || null; } catch (_) {}
       const items = D.all('SELECT id, category_id, name, description, price_cents, updated_at, (photo_data IS NOT NULL) AS has_photo FROM rst_items WHERE company_id=? AND archived_at IS NULL AND available=1 ORDER BY name COLLATE NOCASE', cid);
-      return send(res, 200, { company: br.display_name || co.name, logo: br.logo_data || null, primary, table: table ? table.name : null, can_order: !!(table && st.qr_orders), can_call: !!table, service_pct: table ? st.service_bp / 100 : 0,
+      return send(res, 200, { footer: require('./whitelabel').footer(cid), company: br.display_name || co.name, logo: br.logo_data || null, primary, table: table ? table.name : null, can_order: !!(table && st.qr_orders), can_call: !!table, service_pct: table ? st.service_bp / 100 : 0,
         categories: D.all('SELECT id, name FROM rst_categories WHERE company_id=? AND archived_at IS NULL ORDER BY sort, name COLLATE NOCASE', cid).filter(c => items.some(i => i.category_id === c.id)),
         items: items.map(i => ({ ...i, photo: i.has_photo ? `/api/public/cardapio-foto/${i.id}?v=${encodeURIComponent(i.updated_at)}` : null, has_photo: undefined, updated_at: undefined })),
         addons: D.all('SELECT id, name, price_cents FROM rst_addons WHERE company_id=? AND archived_at IS NULL ORDER BY name COLLATE NOCASE', cid) });

@@ -303,7 +303,7 @@ async function publicApi(req, res, p) {
     if (req.method === 'GET') {
       const br = D.get('SELECT b.logo_data, t.tokens_light FROM company_branding b LEFT JOIN themes t ON t.id=b.theme_id WHERE b.company_id=?', l.company_id) || {};
       let primary = null; try { primary = JSON.parse(br.tokens_light || '{}').primary || null; } catch (_) {}
-      return send(res, 200, { company, logo: br.logo_data || null, primary, patient: String(l.patient).split(' ')[0], template: l.template_name, questions, terms: terms(company), needs_consent: !activeConsent(l.company_id, l.patient_id) });
+      return send(res, 200, { footer: require('./whitelabel').footer(l.company_id), company, logo: br.logo_data || null, primary, patient: String(l.patient).split(' ')[0], template: l.template_name, questions, terms: terms(company), needs_consent: !activeConsent(l.company_id, l.patient_id) });
     }
     if (req.method !== 'POST') fail(405, 'Método não permitido');
     rateLimit('pubanam-post:' + ip, 10, 15 * 6e4);

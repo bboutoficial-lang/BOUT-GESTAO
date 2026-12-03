@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.32.0] · 03/12/2026 · White Label
+### Adicionado
+- Módulo **White Label** (`#/marca`, "Marca própria", plano ENTERPRISE). Migration `035_white_label`; permissão `white_label.manage` (dono e administrador).
+- Remove "Powered by BOUT" das páginas públicas (agendamento, portal do paciente, anamnese, orçamento, cardápio, petshop, acompanhamento do pet e página da empresa), do menu do app e dos PDFs de relatórios e documentos.
+- Rodapé próprio nas páginas públicas (texto, e-mail e telefone de atendimento), com prévia; relatórios e documentos em PDF com a logo e o rodapé da empresa.
+- Domínio próprio: pedido registrado e listado no Painel BOUT para ativação manual (nada é ativado automaticamente).
+- Sem o módulo ativo (ou com mensalidade em atraso), a identificação BOUT volta sozinha; a configuração fica guardada.
+### Alterado
+- Painel BOUT: o botão **Plano** agora funciona também para empresas com assinatura recorrente no Asaas. O acesso muda na hora; a mensalidade no cartão nunca sobe pelo painel (sem cobrança extra sem aceite da empresa) e só baixa quando o novo plano mensal é mais barato.
+- Aparência e identidade: texto atualizado sobre onde a identidade aparece.
+
 ## [0.31.0] · 03/12/2026 · BOUT Commerce
 ### Adicionado
 - Módulo **BOUT Commerce** (`#/vendas-online`, plano GROWTH, depende do BOUT Stock). Migration `034_commerce`; permissões `commerce.view` (gestor, comercial, estoquista, marketing), `commerce.manage` (gestor, estoquista) e `commerce.settings` (dono e administrador).

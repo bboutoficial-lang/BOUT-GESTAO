@@ -2,7 +2,7 @@
 // por profissional), com períodos prontos, comparação com o período anterior, escolha de colunas,
 // relatórios personalizados salvos e exportação em PDF (impressão) e Excel (.xlsx gerado no navegador).
 import { get, post, put } from '../api.js';
-import { $, $$, esc, icon, empty, errorBox, skeleton, modal, toast, toastError, busy, opts, badge, fmtDateFull, localToday, confirmDialog } from '../ui.js';
+import { $, $$, esc, icon, empty, errorBox, skeleton, modal, toast, toastError, busy, opts, badge, fmtDateFull, localToday, confirmDialog , printLogo, printFooter } from '../ui.js';
 
 const brl = c => (c === null || c === undefined ? '—' : (c / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }));
 const fmt = (v, type) => (v === null || v === undefined ? '—' : type === 'money' ? brl(v) : type === 'int' ? Number(v).toLocaleString('pt-BR') : type === 'pct' ? `${Number(v).toLocaleString('pt-BR')}%` : String(v));
@@ -66,10 +66,10 @@ function printReport(R, cols, company) {
   const w = window.open('', '_blank'); if (!w) return toastError(new Error('Permita pop-ups para exportar o PDF'));
   w.document.write(`<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>${esc(R.name)}</title><style>body{font:13px/1.5 system-ui,sans-serif;color:#111;margin:32px}h1{font-size:19px;margin:0}.muted{color:#666}
     table{width:100%;border-collapse:collapse;margin-top:16px}th,td{padding:6px 8px;border-bottom:1px solid #ddd;text-align:left}th{font-size:12px;color:#555}td.r,th.r{text-align:right}tfoot td{font-weight:700;border-bottom:0}@media print{body{margin:0}}</style></head><body>
-    <h1>${esc(R.name)}</h1><div class="muted">${esc(company)} · ${fmtDateFull(R.from)} a ${fmtDateFull(R.to)}${R.prev ? ` · comparado com ${fmtDateFull(R.prev.from)} a ${fmtDateFull(R.prev.to)}` : ''}</div>${R.note ? `<div class="muted">${esc(R.note)}</div>` : ''}
+    ${printLogo()}<h1>${esc(R.name)}</h1><div class="muted">${esc(company)} · ${fmtDateFull(R.from)} a ${fmtDateFull(R.to)}${R.prev ? ` · comparado com ${fmtDateFull(R.prev.from)} a ${fmtDateFull(R.prev.to)}` : ''}</div>${R.note ? `<div class="muted">${esc(R.note)}</div>` : ''}
     <table><thead><tr>${cols.map(c => `<th class="${c.type === 'text' ? '' : 'r'}">${esc(c.label)}</th>`).join('')}</tr></thead><tbody>${R.rows.map(r => `<tr>${cols.map(c => `<td class="${c.type === 'text' ? '' : 'r'}">${esc(fmt(r[c.k], c.type))}</td>`).join('')}</tr>`).join('')}</tbody>
     <tfoot><tr>${cols.map((c, i) => `<td class="${i ? 'r' : ''}">${i === 0 ? 'Total' : (c.type === 'money' || c.type === 'int') ? esc(fmt(R.totals[c.k], c.type)) : ''}</td>`).join('')}</tr></tfoot></table>
-    <p class="muted" style="margin-top:24px">Gerado no BOUT Business em ${new Date().toLocaleString('pt-BR')}</p></body></html>`);
+    <p class="muted" style="margin-top:24px">${printFooter()}</p></body></html>`);
   w.document.close(); w.focus(); setTimeout(() => w.print(), 300);
 }
 

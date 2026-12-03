@@ -311,7 +311,7 @@ const petOn = cid => !!D.get("SELECT 1 FROM company_modules m JOIN companies c O
 function brandOf(cid) {
   const co = D.get('SELECT name FROM companies WHERE id=?', cid), br = D.get('SELECT b.display_name, b.logo_data, t.tokens_light FROM company_branding b LEFT JOIN themes t ON t.id=b.theme_id WHERE b.company_id=?', cid) || {};
   let primary = null; try { primary = JSON.parse(br.tokens_light || '{}').primary || null; } catch (_) {}
-  return { company: br.display_name || co.name, logo: br.logo_data || null, primary };
+  return { footer: require('./whitelabel').footer(cid), company: br.display_name || co.name, logo: br.logo_data || null, primary };
 }
 function img(res, data) {
   const [, type, b64] = data.match(/^data:(image\/[a-z]+);base64,(.*)$/);

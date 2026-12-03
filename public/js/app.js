@@ -1,6 +1,6 @@
 // Shell do aplicativo: navegação, rotas, busca universal, notificações, ações rápidas e troca de empresa.
 import { api, get, post, put } from './api.js';
-import { $, $$, esc, icon, BOUT_MARK, toast, toastError, fmtRel, modal, skeleton, errorBox, empty } from './ui.js';
+import { $, $$, esc, icon, BOUT_MARK, setPrintBrand, toast, toastError, fmtRel, modal, skeleton, errorBox, empty } from './ui.js';
 import { applyBranding, applyDefault } from './theme.js';
 
 /* ---------- rotas ---------- */
@@ -42,6 +42,7 @@ export const ROUTES = [
   { path: 'academia-bout', title: 'Cursos BOUT (catálogo)', icon: 'graduation-cap', admin: true, load: () => import('./pages/academia.js') },
   { path: 'live', title: 'Lives', icon: 'radio', module: 'live', perm: 'live.view', load: () => import('./pages/live.js') },
   { path: 'live-bout', title: 'Lives BOUT (agenda)', icon: 'radio', admin: true, load: () => import('./pages/live.js') },
+  { path: 'marca', title: 'Marca própria', icon: 'badge-check', module: 'white_label', perm: 'white_label.manage', load: () => import('./pages/marca.js') },
   { path: 'consultoria-bout', title: 'Consultoria BOUT', icon: 'handshake', admin: true, load: () => import('./pages/consultoria.js') },
 ];
 const MAIN_NAV = ['inicio', 'meu-dia', 'atendimento', 'agenda', 'clientes', 'crm', 'tarefas', 'projetos', 'marketing', 'site', 'os', 'saude', 'barbearia', 'pet', 'restaurante', 'pessoas', 'pdv', 'vendas-online', 'estoque', 'financeiro', 'relatorios', 'automacoes', 'documentos', 'juridico', 'contabil', 'consultoria', 'academia', 'live', 'ia'];
@@ -68,6 +69,7 @@ function defaultRoute() { if (S.boot && S.boot.blocked && can('billing.manage'))
 export async function loadBoot() {
   S.boot = await get('/bootstrap');
   if (S.boot.branding) applyBranding(S.boot.branding); else applyDefault();
+  setPrintBrand({ ...(S.boot.whiteLabel || {}), logo: S.boot.branding && S.boot.branding.logo });
   return S.boot;
 }
 export async function refresh(rerender = true) {
@@ -148,9 +150,9 @@ export function renderShell() {
         <div class="sb-sec">Menu</div>${nav.map(r => item(r)).join('') || '<p class="hint" style="padding:0 10px">Nenhum módulo liberado para você.</p>'}
       </nav>
       <div class="sb-foot">
-        ${['modulos', 'configuracoes', 'ajuda', 'admin', 'consultoria-bout', 'juridico-pro', 'contabil-pro', 'academia-bout', 'live-bout'].map(routeBy).filter(routeOk).map(r => item(r, { fav: false })).join('')}
+        ${['modulos', 'configuracoes', 'marca', 'ajuda', 'admin', 'consultoria-bout', 'juridico-pro', 'contabil-pro', 'academia-bout', 'live-bout'].map(routeBy).filter(routeOk).map(r => item(r, { fav: false })).join('')}
         <button class="nav-item btnlike" id="orgBtn" title="Organizar menu">${icon('sliders')}<span class="nl">Organizar menu</span></button>
-        <div class="pw">${BOUT_MARK}<span>Powered by BOUT</span></div>
+        ${S.boot.whiteLabel && S.boot.whiteLabel.hide_bout ? '' : `<div class="pw">${BOUT_MARK}<span>Powered by BOUT</span></div>`}
       </div>
     </aside>
     <div class="sb-scrim" id="sbScrim"></div>

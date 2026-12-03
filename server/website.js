@@ -61,7 +61,7 @@ function pageData(cid, content) {
   const mods = companyModules(cid).active, b = brand(cid);
   let booking = null;
   if (content.show_booking && mods.has('schedule')) { const st = D.get('SELECT slug, public_enabled FROM sch_settings WHERE company_id=?', cid); if (st && st.slug && st.public_enabled) booking = '/agendar/' + st.slug; }
-  return { ...content, company: b.company, logo: b.logo, primary: b.primary, booking, show_booking: !!booking, captcha: captcha.enabled() };
+  return { ...content, footer: require('./whitelabel').footer(cid), company: b.company, logo: b.logo, primary: b.primary, booking, show_booking: !!booking, captcha: captcha.enabled() };
 }
 
 /* ---------- API pública ---------- */

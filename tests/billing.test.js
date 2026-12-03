@@ -155,7 +155,16 @@ test('cobrança única criada pela BOUT e confirmada pela conciliação', async 
   assert.equal(ov.metrics.one_time_month_cents >= 0, true);
   assert.ok(ov.companies.length >= 2);
   assert.equal(ov.companies.find(x => x.id === co).recurring, 1);
-  assert.equal((await own.put(`/admin/companies/${co}/plan`, { planId: 'start' })).status, 409, 'recorrente: troca só pela empresa');
+  // recorrente: o acesso muda na hora; a mensalidade nunca sobe pelo painel, só baixa para um plano mais barato
+  const orig = ov.companies.find(x => x.id === co).plan_id, sub0 = Object.values(fake.subs)[0], v0 = sub0.value;
+  let rp = await own.put(`/admin/companies/${co}/plan`, { planId: 'enterprise' });
+  assert.equal(rp.status, 200); assert.equal(rp.data.price_lowered, false); assert.equal(sub0.value, v0, 'valor no cartão não sobe');
+  assert.equal((await own.get('/admin/overview')).data.companies.find(x => x.id === co).plan_id, 'enterprise');
+  assert.equal((await own.put(`/admin/companies/${co}/plan`, { planId: orig })).status, 200);
+  if (orig !== 'start') {
+    rp = await own.put(`/admin/companies/${co}/plan`, { planId: 'start' });
+    assert.equal(rp.data.price_lowered, true); assert.equal(sub0.value, 298.12, 'mensalidade reduzida no Asaas');
+  }
 });
 
 test('cancelamento mantém acesso até o fim do período e a rotina encerra depois', async () => {

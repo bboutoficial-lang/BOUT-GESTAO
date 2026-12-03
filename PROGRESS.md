@@ -57,6 +57,8 @@ Atualizado em 02/12/2026 (etapa 2 + ajuste do primeiro acesso).
 - [x] **BOUT Academy** (03/12/2026): cursos BOUT por plano e treinamentos internos, videoaulas YouTube/Vimeo, trilhas, materiais, progresso, histórico, favoritos, avaliações e acompanhamento da equipe. v0.29.0
 - [x] **BOUT Live** (03/12/2026): agenda de lives da BOUT por plano, ao vivo só com início manual e link real (expira sozinho), avisos aos assinantes, transmissão e gravações incorporadas, histórico. v0.30.0
 - [x] **BOUT Commerce** (03/12/2026): canais com taxas, anúncios com margem, pedidos com custos e lucro real, expedição, cancelamentos e devoluções, baixa no estoque e repasse no Finance, precificação, importação por planilha, relatórios e ranking; Mercado Livre com conexão oficial e sincronização (aguarda as chaves do app da BOUT). v0.31.0
+- [x] **White Label** (03/12/2026): marca própria nas páginas públicas, no menu e nos PDFs, sem "Powered by BOUT"; rodapé com contato; domínio próprio registrado para ativação manual. Painel BOUT troca o plano também de assinaturas recorrentes (sem aumentar a mensalidade). v0.32.0
+- [x] **Todos os módulos do catálogo prontos** (nenhum em desenvolvimento)
 - [x] Rotinas automáticas: conciliação, mensalidades, fim de assinatura, lembretes, avisos de tarefas, backup diário, limpeza; deploy automático e `/healthz`
 
 \* Dependem de `RESEND_API_KEY` e `MAIL_FROM`. Sem isso, a tela informa que o envio não está configurado e os convites geram link para copiar.
@@ -67,6 +69,7 @@ Atualizado em 02/12/2026 (etapa 2 + ajuste do primeiro acesso).
 - [ ] BOUT Inbox: para o WhatsApp funcionar, a empresa precisa criar o app na Meta e colar as chaves em Atendimento › Configurar (WA_VERIFY_TOKEN já existe no servidor). E-mail, Instagram/Messenger e mensagens de modelo (após 24 h): futuro
 - [ ] BOUT Legal: depende de a BOUT cadastrar advogados parceiros (cada um com conta no BOUT). Avisos ao profissional só aparecem na área dele (sem e-mail até o Resend)
 - [ ] BOUT Commerce: Mercado Livre só depois de a BOUT criar o app no Mercado Livre e colocar `ML_CLIENT_ID`/`ML_CLIENT_SECRET` no Render (URL de retorno: `/api/public/commerce/ml/callback`). Frete real do ML e importação de anúncios ainda são manuais. Shopee, Amazon e TikTok Shop: só manual/planilha
+- [ ] White Label: domínio próprio é ativado manualmente pela equipe BOUT (DNS + Render)
 - [ ] BOUT Website: domínio próprio (apontamento DNS + certificado) ainda não automático
 - [ ] BOUT Academy: o catálogo da BOUT depende de a equipe BOUT gravar e cadastrar os cursos (nenhum conteúdo de exemplo foi criado)
 - [ ] Provedor de e-mail não configurado (nada é enviado até configurar; a confirmação por e-mail da página de agendamento depende disso). Lembretes automáticos por WhatsApp dependem da API oficial do WhatsApp (hoje: botão que abre o WhatsApp com a mensagem pronta)

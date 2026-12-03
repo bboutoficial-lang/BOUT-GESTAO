@@ -494,7 +494,7 @@ async function publicApi(req, res, p) {
     if (req.method === 'GET' && !act) {
       const br = D.get('SELECT b.display_name, b.logo_data, t.tokens_light FROM company_branding b LEFT JOIN themes t ON t.id=b.theme_id WHERE b.company_id=?', cid) || {};
       let primary = null; try { primary = JSON.parse(br.tokens_light || '{}').primary || null; } catch (_) {}
-      return send(res, 200, { company: br.display_name || s.company, title: s.title || br.display_name || s.company, intro: s.intro, logo: br.logo_data || null, primary,
+      return send(res, 200, { footer: require('./whitelabel').footer(cid), company: br.display_name || s.company, title: s.title || br.display_name || s.company, intro: s.intro, logo: br.logo_data || null, primary,
         max_days_ahead: s.max_days_ahead, today: todayLocal(), services: pubServices(cid).map(x => ({ ...x, resources: pubResources(cid, x.id) })), captcha: captcha.enabled() });
     }
     if (req.method === 'GET' && act === '/slots') {

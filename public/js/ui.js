@@ -174,4 +174,9 @@ export const opts = (list, sel) => list.map(([v, t]) => `<option value="${esc(v)
 
 export const PRIORITY = { urgent: ['Urgente', 'destructive'], high: ['Alta', 'warning'], medium: ['Média', 'neutral'], low: ['Baixa', 'muted'] };
 export const STATUS = { open: 'Aberta', in_progress: 'Em andamento', done: 'Concluída', canceled: 'Cancelada' };
+// Identidade dos PDFs (relatórios e documentos): White Label troca "Gerado no BOUT Business" pela marca da empresa
+let PB = {};
+export const setPrintBrand = b => { PB = b || {}; };
+export const printLogo = () => (PB.hide_bout && PB.report_logo && PB.logo && /^data:image\/(png|jpeg|webp|svg\+xml);base64,/.test(PB.logo) ? `<img src="${esc(PB.logo)}" alt="" style="max-height:44px;max-width:180px;display:block;margin-bottom:12px">` : '');
+export const printFooter = () => { const d = new Date().toLocaleString('pt-BR'); return PB.hide_bout ? `${PB.report_footer ? esc(PB.report_footer) + ' · ' : ''}Gerado em ${d}` : `Gerado no BOUT Business em ${d}`; };
 export const badge = (text, tone = 'neutral') => `<span class="badge ${tone}">${esc(text)}</span>`;

@@ -322,3 +322,8 @@ Todo texto clínico fica em colunas `*_enc` (AES-256-GCM, chave derivada de `APP
 | `cm_orders` | `company_id` | Pedido: número, canal, nº no canal, origem (manual, planilha, Mercado Livre), cliente, data, situação, valores da venda e custos (centavos), envio, motivo de cancelamento/devolução, baixa no estoque, conta a receber |
 | `cm_order_items` | `company_id` | Itens: anúncio, produto, título, SKU, quantidade, preço e custo unitário (custo médio no momento) |
 | `cm_oauth_states` | `company_id` | Estado temporário (15 min) da conexão com o Mercado Livre |
+
+## White Label (migration 035)
+| Tabela | Escopo | Conteúdo |
+|---|---|---|
+| `wl_settings` | `company_id` | Remover identificação BOUT, rodapé das páginas públicas (texto, e-mail, telefone), logo e rodapé dos PDFs, domínio próprio pedido e data do pedido |

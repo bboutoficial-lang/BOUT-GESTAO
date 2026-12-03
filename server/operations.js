@@ -378,7 +378,7 @@ function pubView(o) {
   const br = D.get('SELECT b.display_name, b.logo_data, t.tokens_light FROM company_branding b LEFT JOIN themes t ON t.id=b.theme_id WHERE b.company_id=?', o.company_id) || {};
   let primary = null; try { primary = JSON.parse(br.tokens_light || '{}').primary || null; } catch (_) {}
   const c = D.get('SELECT name FROM customers WHERE id=?', o.customer_id) || {}, t = totals(o.id, o.discount_cents);
-  return { company: br.display_name || o.company, logo: br.logo_data || null, primary, number: o.number, title: o.title, equipment: o.equipment, reported: o.reported, diagnosis: o.diagnosis,
+  return { footer: require('./whitelabel').footer(o.company_id), company: br.display_name || o.company, logo: br.logo_data || null, primary, number: o.number, title: o.title, equipment: o.equipment, reported: o.reported, diagnosis: o.diagnosis,
     customer: c.name, status: o.status, status_label: STATUS[o.status], due_date: o.due_date, quote_valid_until: o.quote_valid_until, expired: !!(o.quote_valid_until && o.quote_valid_until < today()),
     items: D.all('SELECT kind, description, qty_m, price_cents FROM ops_items WHERE order_id=? AND archived_at IS NULL ORDER BY position, rowid', o.id),
     photos: D.all("SELECT name, mime, data FROM ops_attachments WHERE order_id=? AND is_public=1 AND archived_at IS NULL AND mime LIKE 'image/%' ORDER BY created_at LIMIT 12", o.id),

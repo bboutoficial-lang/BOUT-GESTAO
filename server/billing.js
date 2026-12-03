@@ -261,7 +261,20 @@ function register(on) {
     const b = await readJson(req);
     const plan = D.get('SELECT * FROM plans WHERE id=?', String(b.planId || '')); if (!plan) fail(400, 'Plano inválido');
     const sub = subOf(P.id); if (!sub) fail(404, 'Empresa não encontrada');
-    if (sub.gateway_subscription_id && !sub.canceled_at) fail(409, 'Esta empresa tem assinatura recorrente. A troca deve ser feita pela própria empresa em Plano e pagamentos.');
+    if (sub.gateway_subscription_id && !sub.canceled_at) {
+      // Assinatura recorrente: o acesso muda na hora. A mensalidade no cartão nunca sobe por aqui (sem cobrança extra
+      // sem o aceite da empresa); só baixa quando o novo plano é mais barato (mensal). Subir o valor: a empresa troca em Plano e pagamentos.
+      const cur = D.get('SELECT * FROM plans WHERE id=?', sub.plan_id);
+      const lower = (sub.cycle || 'monthly') === 'monthly' && plan.price_cents != null && cur && cur.price_cents != null && plan.price_cents < cur.price_cents;
+      if (lower) await gw.updateSubscription(sub.gateway_subscription_id, { cents: plan.price_cents, description: `${plan.name} · BOUT Business · ${(D.get('SELECT name FROM companies WHERE id=?', P.id) || {}).name || ''}`.slice(0, 300) });
+      D.tx(() => {
+        D.run('UPDATE subscriptions SET plan_id=?, pending_plan_id=NULL, updated_at=? WHERE id=?', plan.id, D.now(), sub.id);
+        D.run(`UPDATE charges SET plan_id=?, description=?${lower ? ', amount_cents=' + Number(plan.price_cents) : ''}, updated_at=? WHERE company_id=? AND kind='subscription' AND status IN ('pending','overdue')`,
+          plan.id, `${sub.cycle === 'yearly' ? 'Anuidade' : 'Mensalidade'} ${plan.name}`, D.now(), P.id);
+        audit.log({ companyId: P.id, userId: ctx.user.id, action: 'admin_plan', entity: 'subscription', entityId: sub.id, ip: ipOf(req), changes: { plan: [sub.plan_id, plan.id], recurring: true, price_lowered: lower } });
+      });
+      return { ok: true, recurring: true, price_lowered: lower };
+    }
     D.run("UPDATE subscriptions SET plan_id=?, status='manual', updated_at=? WHERE id=?", plan.id, D.now(), sub.id);
     audit.log({ companyId: P.id, userId: ctx.user.id, action: 'admin_plan', entity: 'subscription', entityId: sub.id, ip: ipOf(req), changes: { plan: [sub.plan_id, plan.id] } });
     return { ok: true };

@@ -2,7 +2,7 @@
 // prazos, situação e PDF; modelos reutilizáveis com variáveis; arquivos (PDF, imagens, Word, Excel).
 // Assinatura eletrônica ainda não está integrada: o PDF é assinado fora e a assinatura é registrada aqui.
 import { get, post, put } from '../api.js';
-import { $, $$, esc, icon, empty, errorBox, skeleton, drawer, modal, toast, toastError, busy, opts, badge, fmtDateFull, fmtDateTime, confirmDialog } from '../ui.js';
+import { $, $$, esc, icon, empty, errorBox, skeleton, drawer, modal, toast, toastError, busy, opts, badge, fmtDateFull, fmtDateTime, confirmDialog , printLogo, printFooter } from '../ui.js';
 
 const brl = c => (c === null || c === undefined ? '—' : (c / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }));
 function parseMoney(v) {
@@ -38,12 +38,12 @@ function printDoc(d, body, version) {
   w.document.write(`<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>${esc(d.kind_label)} nº ${d.number} · ${esc(d.title)}</title><style>body{font:14px/1.6 system-ui,sans-serif;color:#111;margin:40px}
     header{display:flex;justify-content:space-between;gap:20px;border-bottom:1px solid #ddd;padding-bottom:12px;margin-bottom:20px}h1{font-size:20px;margin:0}.muted{color:#666;font-size:12.5px}pre{white-space:pre-wrap;font:inherit;margin:0}
     .sign{display:flex;gap:40px;margin-top:70px}.sign div{flex:1;border-top:1px solid #111;padding-top:6px;text-align:center;font-size:13px}footer{margin-top:40px;color:#888;font-size:11px}@media print{body{margin:0}}</style></head><body>
-    <header><div><h1>${esc(co.name || '')}</h1>${co.legal_name ? `<div class="muted">${esc(co.legal_name)}${co.cpf_cnpj ? ' · ' + esc(fmtDoc(co.cpf_cnpj)) : ''}</div>` : ''}</div>
+    <header><div>${printLogo()}<h1>${esc(co.name || '')}</h1>${co.legal_name ? `<div class="muted">${esc(co.legal_name)}${co.cpf_cnpj ? ' · ' + esc(fmtDoc(co.cpf_cnpj)) : ''}</div>` : ''}</div>
       <div style="text-align:right"><b>${esc(d.kind_label)} nº ${d.number}</b><div class="muted">Versão ${version}${d.due_date ? ` · Prazo: ${fmtDateFull(d.due_date)}` : ''}${d.value_cents != null ? ` · Valor: ${brl(d.value_cents)}` : ''}</div></div></header>
     <h2 style="font-size:17px;margin:0 0 14px">${esc(d.title)}</h2><pre>${esc(body)}</pre>
     ${d.kind === 'contract' || d.kind === 'proposal' ? `<div class="sign"><div>${esc(co.legal_name || co.name || '')}</div><div>${esc(cu ? cu.name : 'Contratante')}${cu && cu.document ? '<br>' + esc(cu.document) : ''}</div></div>` : ''}
     ${d.status === 'signed' ? `<p class="muted" style="margin-top:20px">Assinatura registrada em ${fmtDateFull(d.signed_at)}: ${esc(d.signed_note || '')}</p>` : ''}
-    <footer>Gerado no BOUT Business em ${new Date().toLocaleString('pt-BR')}</footer></body></html>`);
+    <footer>${printFooter()}</footer></body></html>`);
   w.document.close(); w.focus(); setTimeout(() => w.print(), 300);
 }
 const varsHelp = S => `<details class="full"><summary class="hint" style="cursor:pointer">Variáveis que você pode usar no texto</summary><div class="chips" style="margin-top:8px">${S.vars.map(([k, l]) => `<button type="button" class="badge neutral" data-var="${k}" title="${esc(l)}" style="cursor:pointer;border:0">{{${k}}}</button>`).join('')}</div><p class="hint" style="margin:6px 0 0">Ao criar o documento, as variáveis viram os dados do cliente e da empresa. O que não estiver cadastrado fica com uma linha em branco para preencher.</p></details>`;

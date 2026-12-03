@@ -304,7 +304,7 @@ async function publicApi(req, res, p) {
     const br = D.get('SELECT b.display_name, b.logo_data, t.tokens_light FROM company_branding b LEFT JOIN themes t ON t.id=b.theme_id WHERE b.company_id=?', pt.company_id) || {};
     let primary = null; try { primary = JSON.parse(br.tokens_light || '{}').primary || null; } catch (_) {}
     const t = today(), finOn = D.get("SELECT 1 FROM company_modules WHERE company_id=? AND module_key='finance' AND enabled=1", pt.company_id);
-    return send(res, 200, { company: br.display_name || pt.company, logo: br.logo_data || null, primary, patient: String(pt.name).split(' ')[0],
+    return send(res, 200, { footer: require('./whitelabel').footer(pt.company_id), company: br.display_name || pt.company, logo: br.logo_data || null, primary, patient: String(pt.name).split(' ')[0],
       upcoming: D.all("SELECT a.starts_at, a.status, r.name AS professional, sv.name AS service FROM sch_appointments a JOIN sch_resources r ON r.id=a.resource_id LEFT JOIN sch_services sv ON sv.id=a.service_id WHERE a.company_id=? AND a.customer_id=? AND a.status IN ('scheduled','confirmed') AND substr(a.starts_at,1,10) >= ? ORDER BY a.starts_at LIMIT 20", pt.company_id, pt.customer_id, t),
       packages: D.all("SELECT name, total_sessions, used_sessions, valid_until FROM hlt_packages WHERE patient_id=? AND status='active' ORDER BY created_at", pt.id),
       returns: D.all("SELECT due_date, reason FROM hlt_returns WHERE patient_id=? AND status='pending' ORDER BY due_date LIMIT 10", pt.id),
