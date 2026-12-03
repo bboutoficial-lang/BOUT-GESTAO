@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.42.0] · 03/12/2026 · Funcionário IA remarca, cancela e sabe na hora o que muda no app e no site
+### Adicionado
+- **Remarcar pelo WhatsApp**: o cliente escolhe qual horário (opções), o novo horário (opções) e confirma; a troca é feita numa operação só (se o novo horário não estiver livre, o antigo continua marcado). O profissional é avisado no sino e a ação aparece em "O que ele fez".
+- **Cancelar** segue o mesmo passo a passo com confirmação ("Sim, cancelar" / "Não, manter").
+- **Dados ao vivo** em cada resposta: página de agendamento online (se publicada), site da empresa publicado no BOUT Website (descrição, serviços e preços, produtos, horários, endereço, contatos) e, na conta da própria BOUT, os planos, preços e módulos do site boutbusiness.com.br. O que é alterado no app ou no site vale já na mensagem seguinte e prevalece sobre o texto escrito em "O que ele precisa saber".
+- Conversa sem cliente ligado é ligada pelo mesmo WhatsApp do cadastro (ex.: quem marcou pela página de agendamento), para a IA ver, remarcar e cancelar os horários dele.
+### Alterado
+- Apresentação: "Olá! Sou Bianca, da BOUT." Se o cliente perguntar, ela diz que é a assistente virtual da empresa (nunca diz que é uma pessoa).
+### Corrigido
+- A IA parava de responder quando o cliente tocava em "Falar com uma pessoa" e logo depois em outra opção do menu. Agora, se ninguém da equipe respondeu ainda, ela volta a atender ao tocar em outra opção (a conversa registra o motivo). Pausa feita por uma pessoa da equipe continua valendo.
+- Mensagem que chegava enquanto a IA ainda estava escrevendo a resposta ficava sem resposta. Agora ela é respondida em seguida.
 ## [0.41.8] · 03/12/2026 · Apresentação garantida antes do menu
 ### Corrigido
 - Quando a IA mandava só o menu na primeira resposta, o cliente não via a apresentação. Agora o BOUT coloca a apresentação ("Olá! Sou ..., assistente virtual da ...") antes do menu na primeira resposta da conversa, também no "Testar sem risco".

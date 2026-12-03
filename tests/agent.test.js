@@ -34,6 +34,12 @@ async function anthropic(req, r) {
   const tool = (name, input) => json(200, { stop_reason: 'tool_use', usage, content: [{ type: 'tool_use', id: 'tu' + AI.calls.length, name, input }] });
   const say = t => json(200, { stop_reason: 'end_turn', usage, content: [{ type: 'text', text: t }] });
   if (/falha/.test(text)) return json(500, { error: { message: 'overloaded' } });
+  if (/devagar/.test(text)) { await new Promise(x => setTimeout(x, 900)); return say('Respondendo a primeira.'); }
+  if (/remarcar/i.test(text)) {
+    if (rounds === 0) return tool('meus_agendamentos', {});
+    if (rounds === 1) { const ag = JSON.parse(b.messages[b.messages.length - 1].content[0].content).agendamentos; return tool('remarcar_agendamento', { agendamento_id: ag[0].id, data: AI.day, hora: '11:00' }); }
+    if (rounds === 2) { AI.resched = JSON.parse(b.messages[b.messages.length - 1].content[0].content); return say('Remarcado para as 11:00!'); }
+  }
   if (/marcar/i.test(text)) return rounds === 0 ? tool('marcar_horario', { servico_id: AI.svc, data: AI.day, hora: '10:00', nome_cliente: 'Ana Souza' })
     : rounds === 1 ? tool('encerrar_atendimento', { resumo: `Corte em ${AI.day} às 10:00, R$ 50,00` }) : say('Prontinho, Ana! Seu horário está marcado.');
   if (/pessoa/i.test(text)) return rounds === 0 ? tool('passar_para_equipe', { motivo: 'Cliente pediu uma pessoa' }) : say('Vou chamar alguém da equipe para te ajudar.');
@@ -122,7 +128,7 @@ test('questionário: menu configurável, opções em botões/lista no WhatsApp e
   assert.equal((await own.put('/agent/settings', { menu: 'Agendar\nUma opção comprida demais aqui' })).status, 400, 'até 24 letras');
   assert.equal((await own.put('/agent/settings', { menu: 'Agendar apresentação\r\n\r\n  Planos e preços \nFalar com uma pessoa' })).status, 200);
   assert.equal((await own.get('/agent')).data.settings.menu, 'Agendar apresentação\nPlanos e preços\nFalar com uma pessoa');
-  const P = '5511955554444';
+  const P = '5511900007777';
   await hook(P, 'wamid.Q1', 'Oi, quero ver o menu', 'Caio');
   const btn = await waitFor(() => textsTo(P).find(m => m.type === 'interactive'));
   assert.equal(btn.interactive.type, 'button'); assert.deepEqual(btn.interactive.action.buttons.map(b => b.reply.title), ['Agendar apresentação', 'Planos e preços', 'Falar com uma pessoa']);
@@ -151,10 +157,62 @@ test('questionário: menu configurável, opções em botões/lista no WhatsApp e
   assert.equal(t.status, 200); assert.deepEqual(t.data.options, ['Agendar apresentação', 'Planos e preços', 'Falar com uma pessoa']); assert.match(t.data.reply, /Como posso te ajudar\?$/);
   // IA manda só as opções na primeira resposta: a apresentação entra antes; depois, não
   const t1 = await own.post('/agent/test', { messages: [{ role: 'user', content: 'só opções' }] });
-  assert.equal(t1.data.reply, 'Olá! Sou Bia, assistente virtual da Studio AG.\n\nComo posso te ajudar?');
+  assert.equal(t1.data.reply, 'Olá! Sou Bia, da Studio AG.\n\nComo posso te ajudar?');
   const t2 = await own.post('/agent/test', { messages: [{ role: 'user', content: 'oi' }, { role: 'assistant', content: 'Olá!' }, { role: 'user', content: 'só opções' }] });
   assert.equal(t2.data.reply, 'Como posso te ajudar?');
   await waitFor(async () => { const x = await convOf(P); return x && aiMsgs(x).length >= 3 && x; });
+});
+
+test('tocou "Falar com uma pessoa" e depois outra opção: a IA volta a atender; com a equipe respondendo, não volta', async () => {
+  const P = '5511966665555';
+  await hook(P, 'wamid.R1', 'mostra o menu', 'Rita');
+  await waitFor(() => textsTo(P).find(m => m.type === 'interactive'));
+  await hook(P, 'wamid.R2', { type: 'interactive', interactive: { type: 'button_reply', button_reply: { id: 'op3', title: 'Falar com uma pessoa' } } }, 'Rita');
+  let d = await waitFor(async () => { const x = await convOf(P); return x && x.conversation.ai_paused && x; });
+  const n = aiMsgs(d).length;
+  await hook(P, 'wamid.R3', { type: 'interactive', interactive: { type: 'button_reply', button_reply: { id: 'op2', title: 'Planos e preços' } } }, 'Rita');
+  d = await waitFor(async () => { const x = await convOf(P); return x && aiMsgs(x).length > n && x; });
+  assert.equal(d.conversation.ai_paused, 0, 'voltou a atender');
+  assert.ok(d.messages.some(m => m.direction === 'event' && m.body.includes('voltou a atender')));
+  // Escrever algo que não é opção, ou depois que a equipe respondeu: continua com a equipe
+  await hook(P, 'wamid.R4', 'quero falar com uma pessoa', 'Rita');
+  await waitFor(async () => { const x = await convOf(P); return x && x.conversation.ai_paused && x; });
+  assert.equal((await own.post(`/inbox/conversations/${d.conversation.id}/messages`, { body: 'Oi Rita, aqui é a Dona.' })).status, 200);
+  const m = aiMsgs((await convOf(P))).length;
+  await hook(P, 'wamid.R5', { type: 'interactive', interactive: { type: 'button_reply', button_reply: { id: 'op2', title: 'Planos e preços' } } }, 'Rita');
+  await new Promise(r => setTimeout(r, 600));
+  const x = await convOf(P); assert.ok(x.conversation.ai_paused, 'equipe já respondeu: IA fica quieta'); assert.equal(aiMsgs(x).length, m);
+});
+
+test('mensagem que chega enquanto a IA pensa também é respondida', async () => {
+  const P = '5511911110000';
+  await hook(P, 'wamid.S1', 'devagar', 'Sara');
+  await new Promise(r => setTimeout(r, 300));
+  await hook(P, 'wamid.S2', 'e mais isso aqui', 'Sara');
+  const d = await waitFor(async () => { const x = await convOf(P); return x && aiMsgs(x).length >= 2 && x; });
+  assert.equal(aiMsgs(d).length, 2);
+  assert.ok(AI.calls.some(c => JSON.stringify(c.messages).includes('e mais isso aqui')), 'a segunda mensagem chegou para a IA');
+});
+
+test('remarcar pelo WhatsApp: troca o horário da cliente numa operação só; dados do app e do site valem na hora', async () => {
+  await hook('5511977776666', 'wamid.A3', 'quero remarcar meu horário', 'Ana');
+  await waitFor(() => AI.resched);
+  assert.equal(AI.resched.remarcado, true, JSON.stringify(AI.resched));
+  const ap = (await own.get(`/schedule/appointments?from=${AI.day}&to=${AI.day}`)).data.appointments.map(a => a.starts_at);
+  assert.ok(ap.includes(`${AI.day}T11:00`), 'novo horário na agenda'); assert.ok(!ap.includes(`${AI.day}T10:00`), 'horário antigo liberado');
+  const sys = AI.calls.find(c => c.tools && c.tools.some(t => t.name === 'remarcar_agendamento'));
+  assert.ok(sys, 'ferramenta de remarcar disponível'); assert.match(sys.system, /Para remarcar ou cancelar/);
+  assert.match(sys.system, /Sou Bia, da Studio AG/);
+  // O que muda no app vale na mensagem seguinte: página de agendamento, site e planos (empresa da equipe BOUT)
+  assert.equal((await own.put('/schedule/settings', { public_enabled: true, slug: 'studio-ag-ia', title: 'Studio AG' })).status, 200);
+  assert.equal((await own.post('/modules/website/toggle', { enabled: true, withDependencies: true })).status, 200);
+  assert.equal((await own.put('/website', { draft: { title: 'Studio AG', about: 'Salão com estacionamento próprio.', services: [{ name: 'Escova', price_cents: 4500 }] } })).status, 200);
+  assert.equal((await own.post('/website/publish', {})).status, 200);
+  const k = AI.calls.length;
+  assert.equal((await own.post('/agent/test', { messages: [{ role: 'user', content: 'oi' }] })).status, 200);
+  const s2 = AI.calls[k].system;
+  assert.match(s2, /Dados ao vivo do sistema/); assert.match(s2, /\/agendar\/studio-ag-ia/); assert.match(s2, /Escova \(R\$\s?45,00\)/); assert.match(s2, /estacionamento próprio/);
+  assert.match(s2, /BOUT START: R\$\s?298,12 por mês/, 'planos do site da BOUT');
 });
 
 test('cliente pede uma pessoa: IA passa para a equipe, fica quieta e volta quando devolvem', async () => {

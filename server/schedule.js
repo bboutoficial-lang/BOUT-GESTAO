@@ -623,5 +623,39 @@ function aiCancel(cid, customerId, apptId, reason) {
   for (const u of tell) notify(cid, u, { kind: 'sch_canceled', title: 'Cliente cancelou pelo WhatsApp', body: `${a.title} · ${fmtBr(a.starts_at)}`, link: '#/agenda?id=' + a.id });
   return { cancelado: true, era: fmtBr(a.starts_at), servico: a.title };
 }
+// Remarcar: tudo numa transação. O horário antigo é liberado, o novo é conferido e marcado; se o novo não estiver
+// livre, nada muda (o antigo continua marcado).
+function aiReschedule(cid, customerId, apptId, date, time) {
+  const s = aiRules(cid);
+  const a = customerId && D.get("SELECT * FROM sch_appointments WHERE id=? AND company_id=? AND customer_id=? AND status IN ('scheduled','confirmed')", String(apptId || ''), cid, customerId);
+  if (!a) fail(404, 'Agendamento não encontrado entre os horários deste cliente');
+  if (a.starts_at <= nowLocal()) fail(409, 'Esse horário já passou');
+  const svc = aiService(cid, a.service_id);
+  if (!isDate(date) || !isTime(time)) fail(400, 'Informe a nova data (AAAA-MM-DD) e a nova hora (HH:MM)');
+  const start = ts(date, toMin(time)), end = addMin(start, svc.duration_min);
+  if (start === a.starts_at) fail(409, 'Esse já é o horário marcado');
+  if (start < addMin(nowLocal(), s.min_notice_min) || date > addDays(todayLocal(), s.max_days_ahead)) fail(409, 'Esse horário não está disponível. Consulte os horários livres de novo.');
+  const rids = pubResources(cid, svc.id).map(r => r.id).sort((x, y) => (x === a.resource_id ? -1 : y === a.resource_id ? 1 : 0)); // mesmo profissional primeiro
+  let id = null, rid = null; const t = D.now();
+  D.tx(() => {
+    D.run("UPDATE sch_appointments SET status='canceled', canceled_at=?, cancel_reason=?, updated_at=? WHERE id=?", t, `Remarcado pelo cliente no WhatsApp (funcionário IA) para ${fmtBr(start)}`.slice(0, 300), t, a.id);
+    const free = freeSlots(cid, date, svc.duration_min, rids, s.slot_step_min, null).find(x => x.time === time);
+    if (!free) fail(409, 'Esse horário não está livre. Consulte os horários livres de novo.');
+    for (const r of rids.filter(x => free.resources.includes(x))) {
+      try {
+        id = insertAppt(cid, { resource_id: r, service_id: svc.id, customer_id: a.customer_id, room_id: null, equipment_id: null, starts_at: start, ends_at: end, price_cents: a.price_cents, title: a.title,
+          notes: `Remarcado pelo funcionário IA no WhatsApp (era ${fmtBr(a.starts_at)})`, unit_id: null }, { source: 'public', status: s.auto_confirm ? 'confirmed' : 'scheduled', confirmed_at: s.auto_confirm ? D.now() : null });
+        rid = r; break;
+      } catch (e) { if (!/sch_conflict/.test(e.message)) throw e; }
+    }
+    if (!id) fail(409, 'Esse horário acabou de ser reservado. Consulte os horários livres de novo.');
+  });
+  audit.log({ companyId: cid, action: 'status', entity: 'sch_appointment', entityId: a.id, changes: { status: [a.status, 'canceled'], by: [null, 'ai_agent'], rescheduled_to: [null, id] } });
+  audit.log({ companyId: cid, action: 'create', entity: 'sch_appointment', entityId: id, changes: { source: 'ai_agent', starts_at: start, service: svc.name, rescheduled_from: a.id } });
+  const r = D.get('SELECT name, user_id FROM sch_resources WHERE id=?', rid);
+  const tell = r.user_id ? [r.user_id] : D.all("SELECT m.user_id FROM memberships m JOIN roles ro ON ro.id=m.role_id WHERE m.company_id=? AND m.status='active' AND ro.key IN ('owner','admin')", cid).map(x => x.user_id);
+  for (const u of tell) notify(cid, u, { kind: 'sch_public', title: 'Cliente remarcou pelo WhatsApp', body: `${a.title} · de ${fmtBr(a.starts_at)} para ${fmtBr(start)}`, link: '#/agenda?id=' + id });
+  return { remarcado: true, id, servico: a.title, era: fmtBr(a.starts_at), quando: fmtBr(start), profissional: r.name, situacao: s.auto_confirm ? 'confirmado' : 'marcado' };
+}
 
-module.exports = { register, publicApi, ensureSetup, freeSlots, nowLocal, hoursFor, pubServices, pubResources, aiSlots, aiBook, aiUpcoming, aiCancel, fmtBr };
+module.exports = { register, publicApi, ensureSetup, freeSlots, nowLocal, hoursFor, pubServices, pubResources, aiSlots, aiBook, aiUpcoming, aiCancel, aiReschedule, fmtBr };
