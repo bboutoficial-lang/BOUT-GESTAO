@@ -25,10 +25,18 @@ function migrate() {
     const version = f.replace(/\.sql$/, '');
     if (done.has(version)) continue;
     const sql = fs.readFileSync(path.join(MIGRATIONS_DIR, f), 'utf8');
-    tx(() => {
-      db.exec(sql);
-      db.prepare('INSERT INTO schema_migrations (version, applied_at) VALUES (?, ?)').run(version, now());
-    });
+    // "-- fk-off" na 1ª linha: refaz tabelas com filhos (CHECK novo) sem apagar os filhos; antes de gravar confere
+    // que a migration não deixou nenhuma chave estrangeira quebrada a mais do que já havia
+    const fkOff = /^-- fk-off/.test(sql), broken = () => db.prepare('PRAGMA foreign_key_check').all().length;
+    if (fkOff) db.exec('PRAGMA foreign_keys = OFF');
+    try {
+      const pre = fkOff ? broken() : 0;
+      tx(() => {
+        db.exec(sql);
+        if (fkOff && broken() > pre) throw new Error(`${version}: chaves estrangeiras quebradas`);
+        db.prepare('INSERT INTO schema_migrations (version, applied_at) VALUES (?, ?)').run(version, now());
+      });
+    } finally { if (fkOff) db.exec('PRAGMA foreign_keys = ON'); }
     console.log(`[db] migration aplicada: ${version}`);
   }
 }

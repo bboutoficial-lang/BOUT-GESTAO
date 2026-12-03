@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.44.0] · 03/12/2026 · Instagram Direct no Atendimento
+### Adicionado
+- **Instagram Direct no Atendimento**: em Atendimento › Configurar, o botão **Conectar Instagram** abre o login do próprio Instagram (conta Profissional, sem precisar de Página do Facebook). As mensagens do Direct chegam na central como conversas com origem "Instagram" e a equipe responde dali (até 24 h depois da última mensagem do cliente, como no WhatsApp).
+- **Funcionário IA no Instagram**: responde no Direct com respostas rápidas (até 13 opções curtas; opções longas vão como lista numerada), sem negrito (o Instagram não mostra) e, para marcar horário, pede o celular com DDD (no Instagram não aparece o telefone). Se alguém responder pelo app do Instagram, a mensagem entra no histórico e a IA pausa na conversa.
+- Acesso ao Instagram guardado criptografado e renovado sozinho antes de vencer (rotina diária "instagram-tokens").
+### Técnico
+- Migration 046: canal e conversa aceitam "instagram" (tabelas refeitas preservando conversas, mensagens e modelos) e tabela do login (state de uso único, 15 min). O executor de migrations ganhou o modo "-- fk-off" para refazer tabelas com filhos, conferindo as chaves estrangeiras antes de gravar.
+- Servidor: IG_APP_ID e IG_APP_SECRET. Retorno do login em /api/public/instagram/callback e webhook em /api/public/instagram/webhook (token de verificação = WA_VERIFY_TOKEN).
 ## [0.43.3] · 03/12/2026 · Celular sem zoom e sem cortes
 ### Corrigido
 - **Celular (app, login e páginas públicas)**: tocar num campo não dá mais zoom no iPhone (campos com 16 px no celular e no tablet). Toque duplo não amplia a tela e a escala fica travada no tamanho certo.

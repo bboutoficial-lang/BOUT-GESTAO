@@ -51,7 +51,10 @@ const menuOf = s => String(s.menu || '').split('\n').map(x => x.trim()).filter(B
 // Primeira resposta com opções e sem texto: a apresentação vai antes da pergunta (a IA costuma mandar só as opções)
 const introIf = (e, text, first) => (text || !first || !e.options ? text : `Olá! Sou ${e.s.name}, da ${e.co.name}.`);
 const withOptions = (text, o) => `${text}\n${o.options.map((x, i) => `${i + 1}. ${x}`).join('\n')}`;
-const channelOf = cid => D.get("SELECT * FROM ibx_channels WHERE company_id=? AND archived_at IS NULL AND status='active' ORDER BY created_at LIMIT 1", cid);
+// Canal das mensagens por iniciativa da empresa (modelos, lembretes, resumo do dia): só o WhatsApp
+const channelOf = cid => D.get("SELECT * FROM ibx_channels WHERE company_id=? AND kind='whatsapp' AND archived_at IS NULL AND status='active' ORDER BY created_at LIMIT 1", cid);
+const isIG = c => c && c.origin === 'instagram';
+const canal = c => (isIG(c) ? 'Instagram' : 'WhatsApp');
 function activeFor(cid) {
   const s = D.get('SELECT enabled FROM agent_settings WHERE company_id=?', cid);
   return !!(s && s.enabled) && ai.configured() && companyModules(cid).active.has('inbox');
@@ -72,11 +75,18 @@ const TOOLS = [
     run: (e, i) => SC().aiSlots(e.cid, str(i.servico_id, 60), str(i.data, 10), str(i.profissional_id, 60) || null) },
   { name: 'marcar_horario', when: e => e.mods.has('schedule') && e.s.can_book, description: 'Marca o horário. Só use depois que o cliente confirmou serviço, dia, hora e nome.',
     input_schema: { type: 'object', properties: { servico_id: { type: 'string' }, data: { type: 'string', description: 'AAAA-MM-DD' }, hora: { type: 'string', description: 'HH:MM' },
-      profissional_id: { type: 'string', description: 'Opcional' }, nome_cliente: { type: 'string' } }, required: ['servico_id', 'data', 'hora', 'nome_cliente'] },
+      profissional_id: { type: 'string', description: 'Opcional' }, nome_cliente: { type: 'string' },
+      telefone_cliente: { type: 'string', description: 'Celular com DDD informado pelo cliente. Obrigatório no Instagram (lá não há telefone); no WhatsApp deixe vazio.' } }, required: ['servico_id', 'data', 'hora', 'nome_cliente'] },
     run: (e, i) => {
       if (e.dry) return { simulacao: true, aviso: 'Teste: nada foi marcado de verdade.', quando: `${str(i.data, 10)} ${str(i.hora, 5)}` };
       const name = str(i.nome_cliente, 120).length >= 2 ? str(i.nome_cliente, 120) : e.conv.contact_name;
-      const r = SC().aiBook(e.cid, { service_id: str(i.servico_id, 60), date: str(i.data, 10), time: str(i.hora, 5), resource_id: str(i.profissional_id, 60) || null, name, phone: e.conv.contact_handle, customer_id: e.customerId });
+      let phone = e.conv.contact_handle;
+      if (isIG(e.conv)) {
+        phone = str(i.telefone_cliente, 30).replace(/\D/g, '');
+        if (!e.customerId && (phone.length < 10 || phone.length > 13)) throw new Error('Peça ao cliente o celular com DDD antes de marcar (no Instagram não aparece o telefone).');
+        if (phone.length < 10) phone = null;
+      }
+      const r = SC().aiBook(e.cid, { service_id: str(i.servico_id, 60), date: str(i.data, 10), time: str(i.hora, 5), resource_id: str(i.profissional_id, 60) || null, name, phone, customer_id: e.customerId, channel: canal(e.conv) });
       if (!e.customerId) { const a = D.get('SELECT customer_id FROM sch_appointments WHERE id=?', r.id); e.customerId = a && a.customer_id; if (e.customerId) D.run('UPDATE ibx_conversations SET customer_id=? WHERE id=? AND customer_id IS NULL', e.customerId, e.conv.id); }
       act(e.cid, e.conv.id, 'book', `${name} · ${r.servico} · ${r.quando}`); e.booked.push(r);
       return r;
@@ -155,8 +165,9 @@ function systemPrompt(e) {
   const now = nowLocal(), wd = WD[new Date(now.slice(0, 10) + 'T12:00:00Z').getUTCDay()], live = liveData(e);
   const hrs = e.mods.has('schedule') ? D.all('SELECT weekday, start_min, end_min FROM sch_hours WHERE company_id=? AND resource_id IS NULL ORDER BY weekday, start_min', e.cid) : [];
   const hoursText = hrs.length ? [0, 1, 2, 3, 4, 5, 6].map(d => { const h = hrs.filter(x => x.weekday === d); return `${WD[d]}: ${h.length ? h.map(x => `${hhmm(x.start_min)}–${hhmm(x.end_min)}`).join(', ') : 'fechado'}`; }).join('; ') : 'veja as informações da empresa';
-  return `Você é ${e.s.name}, assistente virtual da empresa "${e.co.name}" e atende clientes pelo WhatsApp em nome dela.
-Tom: ${TONES[e.s.tone] || TONES.friendly}. Escreva em português do Brasil, em mensagens curtas (até 3 parágrafos curtos), sem títulos nem tabelas; pode usar *negrito* do WhatsApp com moderação.
+  return `Você é ${e.s.name}, assistente virtual da empresa "${e.co.name}" e atende clientes pelo ${isIG(e.conv) ? 'Direct do Instagram' : 'WhatsApp'} em nome dela.
+Tom: ${TONES[e.s.tone] || TONES.friendly}. Escreva em português do Brasil, em mensagens curtas (até 3 parágrafos curtos), sem títulos nem tabelas; ${isIG(e.conv) ? 'não use *negrito* (o Instagram não mostra formatação).' : 'pode usar *negrito* do WhatsApp com moderação.'}${isIG(e.conv) ? `
+- Pelo Instagram não aparece o telefone do cliente: antes de marcar um horário, peça o celular com DDD (se ele ainda não for cliente cadastrado) e informe em "telefone_cliente".` : ''}
 Agora: ${wd}, ${now.slice(0, 10).split('-').reverse().join('/')} às ${now.slice(11)} (horário de Brasília).
 Cliente: ${e.conv.contact_name}${e.customerId ? ' (já é cliente cadastrado)' : ''}.
 Horário de funcionamento: ${hoursText}.
@@ -244,9 +255,9 @@ async function sendOut(cid, c, text, kind, opts) {
   let ext = null, delivery = 'sent', err = null;
   const full = opts ? withOptions(text, opts) : text;
   try {
-    if (!opts) ext = await I.sendWhatsApp(ch, c.contact_handle, text);
-    else try { ext = await I.sendWhatsAppOptions(ch, c.contact_handle, text, opts.options); }
-    catch (_) { ext = await I.sendWhatsApp(ch, c.contact_handle, full); }      // sem botões: vai a lista numerada
+    if (!opts) ext = await I.sendText(ch, c.contact_handle, text);
+    else try { ext = await I.sendOptions(ch, c.contact_handle, text, opts.options); }
+    catch (_) { ext = await I.sendText(ch, c.contact_handle, full); }      // sem botões: vai a lista numerada
   } catch (x) { delivery = 'failed'; err = String(x.message).slice(0, 300); }
   text = full;
   const t = D.now();
@@ -323,7 +334,7 @@ async function respond(cid, convId) {
   const day = today(), needCredit = c.ai_day !== day;
   if (needCredit && ai.credits(cid).left <= 0) return handoff(cid, c, 'os créditos da BOUT IA deste mês acabaram');
   // Cliente cadastrado depois (ex.: marcou pela página de agendamento): liga pela mesma linha de WhatsApp para ver e remarcar os horários dele
-  if (!c.customer_id) { const m = I.matchCustomer(cid, c.contact_handle); if (m) { D.run('UPDATE ibx_conversations SET customer_id=? WHERE id=? AND customer_id IS NULL', m, c.id); c.customer_id = m; } }
+  if (!c.customer_id && !isIG(c)) { const m = I.matchCustomer(cid, c.contact_handle); if (m) { D.run('UPDATE ibx_conversations SET customer_id=? WHERE id=? AND customer_id IS NULL', m, c.id); c.customer_id = m; } }
   const e = { cid, conv: c, s, co: D.get('SELECT name FROM companies WHERE id=?', cid), mods: companyModules(cid).active, customerId: c.customer_id, dry: false, booked: [], ended: null, handed: null, followup: null, options: null };
   let out;
   try { out = await think(e, history(c.id)); }
@@ -336,9 +347,9 @@ async function respond(cid, convId) {
   if (q) {
     // Pergunta com opções: o texto da IA vem antes; se não couber numa mensagem com botões (1024 letras), vai separado
     const joined = text ? `${text}\n\n${q.question}` : q.question;
-    if (joined.length > 1024 && !(await sendOut(cid, c, text, 'reply'))) return handoff(cid, c, 'a mensagem não foi entregue pelo WhatsApp');
-    if (!(await sendOut(cid, c, joined.length > 1024 ? q.question : joined, 'reply', q))) return handoff(cid, c, 'a mensagem não foi entregue pelo WhatsApp');
-  } else if (text && !(await sendOut(cid, c, text, 'reply'))) return handoff(cid, c, 'a mensagem não foi entregue pelo WhatsApp');
+    if (joined.length > 1024 && !(await sendOut(cid, c, text, 'reply'))) return handoff(cid, c, `a mensagem não foi entregue pelo ${canal(c)}`);
+    if (!(await sendOut(cid, c, joined.length > 1024 ? q.question : joined, 'reply', q))) return handoff(cid, c, `a mensagem não foi entregue pelo ${canal(c)}`);
+  } else if (text && !(await sendOut(cid, c, text, 'reply'))) return handoff(cid, c, `a mensagem não foi entregue pelo ${canal(c)}`);
   if (e.followup) D.run('UPDATE ibx_conversations SET followup_at=?, followup_topic=?, followups_sent=0 WHERE id=?', e.followup.at, e.followup.topic, c.id);
   if (e.handed) return handoff(cid, c, e.handed);
   if (e.ended) {
@@ -498,7 +509,7 @@ function register(on) {
       followups: bit('followups'), charge_reminders: bit('charge_reminders'), daily_report: bit('daily_report'), report_hour: int('report_hour', 'Hora do resumo do dia', 6, 23), owner_phone: phone, menu };
     if (o.enabled && !cur.enabled) {
       if (!ai.configured()) fail(503, 'A BOUT IA ainda não foi configurada neste servidor. Fale com a equipe BOUT.');
-      if (!channelOf(cid)) fail(409, 'Conecte o WhatsApp oficial (Atendimento › Configurar) antes de ligar o funcionário IA.');
+      if (!D.get("SELECT 1 FROM ibx_channels WHERE company_id=? AND archived_at IS NULL AND status='active'", cid)) fail(409, 'Conecte o WhatsApp oficial ou o Instagram (Atendimento › Configurar) antes de ligar o funcionário IA.');
       if (!ai.credits(cid).limit) fail(402, 'Seu plano não inclui créditos da BOUT IA. Fale com a equipe BOUT para liberar.');
     }
     if (o.charge_reminders && !o.payment_info) fail(400, 'Para lembrar pagamentos, escreva em "Como pagar" a forma de pagamento (ex.: chave Pix).');

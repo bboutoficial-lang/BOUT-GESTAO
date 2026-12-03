@@ -870,6 +870,7 @@ require('./documents').register(on);
 require('./reports').register(on);
 require('./automations').register(on);
 require('./inbox').register(on);
+require('./instagram').register(on);
 require('./agent').register(on);
 require('./legal').register(on);
 require('./accounting').register(on);

@@ -9,11 +9,15 @@ const DELIV = { sent: 'enviada', delivered: 'entregue', read: 'lida', failed: 'f
 const TONE_LABEL = { neutral: 'Cinza', accent: 'Destaque', success: 'Verde', warning: 'Amarelo', destructive: 'Vermelho' };
 const nl = s => esc(s).replace(/\n/g, '<br>');
 const phone = h => (h && /^\d+$/.test(h) ? '+' + h : h || '');
+const canal = c => (c.origin === 'instagram' ? 'Instagram' : 'WhatsApp');
 
 export default async function render({ root, query, app, route }) {
   const st = { tab: ['conversas', 'ia', 'indicadores', 'configurar'].includes(query.get('aba')) ? query.get('aba') : 'conversas', status: '', who: ['mine', 'unassigned'].includes(query.get('quem')) ? query.get('quem') : '', tag: '', q: '', cur: query.get('c') || null, mode: 'reply' };
   let A;
-  root.innerHTML = `<div class="ph"><div><h2>${esc(app.label(route))}</h2><p>Todas as conversas com clientes em um lugar: WhatsApp oficial e atendimentos por telefone, presencial ou e-mail.</p></div><div class="row" style="gap:8px" id="ibxAct"></div></div>
+  // Volta do login do Instagram
+  if (query.get('ig')) { toast('Instagram conectado: @' + query.get('ig'), { tone: 'success' }); history.replaceState(null, '', '#/atendimento?aba=configurar'); }
+  else if (query.get('ig_erro')) { toast(query.get('ig_erro'), { tone: 'error', timeout: 9000 }); history.replaceState(null, '', '#/atendimento?aba=configurar'); }
+  root.innerHTML = `<div class="ph"><div><h2>${esc(app.label(route))}</h2><p>Todas as conversas com clientes em um lugar: WhatsApp oficial, Direct do Instagram e atendimentos por telefone, presencial ou e-mail.</p></div><div class="row" style="gap:8px" id="ibxAct"></div></div>
     <div class="seg fin-tabs" style="margin-bottom:18px" id="ibxTabs"></div><div id="ibxB">${skeleton(6)}</div>`;
   const box = $('#ibxB', root);
   async function load() { A = await get('/inbox'); }
@@ -55,14 +59,14 @@ export default async function render({ root, query, app, route }) {
     await list();
     if (st.cur) open(st.cur); else viewEmpty();
   }
-  const viewEmpty = () => { const v = $('#cView', box); if (v) v.innerHTML = empty('inbox', 'Escolha uma conversa', 'As mensagens novas do WhatsApp aparecem aqui sozinhas. Atendimentos fora do WhatsApp podem ser registrados no botão "Registrar atendimento".'); };
+  const viewEmpty = () => { const v = $('#cView', box); if (v) v.innerHTML = empty('inbox', 'Escolha uma conversa', 'As mensagens novas do WhatsApp e do Instagram aparecem aqui sozinhas. Outros atendimentos podem ser registrados no botão "Registrar atendimento".'); };
   async function list(silent) {
     const L = $('#cList', box); if (!L) return;
     const p = new URLSearchParams(); if (st.status) p.set('status', st.status); if (st.who) p.set('who', st.who); if (st.tag) p.set('tag', st.tag); if (st.q) p.set('q', st.q);
     try {
       const r = await get('/inbox/conversations?' + p);
       L.innerHTML = r.rows.length ? r.rows.map(c => `<button class="ibx-it ${c.id === st.cur ? 'on' : ''}" data-c="${c.id}"><span class="t1"><span class="grow" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(c.contact_name)}</span>${c.unread ? badge(String(c.unread), 'destructive') : ''}<span class="hint" style="font-weight:400">${fmtRel(c.last_message_at)}</span></span>
-          <p>${c.origin === 'whatsapp' ? '' : `[${esc(c.origin_label)}] `}${esc(c.last_preview || c.subject || '')}</p>
+          <p>${c.origin === 'whatsapp' ? '' : c.origin === 'instagram' ? icon('instagram') + ' ' : `[${esc(c.origin_label)}] `}${esc(c.last_preview || c.subject || '')}</p>
           <div class="chips" style="margin-top:6px">${badge(c.status_label, ST_TONE[c.status])}${c.assignee ? `<span class="hint" style="display:inline-flex;gap:4px;align-items:center">${icon('user')}${esc(c.assignee)}</span>` : '<span class="hint dn">sem responsável</span>'}${c.tags.map(t => badge(t.name, t.tone)).join('')}</div></button>`).join('')
         : empty('inbox', st.status === 'resolved' ? 'Nenhuma conversa resolvida' : 'Nenhuma conversa aqui', 'Mude os filtros ou registre um atendimento.');
       $$('[data-c]', L).forEach(b => b.onclick = () => open(b.dataset.c));
@@ -76,7 +80,7 @@ export default async function render({ root, query, app, route }) {
     const c = r.conversation, R = A.can.reply, wa = !!c.channel_id, mine = c.assignee_user_id === app.S.boot.user.id;
     v.innerHTML = `<div>
         <div><h3 style="margin:0;font-size:17px">${esc(c.contact_name)}</h3>
-          <p class="hint" style="margin:4px 0 0">${esc(c.origin_label)}${c.channel_name ? ' · ' + esc(c.channel_name) : ''}${c.contact_handle ? ' · ' + esc(phone(c.contact_handle)) : ''}${c.subject ? ' · ' + esc(c.subject) : ''}${c.customer ? ` · cliente: <a href="#/clientes?id=${c.customer_id}">${esc(c.customer)}</a>` : ''}</p>
+          <p class="hint" style="margin:4px 0 0">${esc(c.origin_label)}${c.channel_name ? ' · ' + esc(c.channel_name) : ''}${c.contact_handle && c.origin !== 'instagram' ? ' · ' + esc(phone(c.contact_handle)) : ''}${c.subject ? ' · ' + esc(c.subject) : ''}${c.customer ? ` · cliente: <a href="#/clientes?id=${c.customer_id}">${esc(c.customer)}</a>` : ''}</p>
           <div class="chips" style="margin-top:8px">${badge(c.status_label, ST_TONE[c.status])}${wa && A.agent ? (c.ai_paused ? badge('IA pausada', 'neutral') : badge('IA atendendo', 'success')) : ''}${c.tags.map(t => badge(t.name, t.tone)).join('')}</div>
           ${wa && A.agent && c.ai_paused && c.ai_note ? `<p class="hint" style="margin:6px 0 0">${icon('sparkles')} ${esc(c.ai_note)}</p>` : ''}</div>
         ${R ? `<div class="row" style="gap:6px;flex-wrap:wrap;margin-top:12px">
@@ -88,9 +92,9 @@ export default async function render({ root, query, app, route }) {
           ${A.can.customers ? `<button class="btn secondary sm" data-cust>${icon('users')}${c.customer_id ? 'Trocar cliente' : 'Vincular cliente'}</button>` : ''}
           <button class="btn ghost sm" data-arch aria-label="Arquivar conversa">${icon('archive')}</button></div>` : ''}</div>
       ${!wa ? `<p class="hint" style="margin:12px 0 0">${icon('info')} Atendimento registrado manualmente: as respostas ficam só no histórico, o BOUT não envia nada ao cliente.</p>`
-        : c.channel_status !== 'active' ? `<p class="hint dn" style="margin:12px 0 0">${icon('alert-triangle')} O WhatsApp desta conversa está desconectado. Conecte de novo em Configurar para responder.</p>`
-        : !c.can_send ? `<p class="hint dn" style="margin:12px 0 0">${icon('clock')} Já passaram 24 horas da última mensagem do cliente. Pelas regras do WhatsApp, só dá para responder quando ele escrever de novo.</p>`
-        : `<p class="hint" style="margin:12px 0 0">${icon('clock')} Pode responder pelo WhatsApp até ${fmtDateTime(c.window_ends_at)}.</p>`}
+        : c.channel_status !== 'active' ? `<p class="hint dn" style="margin:12px 0 0">${icon('alert-triangle')} O ${canal(c)} desta conversa está desconectado. Conecte de novo em Configurar para responder.</p>`
+        : !c.can_send ? `<p class="hint dn" style="margin:12px 0 0">${icon('clock')} Já passaram 24 horas da última mensagem do cliente. Pelas regras do ${canal(c)}, só dá para responder quando ele escrever de novo.</p>`
+        : `<p class="hint" style="margin:12px 0 0">${icon('clock')} Pode responder pelo ${canal(c)} até ${fmtDateTime(c.window_ends_at)}.</p>`}
       <div class="ibx-thr" id="thr" style="margin-top:12px">${r.messages.map(m => m.direction === 'event' ? `<div class="ibx-ev">${esc(m.body)} · ${fmtDateTime(m.created_at)}</div>`
         : `<div class="ibx-b ${m.direction}"><span class="hint">${m.direction === 'note' ? `${icon('sticky-note')} Anotação interna de ${esc(m.author || '—')}` : m.direction === 'in' ? esc(c.contact_name) + (m.delivery === 'recorded' ? ' (registrado por ' + esc(m.author || '—') + ')' : '') : m.by_ai ? `${icon('sparkles')} Funcionário IA` : esc(m.author || '—')} · ${fmtDateTime(m.created_at)}${m.direction === 'out' && DELIV[m.delivery] ? ` · <span class="${m.delivery === 'failed' ? 'dn' : ''}">${DELIV[m.delivery]}${m.error ? ': ' + esc(m.error) : ''}</span>` : ''}</span>${nl(m.body)}</div>`).join('')}</div>
       ${R ? `<div style="margin-top:12px"><div class="row" style="gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:8px">
@@ -121,7 +125,7 @@ export default async function render({ root, query, app, route }) {
     const msg = $('#msg', v), snd = $('#snd', v);
     const mode = () => {
       const note = st.mode === 'note', blocked = !note && wa && !c.can_send;
-      snd.textContent = note ? 'Salvar anotação' : wa ? 'Enviar pelo WhatsApp' : 'Registrar resposta';
+      snd.textContent = note ? 'Salvar anotação' : wa ? 'Enviar pelo ' + canal(c) : 'Registrar resposta';
       msg.placeholder = note ? 'Só a equipe vê. O cliente não recebe.' : wa ? 'Mensagem para o cliente' : 'O que foi respondido ao cliente (fica só registrado)';
       snd.disabled = blocked; msg.disabled = blocked;
       $$('[data-m]', v).forEach(x => x.classList.toggle('on', x.dataset.m === st.mode));
@@ -183,11 +187,11 @@ export default async function render({ root, query, app, route }) {
 
   /* ----- configurar ----- */
   async function configurar() {
-    const S = A.settings, ag = new Set(S.agents);
+    const S = A.settings, ag = new Set(S.agents), WA = A.channels.filter(c => c.kind === 'whatsapp'), IGC = A.channels.filter(c => c.kind === 'instagram'), IGS = A.instagram;
     box.innerHTML = `<div class="stack">
       <div class="card"><div class="row" style="gap:10px;align-items:center;flex-wrap:wrap"><h3 style="font-size:15px;margin:0" class="grow">WhatsApp Business oficial</h3><button class="btn primary sm" data-wa>${icon('plus')}Conectar número</button></div>
         <p class="hint" style="margin:6px 0 12px">Usa a API oficial da Meta (WhatsApp Cloud API) com o número e as chaves da sua empresa. As chaves ficam guardadas criptografadas e ninguém consegue vê-las depois.</p>
-        ${A.channels.length ? `<div class="list">${A.channels.map(c => `<div class="row" style="gap:8px;align-items:center;flex-wrap:wrap;padding:8px 0;border-bottom:1px solid var(--border)">${icon('inbox')}<b class="grow" style="font-weight:600">${esc(c.name)} <span class="hint">${esc(c.display_phone || '')}</span></b>
+        ${WA.length ? `<div class="list">${WA.map(c => `<div class="row" style="gap:8px;align-items:center;flex-wrap:wrap;padding:8px 0;border-bottom:1px solid var(--border)">${icon('inbox')}<b class="grow" style="font-weight:600">${esc(c.name)} <span class="hint">${esc(c.display_phone || '')}</span></b>
             ${badge(c.status === 'active' ? 'Conectado' : 'Com erro', c.status === 'active' ? 'success' : 'destructive')}${c.last_error ? `<span class="hint dn">${esc(c.last_error)}</span>` : ''}
             <button class="btn secondary sm" data-test="${c.id}">Testar</button><button class="btn secondary sm" data-key="${c.id}">Editar</button><button class="btn ghost sm" data-off="${c.id}">Desconectar</button></div>`).join('')}</div>`
           : empty('inbox', 'Nenhum número conectado', 'Conecte o WhatsApp Business para receber e responder mensagens aqui.')}
@@ -198,6 +202,13 @@ export default async function render({ root, query, app, route }) {
           <li>Em Configurações do app › Básico, copie a <b>Chave secreta do aplicativo</b>.</li>
           <li>Em WhatsApp › Configuração › Webhook, cole o endereço <code>${esc(A.webhook.url)}</code>, o token de verificação da BOUT e assine o campo <b>messages</b>.${A.webhook.verify_token_set ? '' : ' <span class="dn">O token de verificação ainda não está configurado no servidor (WA_VERIFY_TOKEN).</span>'}</li>
           <li>Clique em <b>Conectar número</b> aqui e cole os dados. O BOUT confere com a Meta antes de salvar.</li></ol></details></div>
+      <div class="card"><div class="row" style="gap:10px;align-items:center;flex-wrap:wrap"><h3 style="font-size:15px;margin:0" class="grow">Instagram Direct</h3>${IGS.configured && !IGC.length ? `<button class="btn primary sm" data-ig>${icon('instagram')}Conectar Instagram</button>` : ''}</div>
+        <p class="hint" style="margin:6px 0 12px">As mensagens do Direct chegam aqui e o funcionário IA responde, como no WhatsApp. A conta precisa ser <b>Profissional</b> (Comercial ou Criador de conteúdo). Você entra no próprio Instagram e autoriza; o BOUT não vê a sua senha.</p>
+        ${IGC.length ? `<div class="list">${IGC.map(c => `<div class="row" style="gap:8px;align-items:center;flex-wrap:wrap;padding:8px 0;border-bottom:1px solid var(--border)">${icon('instagram')}<b class="grow" style="font-weight:600">${esc(c.display_phone || c.name)}</b>
+            ${badge(c.status === 'active' ? 'Conectado' : 'Com erro', c.status === 'active' ? 'success' : 'destructive')}${c.last_error ? `<span class="hint dn">${esc(c.last_error)}</span>` : ''}
+            <button class="btn secondary sm" data-test="${c.id}">Testar</button><button class="btn secondary sm" data-ig>Conectar de novo</button><button class="btn ghost sm" data-off="${c.id}">Desconectar</button></div>`).join('')}</div>`
+          : IGS.configured ? empty('instagram', 'Nenhum Instagram conectado', 'Clique em Conectar Instagram e entre na conta da empresa.')
+          : `<p class="hint" style="margin:0">${icon('info')} A conexão com o Instagram está sendo ativada pela BOUT. Assim que estiver pronta, o botão <b>Conectar Instagram</b> aparece aqui.</p>`}</div>
       <div class="card"><h3 style="font-size:15px;margin:0 0 6px">Distribuição das conversas novas</h3><p class="hint" style="margin:0 0 10px">No rodízio, cada conversa nova vai para o próximo atendente da lista. No manual, fica sem responsável até alguém assumir.</p>
         <div class="row" style="gap:16px;flex-wrap:wrap;margin-bottom:10px"><label class="check"><input type="radio" name="dist" value="manual" ${S.distribution === 'manual' ? 'checked' : ''}> Manual</label><label class="check"><input type="radio" name="dist" value="round_robin" ${S.distribution === 'round_robin' ? 'checked' : ''}> Rodízio entre atendentes</label></div>
         <div class="chips" id="agents">${A.users.map(u => `<label class="check" style="margin-right:12px"><input type="checkbox" value="${u.id}" ${ag.has(u.id) ? 'checked' : ''}> ${esc(u.name)}</label>`).join('')}</div>
@@ -207,6 +218,7 @@ export default async function render({ root, query, app, route }) {
       <div class="card"><div class="row" style="gap:10px;align-items:center"><h3 style="font-size:15px;margin:0" class="grow">Respostas rápidas</h3><button class="btn secondary sm" data-qr-new>${icon('plus')}Nova resposta</button></div>
         ${A.quick_replies.length ? `<div class="list" style="margin-top:8px">${A.quick_replies.map(q => `<a href="#" data-qr="${q.id}"><span class="t1">/${esc(q.shortcut)}</span><span class="hint" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(q.body)}</span></a>`).join('')}</div>` : `<p class="hint" style="margin:8px 0 0">Textos prontos para inserir na conversa (horário de funcionamento, endereço, formas de pagamento…).</p>`}</div></div>`;
     $('[data-wa]', box).onclick = () => waForm();
+    $$('[data-ig]', box).forEach(b => b.onclick = async ev => { const btn = ev.currentTarget; busy(btn, true); try { const r = await post('/inbox/instagram/connect', {}); location.href = r.url; } catch (x) { toastError(x); busy(btn, false); } });
     $$('[data-key]', box).forEach(b => b.onclick = () => waForm(A.channels.find(c => c.id === b.dataset.key)));
     $$('[data-test]', box).forEach(b => b.onclick = async ev => { const btn = ev.currentTarget; busy(btn, true); try { const r = await put('/inbox/channels/' + b.dataset.test, { test: true }); toast('Conexão funcionando: ' + r.display_phone, { tone: 'success' }); } catch (x) { toastError(x); } show(); });
     $$('[data-off]', box).forEach(b => b.onclick = async () => { if (!await confirmDialog({ title: 'Desconectar este número?', message: 'O BOUT para de receber e enviar mensagens por ele. As conversas e o histórico continuam guardados.', confirm: 'Desconectar', tone: 'danger' })) return; try { await put('/inbox/channels/' + b.dataset.off, { archive: true }); toast('Número desconectado'); show(); } catch (x) { toastError(x); } });

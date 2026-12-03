@@ -6,7 +6,7 @@
 // (token de acesso permanente + app secret, guardados criptografados). Mensagens chegam pelo webhook público
 // /api/public/inbox/whatsapp (verificação com WA_VERIFY_TOKEN e assinatura com o app secret do canal).
 // Sem canal conectado, a conversa é um REGISTRO manual (telefone, presencial, e-mail externo): nada é enviado
-// pelo sistema e a tela deixa isso claro. E-mail e outros canais: integração futura.
+// pelo sistema e a tela deixa isso claro. Instagram Direct: server/instagram.js (login do Instagram).
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
@@ -15,7 +15,7 @@ const { fail, readJson, readBody, ipOf, rateLimit, send, V, HttpError } = requir
 const { can, need, companyModules } = require('./access');
 const audit = require('./audit');
 
-const ORIGINS = { whatsapp: 'WhatsApp', phone: 'Telefone', in_person: 'Presencial', email: 'E-mail (registro)', other: 'Outro' };
+const ORIGINS = { whatsapp: 'WhatsApp', instagram: 'Instagram', phone: 'Telefone', in_person: 'Presencial', email: 'E-mail (registro)', other: 'Outro' };
 const STATUS = { open: 'Aberta', pending: 'Aguardando cliente', resolved: 'Resolvida' };
 const TONES = ['neutral', 'accent', 'success', 'warning', 'destructive'];
 const WINDOW_MS = 24 * 36e5;                          // janela de atendimento do WhatsApp
@@ -81,6 +81,11 @@ async function sendWhatsAppOptions(ch, to, text, options) {
 }
 // Resposta tocada pelo cliente: o título (ou a descrição inteira quando o título foi abreviado)
 const pickedReply = it => { const b = it.button_reply, l = it.list_reply; if (b) return b.title; if (!l) return null; return l.description && String(l.title).endsWith('…') ? l.description : l.title; };
+// Envio pelo canal da conversa (WhatsApp ou Instagram Direct)
+const IG = () => require('./instagram');
+const sendText = (ch, to, text) => (ch.kind === 'instagram' ? IG().sendText(ch, to, text) : sendWhatsApp(ch, to, text));
+const sendOptions = (ch, to, text, options) => (ch.kind === 'instagram' ? IG().sendOptions(ch, to, text, options) : sendWhatsAppOptions(ch, to, text, options));
+const KIND = { whatsapp: 'WhatsApp', instagram: 'Instagram' };
 
 /* ---------- apoio ---------- */
 const notify = (cid, uid, n) => D.run('INSERT OR IGNORE INTO notifications (id, company_id, user_id, kind, title, body, link, dedupe_key, created_at) VALUES (?,?,?,?,?,?,?,?,?)', D.uuid(), cid, uid, 'inbox', n.title, n.body || null, n.link || null, n.dedupe || null, D.now());
@@ -174,7 +179,7 @@ async function webhook(req, res) {
   const sig = String(req.headers['x-hub-signature-256'] || '');
   for (const en of b.entry || []) for (const c of en.changes || []) {
     const v = c && c.value; if (!v || !v.metadata || !v.metadata.phone_number_id) continue;
-    const ch = D.get('SELECT * FROM ibx_channels WHERE phone_number_id=? AND archived_at IS NULL', String(v.metadata.phone_number_id)); if (!ch) continue;
+    const ch = D.get("SELECT * FROM ibx_channels WHERE kind='whatsapp' AND phone_number_id=? AND archived_at IS NULL", String(v.metadata.phone_number_id)); if (!ch) continue;
     const s = secretsOf(ch); if (!s || !s.app_secret) continue;
     const exp = 'sha256=' + crypto.createHmac('sha256', s.app_secret).update(raw).digest('hex');
     if (sig.length !== exp.length || !crypto.timingSafeEqual(Buffer.from(sig), Buffer.from(exp))) { console.error('[inbox] assinatura inválida para o canal', ch.id); continue; }
@@ -231,6 +236,7 @@ function register(on) {
       quick_replies: D.all('SELECT id, shortcut, body FROM ibx_quick_replies WHERE company_id=? AND archived_at IS NULL ORDER BY shortcut COLLATE NOCASE', cid),
       settings: { distribution: s.distribution, agents: JSON.parse(s.agents_json || '[]') }, users: members(cid),
       webhook: { url: `${(process.env.PUBLIC_URL || '').replace(/\/$/, '')}/api/public/inbox/whatsapp`, verify_token_set: !!process.env.WA_VERIFY_TOKEN },
+      instagram: IG().status(),
       agent: require('./agent').activeFor(cid),
       can: { reply: can(ctx, 'inbox.reply'), manage: can(ctx, 'inbox.manage'), customers: can(ctx, 'customers.view') } };
   });
@@ -320,15 +326,16 @@ function register(on) {
     let delivery = 'recorded', external = null;
     if (c.channel_id) {
       const ch = D.get('SELECT * FROM ibx_channels WHERE id=? AND company_id=?', c.channel_id, cid);
-      if (!ch || ch.archived_at || ch.status !== 'active') fail(409, 'O canal do WhatsApp desta conversa está desconectado. Conecte de novo em Atendimento › Configurar.');
-      if (!windowOpen(c)) fail(409, 'Já passaram 24 horas da última mensagem do cliente. Pelas regras do WhatsApp, só é possível responder depois que ele escrever de novo (mensagens de modelo ainda não estão disponíveis no BOUT).');
-      external = await sendWhatsApp(ch, c.contact_handle, body); delivery = 'sent';
+      const k = KIND[(ch && ch.kind) || 'whatsapp'];
+      if (!ch || ch.archived_at || ch.status !== 'active') fail(409, `O canal do ${k} desta conversa está desconectado. Conecte de novo em Atendimento › Configurar.`);
+      if (!windowOpen(c)) fail(409, `Já passaram 24 horas da última mensagem do cliente. Pelas regras do ${k}, só é possível responder depois que ele escrever de novo.`);
+      external = await sendText(ch, c.contact_handle, body); delivery = 'sent';
     }
     const id = D.tx(() => {
       const mid = addMsg(cid, c.id, { direction: 'out', body, author: ctx.user.id, external_id: external, delivery });
       D.run(`UPDATE ibx_conversations SET status=CASE WHEN status='resolved' THEN status ELSE 'pending' END, first_response_at=COALESCE(first_response_at, ?), assignee_user_id=COALESCE(assignee_user_id, ?), unread=0, last_message_at=?, last_preview=?, updated_at=? WHERE id=?`,
         t, ctx.user.id, t, preview(body), t, c.id);
-      // Uma pessoa respondeu pelo WhatsApp: o funcionário IA para nesta conversa (dá para devolver depois)
+      // Uma pessoa respondeu pelo canal: o funcionário IA para nesta conversa (dá para devolver depois)
       if (c.channel_id && !c.ai_paused && require('./agent').activeFor(cid)) {
         D.run('UPDATE ibx_conversations SET ai_paused=1, ai_note=? WHERE id=?', `${ctx.user.name} assumiu a conversa`, c.id);
         event(cid, c.id, ctx.user.id, `Funcionário IA pausado: ${ctx.user.name} assumiu a conversa`);
@@ -369,6 +376,11 @@ function register(on) {
   on('PUT', '/inbox/channels/:id', async (ctx, req, P) => {
     need(ctx, 'inbox.manage'); const c = chOf(ctx, P.id), b = await readJson(req), t = D.now();
     if (b.archive) { D.run("UPDATE ibx_channels SET archived_at=?, status='disconnected', updated_at=? WHERE id=?", t, t, c.id); LOG(ctx, req, 'archive', 'inbox_channel', c.id); return { ok: true }; }
+    if (c.kind === 'instagram') {
+      if (!b.test) fail(400, 'Para trocar a conta do Instagram, desconecte e clique em Conectar Instagram de novo.');
+      try { const d = await IG().check(c); D.run("UPDATE ibx_channels SET status='active', last_error=NULL, display_phone=?, updated_at=? WHERE id=?", d, t, c.id); return { ok: true, display_phone: d }; }
+      catch (e) { D.run("UPDATE ibx_channels SET status='error', last_error=?, updated_at=? WHERE id=?", String(e.message).slice(0, 300), t, c.id); throw e; }
+    }
     if (b.test) {
       const s = secretsOf(c); if (!s) fail(409, 'As chaves deste canal não abrem mais. Informe as chaves de novo.');
       try { const d = await check(c.phone_number_id, s.token); await subscribe(c.waba_id, s.token); D.run("UPDATE ibx_channels SET status='active', last_error=NULL, display_phone=?, updated_at=? WHERE id=?", d, t, c.id); return { ok: true, display_phone: d }; }
@@ -430,5 +442,5 @@ function register(on) {
 }
 
 // Peças usadas pelo funcionário IA (server/agent.js)
-const internals = { graph, sendWhatsApp, sendWhatsAppOptions, secretsOf, addMsg, event, windowOpen, preview, digits, matchCustomer, notify, managers, activeMember, warnNew };
+const internals = { graph, sendWhatsApp, sendWhatsAppOptions, sendText, sendOptions, enc, nextAgent, secretsOf,addMsg, event, windowOpen, preview, digits, matchCustomer, notify, managers, activeMember, warnNew };
 module.exports = { register, webhook, summary, report, today, ORIGINS, STATUS, internals };

@@ -478,6 +478,8 @@ http.createServer(async (req, res) => {
       if (p.startsWith('/api/public/anamnese/')) return await require('./server/health-clinical').publicApi(req, res, p);
       // BOUT Inbox: webhook oficial do WhatsApp Business (Cloud API), assinado com o app secret de cada canal
       if (p === '/api/public/inbox/whatsapp') { try { return await require('./server/inbox').webhook(req, res); } catch (e) { return send(res, e.status || 500, { erro: e.status ? e.message : 'Erro interno' }); } }
+      // Instagram: retorno do login (OAuth) e webhook do Direct, assinado com a chave secreta do app
+      if (p.startsWith('/api/public/instagram/')) { try { return await require('./server/instagram').publicApi(req, res, p); } catch (e) { return send(res, e.status || 500, { erro: e.status ? e.message : 'Erro interno' }); } }
       // BOUT Website: página pública da empresa e formulários (contato / orçamento)
       // BOUT Commerce: retorno da autorização da conta do Mercado Livre (OAuth)
       if (p.startsWith('/api/public/commerce/')) return await require('./server/commerce').publicApi(req, res, p);

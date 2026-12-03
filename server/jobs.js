@@ -20,6 +20,8 @@ const JOBS = {
   'automations': { every: hours(1), async run() { return require('./automations').runAll(); } },
   // Funcionário IA: follow-ups, lembretes de horário e de pagamento e resumo do dia ao dono (cada um uma vez só)
   'ai-agent': { every: 10 * 6e4, async run() { return require('./agent').runAll(); } },
+  // Instagram: renova o acesso das contas conectadas antes de vencer (60 dias)
+  'instagram-tokens': { every: hours(24), async run() { return require('./instagram').refreshAll(); } },
   // BOUT Live: avisos de 1 hora e de 30 minutos antes (também conferidos a cada minuto, fora do histórico)
   'live-reminders': { every: 10 * 6e4, async run() { return `${require('./live').remind()} aviso(s)`; } },
   // Processa eventos de pagamento pendentes e confere no gateway cobranças em aberto (cobre webhooks perdidos)

@@ -598,7 +598,7 @@ function aiBook(cid, b) {
     for (const r of free.resources) {
       try {
         id = insertAppt(cid, { resource_id: r, service_id: svc.id, customer_id, room_id: null, equipment_id: null, starts_at: start, ends_at: end, price_cents: svc.price_cents, title: svc.name,
-          notes: 'Marcado pelo funcionário IA no WhatsApp', unit_id: null }, { source: 'public', status: s.auto_confirm ? 'confirmed' : 'scheduled', confirmed_at: s.auto_confirm ? D.now() : null });
+          notes: `Marcado pelo funcionário IA no ${b.channel || 'WhatsApp'}`, unit_id: null }, { source: 'public', status: s.auto_confirm ? 'confirmed' : 'scheduled', confirmed_at: s.auto_confirm ? D.now() : null });
         rid = r; break;
       } catch (e) { if (!/sch_conflict/.test(e.message)) throw e; }
     }

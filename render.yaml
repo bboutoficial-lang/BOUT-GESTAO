@@ -75,6 +75,10 @@ services:
         sync: false
       - key: WA_VERIFY_TOKEN
         generateValue: true
+      - key: IG_APP_ID
+        sync: false
+      - key: IG_APP_SECRET
+        sync: false
       - key: NUVEM_APP_ID
         sync: false
       - key: NUVEM_CLIENT_SECRET
