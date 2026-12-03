@@ -418,6 +418,14 @@ function spendCredit(ctx, feature, res) {
       (res.usage && res.usage.input_tokens) || 0, (res.usage && res.usage.output_tokens) || 0, D.now());
   });
 }
+// Funcionário IA: 1 crédito por conversa atendida no dia (sem pessoa logada). Devolve false se acabaram.
+function spendAgent(companyId, tin, tout) {
+  return D.tx(() => {
+    if (usedOf(companyId) >= limitOf(companyId)) return false;
+    D.run("INSERT INTO ai_usage (id, company_id, user_id, feature, tokens_in, tokens_out, created_at) VALUES (?,?,NULL,'agent',?,?,?)", D.uuid(), companyId, tin || 0, tout || 0, D.now());
+    return true;
+  });
+}
 const toolInput = res => { const u = (Array.isArray(res.content) ? res.content : []).find(b => b.type === 'tool_use'); return u && u.input && typeof u.input === 'object' ? u.input : null; };
 
 async function scanDocument(ctx, mime, data) {
@@ -532,4 +540,4 @@ function register(on) {
   });
 }
 
-module.exports = { register, credits, calc, configured, scanDocument, contentIdeas };
+module.exports = { register, credits, calc, configured, scanDocument, contentIdeas, anthropic, spendAgent };

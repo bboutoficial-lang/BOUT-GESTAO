@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.41.0] · 03/12/2026 · Funcionário IA no WhatsApp: atende, marca, lembra, cobra e faz follow-up
+### Adicionado
+- **Atendimento · Funcionário IA**: um atendente com IA responde os clientes no WhatsApp sozinho, com o nome, o jeito de falar e o que a empresa ensinar em "O que ele precisa saber" (endereço, preços, regras). Não inventa: quando não sabe, quando o cliente pede uma pessoa, reclama ou fala de dinheiro fora do combinado, passa para a equipe, pausa e avisa no sino.
+- Marca, mostra e cancela horários na Agenda com as mesmas regras da página de agendamento online (só serviços liberados para marcar online, profissional livre, antecedência).
+- Mostra as cobranças em aberto do cliente e a forma de pagamento cadastrada (nunca pede dados de cartão).
+- Ao encerrar, manda ao cliente um resumo do que foi combinado e marca a conversa como resolvida.
+- Follow-up: quando o cliente fica de pensar, marca um retorno e chama de novo (até 3 vezes).
+- Lembretes automáticos: horário marcado (X horas antes) e pagamento que vence hoje ou amanhã, cada um enviado uma vez só.
+- Resumo do dia para o dono no sino e, se quiser, no WhatsApp, no horário escolhido.
+- Fora da janela de 24 horas do WhatsApp usa modelos de mensagem aprovados pela Meta (enviar para aprovação e atualizar situação na própria tela). A Meta cobra essas mensagens na conta da empresa.
+- Na conversa: selo "IA atendendo" ou "IA pausada", botão Pausar IA / Devolver para a IA. Quando uma pessoa da equipe responde, a IA pausa sozinha naquela conversa.
+- "Testar sem risco": conversar com o funcionário como se fosse cliente, sem marcar, cancelar nem enviar nada.
+- "O que ele fez": lista de tudo que o funcionário fez (respostas, marcações, lembretes, passagens para a equipe).
+- Usa os créditos da BOUT IA: 1 crédito por conversa por dia. Sem créditos ou com erro na IA, passa para a equipe sem gastar crédito.
 ## [0.40.0] · 03/12/2026 · Agenda de cada profissional: o cliente escolhe o consultor, o contador ou o advogado
 ### Adicionado
 - **Minha agenda** (para consultores, contadores e advogados, cada um com a própria conta): dias e horários de atendimento (vários horários por dia, botão para copiar segunda para a semana), duração da reunião, antecedência mínima, até quantos dias à frente o cliente pode marcar e link fixo da sala (Meet, Zoom, Teams). Lista todas as reuniões marcadas com a pessoa, de todas as empresas, com Entrar, Realizada e Cancelar (com motivo, o cliente é avisado).

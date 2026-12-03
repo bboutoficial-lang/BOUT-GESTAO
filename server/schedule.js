@@ -572,4 +572,56 @@ async function publicApi(req, res, p) {
   }
 }
 
-module.exports = { register, publicApi, ensureSetup, freeSlots, nowLocal, hoursFor };
+/* ---------- funcionário IA (WhatsApp): mesmas regras da página pública ---------- */
+// Só serviços e profissionais liberados para agendamento online, com a antecedência e o prazo da agenda.
+const aiRules = cid => D.get('SELECT * FROM sch_settings WHERE company_id=?', cid) || { min_notice_min: 120, max_days_ahead: 30, slot_step_min: 30, auto_confirm: 0 };
+const aiService = (cid, id) => pubServices(cid).find(x => x.id === id) || fail(400, 'Serviço não encontrado. Consulte a lista de serviços.');
+function aiSlots(cid, serviceId, date, resourceId) {
+  const s = aiRules(cid), svc = aiService(cid, serviceId), last = addDays(todayLocal(), s.max_days_ahead);
+  if (!isDate(date)) fail(400, 'Data inválida: use AAAA-MM-DD');
+  let rs = pubResources(cid, svc.id); if (resourceId) rs = rs.filter(r => r.id === resourceId);
+  const names = new Map(rs.map(r => [r.id, r.name]));
+  const slots = date < todayLocal() || date > last ? [] : freeSlots(cid, date, svc.duration_min, rs.map(r => r.id), s.slot_step_min, addMin(nowLocal(), s.min_notice_min));
+  return { data: date, servico: svc.name, duracao_min: svc.duration_min, marcar_ate: last, horarios: slots.map(x => ({ hora: x.time, profissionais: x.resources.map(id => ({ id, nome: names.get(id) })) })) };
+}
+function aiBook(cid, b) {
+  const s = aiRules(cid), svc = aiService(cid, b.service_id);
+  if (!isDate(b.date) || !isTime(b.time)) fail(400, 'Informe a data (AAAA-MM-DD) e a hora (HH:MM)');
+  const start = ts(b.date, toMin(b.time)), end = addMin(start, svc.duration_min);
+  if (start < addMin(nowLocal(), s.min_notice_min) || b.date > addDays(todayLocal(), s.max_days_ahead)) fail(409, 'Esse horário não está disponível. Consulte os horários livres de novo.');
+  let rids = pubResources(cid, svc.id).map(r => r.id); if (b.resource_id) rids = rids.filter(r => r === b.resource_id);
+  const free = freeSlots(cid, b.date, svc.duration_min, rids, s.slot_step_min, null).find(x => x.time === b.time);
+  if (!free) fail(409, 'Esse horário não está livre. Consulte os horários livres de novo.');
+  let id = null, rid = null;
+  D.tx(() => {
+    const customer_id = b.customer_id || findOrCreateCustomer(cid, { name: b.name, phone: b.phone }, null, null);
+    for (const r of free.resources) {
+      try {
+        id = insertAppt(cid, { resource_id: r, service_id: svc.id, customer_id, room_id: null, equipment_id: null, starts_at: start, ends_at: end, price_cents: svc.price_cents, title: svc.name,
+          notes: 'Marcado pelo funcionário IA no WhatsApp', unit_id: null }, { source: 'public', status: s.auto_confirm ? 'confirmed' : 'scheduled', confirmed_at: s.auto_confirm ? D.now() : null });
+        rid = r; break;
+      } catch (e) { if (!/sch_conflict/.test(e.message)) throw e; }
+    }
+    if (!id) fail(409, 'Esse horário acabou de ser reservado. Consulte os horários livres de novo.');
+  });
+  const r = D.get('SELECT name, user_id FROM sch_resources WHERE id=?', rid);
+  const tell = r.user_id ? [r.user_id] : D.all("SELECT m.user_id FROM memberships m JOIN roles ro ON ro.id=m.role_id WHERE m.company_id=? AND m.status='active' AND ro.key IN ('owner','admin')", cid).map(x => x.user_id);
+  for (const u of tell) notify(cid, u, { kind: 'sch_public', title: 'Novo agendamento pelo funcionário IA', body: `${b.name} · ${svc.name} · ${fmtBr(start)}`, link: '#/agenda?id=' + id });
+  audit.log({ companyId: cid, action: 'create', entity: 'sch_appointment', entityId: id, changes: { source: 'ai_agent', starts_at: start, service: svc.name } });
+  return { id, quando: fmtBr(start), servico: svc.name, profissional: r.name, preco_centavos: svc.price_cents, situacao: s.auto_confirm ? 'confirmado' : 'marcado' };
+}
+const aiUpcoming = (cid, customerId) => (customerId ? D.all("SELECT a.id, a.title, a.starts_at, a.status, r.name professional FROM sch_appointments a JOIN sch_resources r ON r.id=a.resource_id WHERE a.company_id=? AND a.customer_id=? AND a.status IN ('scheduled','confirmed') AND a.starts_at >= ? ORDER BY a.starts_at LIMIT 10", cid, customerId, nowLocal()) : []);
+function aiCancel(cid, customerId, apptId, reason) {
+  const a = customerId && D.get("SELECT * FROM sch_appointments WHERE id=? AND company_id=? AND customer_id=? AND status IN ('scheduled','confirmed')", String(apptId || ''), cid, customerId);
+  if (!a) fail(404, 'Agendamento não encontrado entre os horários deste cliente');
+  if (a.starts_at <= nowLocal()) fail(409, 'Esse horário já passou');
+  const t = D.now();
+  D.run("UPDATE sch_appointments SET status='canceled', canceled_at=?, cancel_reason=?, updated_at=? WHERE id=?", t, ('Cancelado pelo cliente no WhatsApp (funcionário IA)' + (reason ? ': ' + reason : '')).slice(0, 300), t, a.id);
+  audit.log({ companyId: cid, action: 'status', entity: 'sch_appointment', entityId: a.id, changes: { status: [a.status, 'canceled'], by: [null, 'ai_agent'] } });
+  const r = D.get('SELECT user_id FROM sch_resources WHERE id=?', a.resource_id);
+  const tell = r.user_id ? [r.user_id] : D.all("SELECT m.user_id FROM memberships m JOIN roles ro ON ro.id=m.role_id WHERE m.company_id=? AND m.status='active' AND ro.key IN ('owner','admin')", cid).map(x => x.user_id);
+  for (const u of tell) notify(cid, u, { kind: 'sch_canceled', title: 'Cliente cancelou pelo WhatsApp', body: `${a.title} · ${fmtBr(a.starts_at)}`, link: '#/agenda?id=' + a.id });
+  return { cancelado: true, era: fmtBr(a.starts_at), servico: a.title };
+}
+
+module.exports = { register, publicApi, ensureSetup, freeSlots, nowLocal, hoursFor, pubServices, pubResources, aiSlots, aiBook, aiUpcoming, aiCancel, fmtBr };

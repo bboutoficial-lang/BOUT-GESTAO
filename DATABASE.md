@@ -360,3 +360,11 @@ Usa as mesmas tabelas: `cm_channels` (`ext_user_id` = selling_partner_id), `cm_o
 - `pro_agendas`: agenda de um profissional em um serviço (`kind` consulting/legal/accounting + id do profissional em `cns_consultants`, `acc_professionals` ou `lgl_professionals`), com link fixo da sala, duração da reunião, antecedência mínima (horas) e prazo (dias).
 - `pro_hours`: horários de atendimento por dia da semana (minutos desde 00:00, horário de Brasília).
 - Índice `cns_meetings (consultant_user_id, status, starts_at)` para achar os horários ocupados.
+
+## Funcionário IA (v0.41.0, migration 044)
+- `agent_settings`: configuração por empresa (ligado, nome, tom, o que precisa saber, forma de pagamento, o que pode fazer, horas do lembrete, hora e telefone do resumo do dono).
+- `ibx_conversations`: + `ai_paused`, `ai_note`, `ai_day` (dia do último crédito gasto), `followup_at`, `followup_topic`, `followups_sent`; índice `ibx_conv_followup`.
+- `ibx_messages`: + `by_ai`.
+- `wa_templates`: modelos Meta por canal e finalidade (reminder, followup, charge, owner_report) com situação da aprovação.
+- `agent_actions`: registro do que o funcionário fez, com `dedupe_key` única por empresa (evita lembrete repetido).
+- `ai_usage`: `user_id` pode ser nulo e `feature` aceita 'agent' (reconstruída).

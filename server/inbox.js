@@ -71,8 +71,8 @@ const managers = cid => D.all("SELECT m.user_id FROM memberships m JOIN roles r 
 const settingsOf = cid => D.get('SELECT * FROM ibx_settings WHERE company_id=?', cid) || { company_id: cid, distribution: 'manual', agents_json: '[]', last_agent_user_id: null };
 const addMsg = (cid, conv, m) => {
   const id = D.uuid(), t = m.at || D.now();
-  D.run('INSERT INTO ibx_messages (id, company_id, conversation_id, direction, body, author_user_id, external_id, delivery, error, created_at) VALUES (?,?,?,?,?,?,?,?,?,?)',
-    id, cid, conv, m.direction, String(m.body).slice(0, 4096), m.author || null, m.external_id || null, m.delivery || 'none', m.error || null, t);
+  D.run('INSERT INTO ibx_messages (id, company_id, conversation_id, direction, body, author_user_id, external_id, delivery, error, by_ai, created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)',
+    id, cid, conv, m.direction, String(m.body).slice(0, 4096), m.author || null, m.external_id || null, m.delivery || 'none', m.error || null, m.by_ai ? 1 : 0, t);
   return id;
 };
 const event = (cid, conv, uid, text) => addMsg(cid, conv, { direction: 'event', body: text, author: uid });
@@ -103,6 +103,7 @@ function warnNew(cid, conv, who, text) {
 function receive(ch, value, contacts) {
   const cid = ch.company_id;
   if (!companyModules(cid).active.has('inbox')) return;
+  const touched = new Set();                         // conversas com mensagem nova: o funcionário IA responde depois
   for (const m of value.messages || []) {
     if (!m || !m.from || !m.id) continue;
     if (D.get('SELECT 1 FROM ibx_messages WHERE company_id=? AND external_id=?', cid, m.id)) continue; // reenvio da Meta
@@ -125,11 +126,15 @@ function receive(ch, value, contacts) {
         if (assignee) event(cid, id, null, `Distribuída automaticamente (rodízio)`);
       }
       addMsg(cid, conv.id, { direction: 'in', body, external_id: m.id, delivery: 'received', at });
-      D.run("UPDATE ibx_conversations SET status='open', unread=unread+1, last_message_at=?, last_inbound_at=?, last_preview=?, contact_name=CASE WHEN contact_name LIKE '+%' THEN ? ELSE contact_name END, updated_at=? WHERE id=?",
+      // Cliente respondeu: o follow-up marcado não é mais necessário
+      D.run("UPDATE ibx_conversations SET status='open', unread=unread+1, last_message_at=?, last_inbound_at=?, last_preview=?, contact_name=CASE WHEN contact_name LIKE '+%' THEN ? ELSE contact_name END, followup_at=NULL, updated_at=? WHERE id=?",
         at, at, preview(body), name, t, conv.id);
-      warnNew(cid, conv, name, body);
+      // Com o funcionário IA atendendo, a equipe só é avisada quando ele passar a conversa para uma pessoa
+      if (conv.ai_paused || !require('./agent').activeFor(cid)) warnNew(cid, conv, name, body);
+      touched.add(conv.id);
     });
   }
+  for (const id of touched) require('./agent').onInbound(cid, id);
   const ORDER = { sent: 1, delivered: 2, read: 3 };
   for (const s of value.statuses || []) {
     if (!s || !s.id) continue;
@@ -208,6 +213,7 @@ function register(on) {
       quick_replies: D.all('SELECT id, shortcut, body FROM ibx_quick_replies WHERE company_id=? AND archived_at IS NULL ORDER BY shortcut COLLATE NOCASE', cid),
       settings: { distribution: s.distribution, agents: JSON.parse(s.agents_json || '[]') }, users: members(cid),
       webhook: { url: `${(process.env.PUBLIC_URL || '').replace(/\/$/, '')}/api/public/inbox/whatsapp`, verify_token_set: !!process.env.WA_VERIFY_TOKEN },
+      agent: require('./agent').activeFor(cid),
       can: { reply: can(ctx, 'inbox.reply'), manage: can(ctx, 'inbox.manage'), customers: can(ctx, 'customers.view') } };
   });
 
@@ -226,7 +232,7 @@ function register(on) {
     if (c.unread && can(ctx, 'inbox.reply')) D.run('UPDATE ibx_conversations SET unread=0 WHERE id=?', c.id);
     const row = D.get(listSql + ' AND c.id=?', ctx.company.id, c.id);
     return { conversation: { ...shape(row), tags: tagsOf([c.id]).get(c.id) },
-      messages: D.all('SELECT m.id, m.direction, m.body, m.delivery, m.error, m.created_at, u.name author FROM ibx_messages m LEFT JOIN users u ON u.id=m.author_user_id WHERE m.conversation_id=? AND m.company_id=? ORDER BY m.created_at, m.rowid LIMIT 2000', c.id, ctx.company.id),
+      messages: D.all('SELECT m.id, m.direction, m.body, m.delivery, m.error, m.by_ai, m.created_at, u.name author FROM ibx_messages m LEFT JOIN users u ON u.id=m.author_user_id WHERE m.conversation_id=? AND m.company_id=? ORDER BY m.created_at, m.rowid LIMIT 2000', c.id, ctx.company.id),
       history: D.all("SELECT id, status, subject, last_preview, created_at FROM ibx_conversations WHERE company_id=? AND archived_at IS NULL AND id<>? AND ((customer_id IS NOT NULL AND customer_id=?) OR (contact_handle IS NOT NULL AND contact_handle=?)) ORDER BY created_at DESC LIMIT 20",
         ctx.company.id, c.id, c.customer_id, c.contact_handle).map(h => ({ ...h, status_label: STATUS[h.status] })) };
   });
@@ -304,6 +310,11 @@ function register(on) {
       const mid = addMsg(cid, c.id, { direction: 'out', body, author: ctx.user.id, external_id: external, delivery });
       D.run(`UPDATE ibx_conversations SET status=CASE WHEN status='resolved' THEN status ELSE 'pending' END, first_response_at=COALESCE(first_response_at, ?), assignee_user_id=COALESCE(assignee_user_id, ?), unread=0, last_message_at=?, last_preview=?, updated_at=? WHERE id=?`,
         t, ctx.user.id, t, preview(body), t, c.id);
+      // Uma pessoa respondeu pelo WhatsApp: o funcionário IA para nesta conversa (dá para devolver depois)
+      if (c.channel_id && !c.ai_paused && require('./agent').activeFor(cid)) {
+        D.run('UPDATE ibx_conversations SET ai_paused=1, ai_note=? WHERE id=?', `${ctx.user.name} assumiu a conversa`, c.id);
+        event(cid, c.id, ctx.user.id, `Funcionário IA pausado: ${ctx.user.name} assumiu a conversa`);
+      }
       return mid;
     });
     LOG(ctx, req, 'reply', 'inbox_conversation', c.id, { delivery }); return { id, delivery };
@@ -388,4 +399,6 @@ function register(on) {
   });
 }
 
-module.exports = { register, webhook, summary, report, today, ORIGINS, STATUS };
+// Peças usadas pelo funcionário IA (server/agent.js)
+const internals = { graph, sendWhatsApp, secretsOf, addMsg, event, windowOpen, preview, digits, matchCustomer, notify, managers, activeMember, warnNew };
+module.exports = { register, webhook, summary, report, today, ORIGINS, STATUS, internals };

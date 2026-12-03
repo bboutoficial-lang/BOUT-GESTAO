@@ -11,14 +11,14 @@ const nl = s => esc(s).replace(/\n/g, '<br>');
 const phone = h => (h && /^\d+$/.test(h) ? '+' + h : h || '');
 
 export default async function render({ root, query, app, route }) {
-  const st = { tab: ['conversas', 'indicadores', 'configurar'].includes(query.get('aba')) ? query.get('aba') : 'conversas', status: '', who: ['mine', 'unassigned'].includes(query.get('quem')) ? query.get('quem') : '', tag: '', q: '', cur: query.get('c') || null, mode: 'reply' };
+  const st = { tab: ['conversas', 'ia', 'indicadores', 'configurar'].includes(query.get('aba')) ? query.get('aba') : 'conversas', status: '', who: ['mine', 'unassigned'].includes(query.get('quem')) ? query.get('quem') : '', tag: '', q: '', cur: query.get('c') || null, mode: 'reply' };
   let A;
   root.innerHTML = `<div class="ph"><div><h2>${esc(app.label(route))}</h2><p>Todas as conversas com clientes em um lugar: WhatsApp oficial e atendimentos por telefone, presencial ou e-mail.</p></div><div class="row" style="gap:8px" id="ibxAct"></div></div>
     <div class="seg fin-tabs" style="margin-bottom:18px" id="ibxTabs"></div><div id="ibxB">${skeleton(6)}</div>`;
   const box = $('#ibxB', root);
   async function load() { A = await get('/inbox'); }
   function tabs() {
-    const T = [['conversas', 'inbox', 'Conversas'], ['indicadores', 'bar-chart', 'Indicadores'], ...(A.can.manage ? [['configurar', 'settings', 'Configurar']] : [])];
+    const T = [['conversas', 'inbox', 'Conversas'], ['ia', 'sparkles', 'Funcionário IA'], ['indicadores', 'bar-chart', 'Indicadores'], ...(A.can.manage ? [['configurar', 'settings', 'Configurar']] : [])];
     $('#ibxTabs', root).innerHTML = T.map(([k, ic, t]) => `<button data-tab="${k}" class="${st.tab === k ? 'on' : ''}">${icon(ic)}${t}</button>`).join('');
     $$('[data-tab]', root).forEach(b => b.onclick = () => { st.tab = b.dataset.tab; tabs(); show(); });
     $('#ibxAct', root).innerHTML = A.can.reply ? `<button class="btn primary" id="ibxNew">${icon('plus')}Registrar atendimento</button>` : '';
@@ -26,8 +26,14 @@ export default async function render({ root, query, app, route }) {
   }
   async function show() {
     box.innerHTML = skeleton(6);
-    try { await load(); tabs(); await ({ conversas, indicadores, configurar })[st.tab](); }
+    try { await load(); tabs(); await ({ conversas, ia, indicadores, configurar })[st.tab](); }
     catch (e) { box.innerHTML = errorBox(e); const r = $('[data-retry]', box); if (r) r.onclick = show; }
+  }
+
+  /* ----- funcionário IA (WhatsApp) ----- */
+  async function ia() {
+    const m = await import('./atendimento-ia.js');
+    await m.default({ box, can: A.can, onGoConfig: A.can.manage ? () => { st.tab = 'configurar'; tabs(); show(); } : null });
   }
 
   /* ----- conversas ----- */
@@ -71,9 +77,11 @@ export default async function render({ root, query, app, route }) {
     v.innerHTML = `<div>
         <div><h3 style="margin:0;font-size:17px">${esc(c.contact_name)}</h3>
           <p class="hint" style="margin:4px 0 0">${esc(c.origin_label)}${c.channel_name ? ' · ' + esc(c.channel_name) : ''}${c.contact_handle ? ' · ' + esc(phone(c.contact_handle)) : ''}${c.subject ? ' · ' + esc(c.subject) : ''}${c.customer ? ` · cliente: <a href="#/clientes?id=${c.customer_id}">${esc(c.customer)}</a>` : ''}</p>
-          <div class="chips" style="margin-top:8px">${badge(c.status_label, ST_TONE[c.status])}${c.tags.map(t => badge(t.name, t.tone)).join('')}</div></div>
+          <div class="chips" style="margin-top:8px">${badge(c.status_label, ST_TONE[c.status])}${wa && A.agent ? (c.ai_paused ? badge('IA pausada', 'neutral') : badge('IA atendendo', 'success')) : ''}${c.tags.map(t => badge(t.name, t.tone)).join('')}</div>
+          ${wa && A.agent && c.ai_paused && c.ai_note ? `<p class="hint" style="margin:6px 0 0">${icon('sparkles')} ${esc(c.ai_note)}</p>` : ''}</div>
         ${R ? `<div class="row" style="gap:6px;flex-wrap:wrap;margin-top:12px">
           ${!mine ? `<button class="btn secondary sm" data-take>${icon('user')}Assumir</button>` : ''}
+          ${wa && A.agent ? `<button class="btn secondary sm" data-ai="${c.ai_paused ? 0 : 1}">${icon('sparkles')}${c.ai_paused ? 'Devolver para a IA' : 'Pausar IA'}</button>` : ''}
           <select class="select" data-as style="width:auto;height:32px" aria-label="Responsável">${opts([['', 'Sem responsável'], ...A.users.map(u => [u.id, u.name])], c.assignee_user_id)}</select>
           <select class="select" data-stt style="width:auto;height:32px" aria-label="Status">${opts(Object.entries(A.statuses), c.status)}</select>
           ${A.tags.length ? `<button class="btn secondary sm" data-tags>${icon('layers')}Etiquetas</button>` : ''}
@@ -84,7 +92,7 @@ export default async function render({ root, query, app, route }) {
         : !c.can_send ? `<p class="hint dn" style="margin:12px 0 0">${icon('clock')} Já passaram 24 horas da última mensagem do cliente. Pelas regras do WhatsApp, só dá para responder quando ele escrever de novo.</p>`
         : `<p class="hint" style="margin:12px 0 0">${icon('clock')} Pode responder pelo WhatsApp até ${fmtDateTime(c.window_ends_at)}.</p>`}
       <div class="ibx-thr" id="thr" style="margin-top:12px">${r.messages.map(m => m.direction === 'event' ? `<div class="ibx-ev">${esc(m.body)} · ${fmtDateTime(m.created_at)}</div>`
-        : `<div class="ibx-b ${m.direction}"><span class="hint">${m.direction === 'note' ? `${icon('sticky-note')} Anotação interna de ${esc(m.author || '—')}` : m.direction === 'in' ? esc(c.contact_name) + (m.delivery === 'recorded' ? ' (registrado por ' + esc(m.author || '—') + ')' : '') : esc(m.author || '—')} · ${fmtDateTime(m.created_at)}${m.direction === 'out' && DELIV[m.delivery] ? ` · <span class="${m.delivery === 'failed' ? 'dn' : ''}">${DELIV[m.delivery]}${m.error ? ': ' + esc(m.error) : ''}</span>` : ''}</span>${nl(m.body)}</div>`).join('')}</div>
+        : `<div class="ibx-b ${m.direction}"><span class="hint">${m.direction === 'note' ? `${icon('sticky-note')} Anotação interna de ${esc(m.author || '—')}` : m.direction === 'in' ? esc(c.contact_name) + (m.delivery === 'recorded' ? ' (registrado por ' + esc(m.author || '—') + ')' : '') : m.by_ai ? `${icon('sparkles')} Funcionário IA` : esc(m.author || '—')} · ${fmtDateTime(m.created_at)}${m.direction === 'out' && DELIV[m.delivery] ? ` · <span class="${m.delivery === 'failed' ? 'dn' : ''}">${DELIV[m.delivery]}${m.error ? ': ' + esc(m.error) : ''}</span>` : ''}</span>${nl(m.body)}</div>`).join('')}</div>
       ${R ? `<div style="margin-top:12px"><div class="row" style="gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:8px">
           <div class="seg" id="mode"><button data-m="reply" class="${st.mode === 'reply' ? 'on' : ''}">${icon('mail')}${wa ? 'Responder' : 'Registrar resposta'}</button><button data-m="note" class="${st.mode === 'note' ? 'on' : ''}">${icon('sticky-note')}Anotação interna</button></div>
           ${A.quick_replies.length ? `<select class="select" id="qr" style="width:auto;height:32px" aria-label="Resposta rápida">${opts([['', 'Resposta rápida…'], ...A.quick_replies.map(q => [q.id, '/' + q.shortcut])], '')}</select>` : ''}</div>
@@ -95,6 +103,10 @@ export default async function render({ root, query, app, route }) {
     if (c.unread) list(true);
     if (!R) return;
     const upd = async (b, msg) => { try { await put('/inbox/conversations/' + c.id, b); if (msg) toast(msg, { tone: 'success' }); await open(c.id); list(true); } catch (x) { toastError(x); } };
+    const aib = $('[data-ai]', v); if (aib) aib.onclick = async () => {
+      const paused = aib.dataset.ai === '1';
+      try { await put(`/inbox/conversations/${c.id}/ai`, { paused }); toast(paused ? 'Funcionário IA pausado nesta conversa' : 'Conversa devolvida para o funcionário IA', { tone: 'success' }); await open(c.id); list(true); } catch (x) { toastError(x); }
+    };
     const tk = $('[data-take]', v); if (tk) tk.onclick = () => upd({ assignee_user_id: app.S.boot.user.id }, 'Você assumiu o atendimento');
     $('[data-as]', v).onchange = e => upd({ assignee_user_id: e.target.value || null }, 'Responsável alterado');
     $('[data-stt]', v).onchange = e => upd({ status: e.target.value }, e.target.value === 'resolved' ? 'Atendimento resolvido' : 'Status alterado');

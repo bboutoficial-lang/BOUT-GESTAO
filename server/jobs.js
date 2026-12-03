@@ -18,6 +18,8 @@ const JOBS = {
   // BOUT Commerce: pedidos das contas do Mercado Livre conectadas (só com a integração configurada)
   'commerce-ml-sync': { every: hours(1), async run() { return require('./commerce').syncAll(); } },
   'automations': { every: hours(1), async run() { return require('./automations').runAll(); } },
+  // Funcionário IA: follow-ups, lembretes de horário e de pagamento e resumo do dia ao dono (cada um uma vez só)
+  'ai-agent': { every: 10 * 6e4, async run() { return require('./agent').runAll(); } },
   // Processa eventos de pagamento pendentes e confere no gateway cobranças em aberto (cobre webhooks perdidos)
   'billing-reconcile': { every: hours(1), async run() {
     if (!gw.configured()) return 'pagamentos não configurados';
