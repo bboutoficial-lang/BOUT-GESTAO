@@ -39,7 +39,7 @@ const CARDS = {
   live: { t: 'Lives BOUT', ic: 'radio', size: 1, module: 'live', moduleName: 'BOUT Live', fperm: 'live.view' },
   academy: { t: 'Cursos', ic: 'graduation-cap', size: 1, module: 'academy', moduleName: 'BOUT Academy', fperm: 'academy.view' },
   website: { t: 'Página da empresa', ic: 'globe', size: 1, module: 'website', moduleName: 'BOUT Website', fperm: 'website.view' },
-  accounting: { t: 'Contabilidade', ic: 'calculator', size: 1, module: 'accounting', moduleName: 'BOUT Accounting', fperm: 'accounting.view' },
+  accounting: { t: 'Contábil', ic: 'calculator', size: 1, module: 'accounting', moduleName: 'BOUT Accounting', fperm: 'accounting.view' },
   legal: { t: 'Jurídico', ic: 'scale', size: 1, module: 'legal', moduleName: 'BOUT Legal', fperm: 'legal.view' },
   inbox: { t: 'Atendimento', ic: 'inbox', size: 1, module: 'inbox', moduleName: 'BOUT Inbox', fperm: 'inbox.view' },
   consulting: { t: 'Prioridades da consultoria', ic: 'target', size: 2, module: 'consulting', moduleName: 'BOUT Consulting', fperm: 'consulting.view' },
@@ -185,14 +185,12 @@ export default async function render({ root, app }) {
         const K = D.website;
         return kpi(c, `<span class="num">${K.leads_30d}</span>`, `<span>contato(s) em 30 dias${K.leads_new ? ` · <a href="#/site?aba=contatos">${K.leads_new} novo(s)</a>` : ''} · ${K.published ? (K.changed ? '<span class="dn">alterações não publicadas</span>' : 'página no ar') : '<a href="#/site">página fora do ar</a>'}</span>`);
       }
-      case 'accounting': {
-        const K = D.accounting;
-        if (!K.linked) return kpi(c, '<span>—</span>', `<span>${K.proposals ? '<a href="#/contabil">proposta de contador para decidir</a>' : '<a href="#/contabil">conecte ou contrate um contador</a>'}</span>`);
-        return kpi(c, `<span class="num">${K.guides_pending}</span>`, `<span>guia(s) para pagar${K.guides_overdue ? ` · <span class="dn">${K.guides_overdue} vencida(s)</span>` : ''}${K.next ? ` · próxima obrigação ${K.next.due_date.slice(8, 10)}/${K.next.due_date.slice(5, 7)}` : ''}${K.unread ? ` · ${K.unread} mensagem(ns)` : ''}${K.tickets_open ? ` · ${K.tickets_open} solicitação(ões) aberta(s)` : ''}</span>`);
-      }
-      case 'legal': {
-        const K = D.legal, n = K.next, dt = x => x.length > 10 ? `${x.slice(8, 10)}/${x.slice(5, 7)} às ${x.slice(11, 16)}` : `${x.slice(8, 10)}/${x.slice(5, 7)}`;
-        return kpi(c, `<span class="num">${K.open}</span>`, `<span>solicitaç${K.open === 1 ? 'ão aberta' : 'ões abertas'}${K.proposals ? ` · <a href="#/juridico">${K.proposals} proposta(s) para decidir</a>` : ''}${K.unread ? ` · ${K.unread} mensagem(ns) nova(s)` : ''}${n ? ` · ${n.kind === 'deadline' ? 'prazo' : 'reunião'} ${dt(n.due_at)}` : ''}${K.deadlines_soon ? ` · <span class="dn">${K.deadlines_soon} prazo(s) em 3 dias</span>` : ''}</span>`);
+      case 'accounting': case 'legal': {
+        const K = (D.partners || []).find(x => x.service === id);
+        if (!K) return kpi(c, '<span>—</span>', '<span>serviço desligado</span>');
+        if (!K.professional) return kpi(c, '<span>—</span>', '<span>a BOUT vai indicar o profissional</span>');
+        const n = K.next, dt = x => `${x.slice(8, 10)}/${x.slice(5, 7)} às ${x.slice(11, 16)}`;
+        return kpi(c, n ? `<span class="num">${dt(n.starts_at)}</span>` : '<span>—</span>', `<span>${esc(K.professional.name)} · ${n ? `<a href="#/parceiros">${esc(n.title)}</a>` : 'nenhuma reunião marcada'}${K.report ? ` · relatório: <a href="#/parceiros">${esc(K.report.title)}</a>` : ''}</span>`);
       }
       case 'inbox': {
         const K = D.inbox;

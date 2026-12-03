@@ -8,6 +8,7 @@ const SECTIONS = [
   ['unidades', 'Unidades', 'map-pin', null],
   ['equipe', 'Equipe e convites', 'users', 'team.manage'],
   ['funcoes', 'Funções e permissões', 'shield', 'roles.manage'],
+  ['automacoes', 'Automações', 'workflow', 'automations.view'],
   ['seguranca', 'Senha e segurança', 'lock', null],
   ['plano', 'Plano e pagamentos', 'wallet', 'billing.manage'],
   ['auditoria', 'Registro de alterações', 'history', 'audit.view'],
@@ -24,6 +25,7 @@ export default async function render({ root, rest, app }) {
   try {
     if (cur === 'aparencia') return await (await import('./aparencia.js')).default(ctx);
     if (cur === 'plano') return await (await import('./plano.js')).default(ctx);
+    if (cur === 'automacoes') return await (await import('./automacoes.js')).default({ root: box, app, route: { path: 'automacoes', title: 'Automações', module: 'automations' } });
     return await ({ empresa, unidades, equipe, funcoes, seguranca, auditoria })[cur](ctx);
   } catch (e) { box.innerHTML = errorBox(e, false); }
 }

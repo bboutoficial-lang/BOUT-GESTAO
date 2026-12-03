@@ -34,10 +34,14 @@ export const ROUTES = [
   { path: 'configuracoes', title: 'Configurações', icon: 'settings', fixed: true, load: () => import('./pages/configuracoes.js') },
   { path: 'ajuda', title: 'Central de ajuda', icon: 'help-circle', fixed: true, load: () => import('./pages/ajuda.js') },
   { path: 'admin', title: 'Painel BOUT', icon: 'shield', admin: true, load: () => import('./pages/admin.js') },
-  { path: 'juridico', title: 'Jurídico', icon: 'scale', module: 'legal', perm: 'legal.view', load: () => import('./pages/juridico.js') },
-  { path: 'juridico-pro', title: 'BOUT Legal · Profissional', icon: 'scale', pro: true, load: () => import('./pages/juridico.js') },
-  { path: 'contabil', title: 'Contabilidade', icon: 'calculator', module: 'accounting', perm: 'accounting.view', load: () => import('./pages/contabil.js') },
-  { path: 'contabil-pro', title: 'BOUT Accounting · Contador', icon: 'calculator', accPro: true, load: () => import('./pages/contabil.js') },
+  // Jurídico e contábil: o profissional parceiro atende fora do BOUT; aqui ficam só agenda (com o link) e relatórios.
+  // As telas antigas ficam só para a equipe BOUT (cadastro de advogados e contadores e histórico).
+  { path: 'parceiros', title: 'Jurídico e contábil', icon: 'briefcase', partners: true, load: () => import('./pages/parceiros.js') },
+  { path: 'parceiros-pro', title: 'Meus clientes (parceiro)', icon: 'briefcase', partnerPro: true, load: () => import('./pages/parceiros.js') },
+  { path: 'juridico', title: 'Jurídico', icon: 'scale', admin: true, load: () => import('./pages/juridico.js') },
+  { path: 'juridico-pro', title: 'BOUT Legal · Profissionais', icon: 'scale', admin: true, load: () => import('./pages/juridico.js') },
+  { path: 'contabil', title: 'Contabilidade', icon: 'calculator', admin: true, load: () => import('./pages/contabil.js') },
+  { path: 'contabil-pro', title: 'BOUT Accounting · Contadores', icon: 'calculator', admin: true, load: () => import('./pages/contabil.js') },
   { path: 'site', title: 'Página da empresa', icon: 'globe', module: 'website', perm: 'website.view', load: () => import('./pages/website.js') },
   { path: 'academia', title: 'Cursos', icon: 'graduation-cap', module: 'academy', perm: 'academy.view', load: () => import('./pages/academia.js') },
   { path: 'academia-bout', title: 'Cursos BOUT (catálogo)', icon: 'graduation-cap', admin: true, load: () => import('./pages/academia.js') },
@@ -46,7 +50,7 @@ export const ROUTES = [
   { path: 'marca', title: 'Marca própria', icon: 'badge-check', module: 'white_label', perm: 'white_label.manage', load: () => import('./pages/marca.js') },
   { path: 'consultoria-bout', title: 'Consultoria BOUT', icon: 'handshake', admin: true, load: () => import('./pages/consultoria.js') },
 ];
-const MAIN_NAV = ['inicio', 'meu-dia', 'atendimento', 'agenda', 'clientes', 'crm', 'tarefas', 'projetos', 'marketing', 'site', 'os', 'saude', 'barbearia', 'pet', 'restaurante', 'pessoas', 'pdv', 'vendas-online', 'estoque', 'financeiro', 'relatorios', 'automacoes', 'documentos', 'juridico', 'contabil', 'ia'];   // Cursos e Lives ficam na TV do topo
+const MAIN_NAV = ['inicio', 'meu-dia', 'atendimento', 'agenda', 'clientes', 'crm', 'tarefas', 'projetos', 'marketing', 'site', 'os', 'saude', 'barbearia', 'pet', 'restaurante', 'pessoas', 'pdv', 'vendas-online', 'estoque', 'financeiro', 'relatorios', 'documentos', 'ia'];   // Cursos, Lives, Jurídico e Contábil ficam em botões do topo; Automações em Configurações
 
 export const S = { boot: null };
 let root, cleanup = null, renderSeq = 0;
@@ -54,7 +58,8 @@ let root, cleanup = null, renderSeq = 0;
 export const can = p => !!S.boot && (S.boot.permissions || []).includes(p);
 export const moduleActive = k => !!S.boot && (S.boot.modules || []).some(m => m.key === k && m.active);
 export const label = (r) => (r.module && S.boot.labels && S.boot.labels[r.module]) || r.title;
-export const routeOk = r => (r.accPro ? !!(S.boot && (S.boot.user.platformAdmin || S.boot.user.accountingPro)) : r.pro ? !!(S.boot && (S.boot.user.platformAdmin || S.boot.user.legalPro)) : r.admin ? !!(S.boot && S.boot.user.platformAdmin) : r.fixed || ((!r.module || moduleActive(r.module)) && (!r.perm || can(r.perm))));
+const partnerSvcs = () => [['legal', 'Jurídico'], ['accounting', 'Contábil']].filter(([m]) => moduleActive(m) && can(m + '.view'));
+export const routeOk = r => (r.partners ? partnerSvcs().length > 0 : r.partnerPro ? !!(S.boot && (S.boot.user.platformAdmin || S.boot.user.legalPro || S.boot.user.accountingPro)) : r.admin ? !!(S.boot && S.boot.user.platformAdmin) : r.fixed || ((!r.module || moduleActive(r.module)) && (!r.perm || can(r.perm))));
 const routeBy = p => ROUTES.find(r => r.path === p);
 export const navigate = h => { location.hash = '#/' + h.replace(/^#?\/?/, ''); };
 
@@ -151,7 +156,7 @@ export function renderShell() {
         <div class="sb-sec">Menu</div>${nav.map(r => item(r)).join('') || '<p class="hint" style="padding:0 10px">Nenhum módulo liberado para você.</p>'}
       </nav>
       <div class="sb-foot">
-        ${['modulos', 'configuracoes', 'marca', 'ajuda', 'admin', 'consultoria-bout', 'juridico-pro', 'contabil-pro', 'academia-bout', 'live-bout'].map(routeBy).filter(routeOk).map(r => item(r, { fav: false })).join('')}
+        ${['modulos', 'configuracoes', 'marca', 'ajuda', 'admin', 'consultoria-bout', 'parceiros-pro', 'juridico-pro', 'contabil-pro', 'academia-bout', 'live-bout'].map(routeBy).filter(routeOk).map(r => item(r, { fav: false })).join('')}
         <button class="nav-item btnlike" id="orgBtn" title="Organizar menu">${icon('sliders')}<span class="nl">Organizar menu</span></button>
         ${S.boot.whiteLabel && S.boot.whiteLabel.hide_bout ? '' : `<div class="pw">${BOUT_MARK}<span>Powered by BOUT</span></div>`}
       </div>
@@ -162,6 +167,7 @@ export function renderShell() {
         <button class="icon-btn mob-only" id="menuBtn" aria-label="Abrir menu">${icon('menu')}</button>
         <button class="icon-btn collapse-btn" id="colBtn" aria-label="${p.collapsed ? 'Expandir menu' : 'Recolher menu'}" title="Recolher menu">${icon('panel-left')}</button>
         <h1 id="pageTitle"></h1>
+        ${partnerSvcs().length ? `<button class="icon-btn" id="ptnBtn" aria-label="${partnerSvcs().map(x => x[1]).join(' e ')}: reuniões e relatórios" title="${partnerSvcs().map(x => x[1]).join(' e ')}: reuniões e relatórios">${icon('briefcase')}</button>` : ''}
         ${routeOk(routeBy('academia')) || routeOk(routeBy('live')) ? `<button class="icon-btn" id="tvBtn" aria-label="BOUT TV: cursos e lives" title="BOUT TV: cursos e lives">${icon('monitor')}${b.liveNow ? '<span class="dot" title="Live acontecendo agora"></span>' : ''}</button>` : ''}
         <button class="search-btn" id="searchBtn" aria-label="Buscar (Ctrl+K)">${icon('search')}<span>Buscar ou ir para…</span><kbd>${/Mac|iPhone|iPad/.test(navigator.platform) ? '⌘' : 'Ctrl'} K</kbd></button>
         ${routeOk(routeBy('ia')) ? `<a class="icon-btn" href="#/ia" aria-label="Pergunte à BOUT IA" title="Pergunte à BOUT IA">${icon('sparkles')}</a>` : ''}
@@ -194,6 +200,7 @@ export function renderShell() {
   $('#colBtn').onclick = () => { const np = { ...navPrefs(), collapsed: !navPrefs().collapsed }; shell.classList.toggle('collapsed', np.collapsed); saveNav(np); };
   $('#searchBtn').onclick = () => openCommand();
   const tv = $('#tvBtn'); if (tv) tv.onclick = e => openTv(e.currentTarget);
+  const pt = $('#ptnBtn'); if (pt) pt.onclick = e => openPartners(e.currentTarget);
   const st = $('#searchTab'); if (st) st.onclick = () => openCommand();
   $('#bellBtn').onclick = e => openNotifications(e.currentTarget);
   $('#meBtn').onclick = e => openMe(e.currentTarget);
@@ -226,6 +233,7 @@ function markActive() {
 /* ---------- roteador ---------- */
 export async function route() {
   if (!S.boot || !S.boot.company) return;
+  closePop();   // trocar de página fecha menus do topo abertos
   const { path, rest, query } = parseHash();
   const seq = ++renderSeq;
   if (cleanup) { try { cleanup(); } catch (_) {} cleanup = null; }
@@ -304,6 +312,24 @@ async function openTv(anchor) {
       ${t.live ? `<a class="pop-item" href="#/live">${icon('radio')}<span class="grow">Lives e gravações</span></a>` : ''}`;
     box.addEventListener('click', e => { if (e.target.closest('a')) closePop(); });
   } catch (x) { const box = $('#tvL', p); if (box) box.innerHTML = `<p class="hint" style="padding:8px 12px">${esc(x.message)}</p>`; }
+}
+
+// Jurídico e contábil: próxima reunião (com o link enviado pelo profissional) e último relatório
+async function openPartners(anchor) {
+  const p = popover(anchor, `<div id="ptL">${skeleton(2)}</div>`, { align: 'right' });
+  const dt = x => `${x.slice(8, 10)}/${x.slice(5, 7)} às ${x.slice(11, 16)}`;
+  try {
+    const R = await get('/partners'), box = $('#ptL', p); if (!box) return;
+    box.innerHTML = R.services.map(s => {
+      const n = s.upcoming[0], r = s.reports[0];
+      return `<div class="pop-h">${esc(s.label)}${s.professional ? ` · ${esc(s.professional.name)}` : ''}</div>
+        ${!s.professional ? '<p class="hint" style="padding:4px 12px 8px;margin:0">A BOUT vai indicar o profissional.</p>' : ''}
+        ${n ? (n.meeting_url ? `<a class="pop-item" href="${esc(n.meeting_url)}" target="_blank" rel="noopener noreferrer">${icon('video')}<span class="grow"><b>Entrar na reunião</b><small>${esc(n.title)} · ${dt(n.starts_at)}</small></span>${n.now ? '<span class="badge destructive">AGORA</span>' : ''}</a>`
+          : `<a class="pop-item" href="#/parceiros">${icon('calendar')}<span class="grow">Próxima reunião<small>${esc(n.title)} · ${dt(n.starts_at)} · link em breve</small></span></a>`) : (s.professional ? `<p class="hint" style="padding:4px 12px 8px;margin:0">Nenhuma reunião marcada.</p>` : '')}
+        ${r ? `<a class="pop-item" href="#/parceiros">${icon('file-text')}<span class="grow">Último relatório<small>${esc(r.title)}</small></span></a>` : ''}`;
+    }).join('<div class="pop-sep"></div>') + `<div class="pop-sep"></div><a class="pop-item" href="#/parceiros">${icon('briefcase')}<span class="grow">Agenda e relatórios</span></a>`;
+    box.addEventListener('click', e => { if (e.target.closest('a')) closePop(); });
+  } catch (x) { const box = $('#ptL', p); if (box) box.innerHTML = `<p class="hint" style="padding:8px 12px">${esc(x.message)}</p>`; }
 }
 
 function openCompanies(anchor) {

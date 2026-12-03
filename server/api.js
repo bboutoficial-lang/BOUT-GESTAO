@@ -694,8 +694,7 @@ on('GET', '/dashboard', (ctx, req) => {
   if (can(ctx, 'documents.view')) out.data.documents = require('./documents').summary(ctx);
   if (can(ctx, 'consulting.view')) out.data.consulting = require('./consulting').summary(ctx);
   if (can(ctx, 'inbox.view')) out.data.inbox = require('./inbox').summary(ctx);
-  if (can(ctx, 'legal.view')) out.data.legal = require('./legal').summary(ctx);
-  if (can(ctx, 'accounting.view')) out.data.accounting = require('./accounting').summary(ctx);
+  { const pt = require('./partners').summary(ctx); if (pt.length) out.data.partners = pt; }
   if (can(ctx, 'website.view')) out.data.website = require('./website').summary(ctx);
   if (can(ctx, 'academy.view')) out.data.academy = require('./academy').summary(ctx);
   if (can(ctx, 'live.view')) out.data.live = require('./live').summary(ctx);
@@ -731,13 +730,10 @@ on('GET', '/dashboard', (ctx, req) => {
   const dws = out.data.website;
   if (dws && dws.leads_new) rec.push({ tone: 'accent', title: `${dws.leads_new} contato${dws.leads_new > 1 ? 's' : ''} novo${dws.leads_new > 1 ? 's' : ''} pela página da empresa`, body: 'Responda enquanto o interesse está alto.', link: '#/site?aba=contatos' });
   if (dws && dws.changed && can(ctx, 'website.manage')) rec.push({ tone: 'info', title: 'A página da empresa tem alterações não publicadas', body: 'Veja a prévia e publique.', link: '#/site' });
-  const dac = out.data.accounting;
-  if (dac && dac.proposals) rec.push({ tone: 'accent', title: 'Proposta de contador esperando sua decisão', body: 'Revise escopo e honorário no BOUT Accounting.', link: '#/contabil' });
-  if (dac && dac.guides_overdue) rec.push({ tone: 'warning', title: `${dac.guides_overdue} guia${dac.guides_overdue > 1 ? 's' : ''} vencida${dac.guides_overdue > 1 ? 's' : ''} sem pagamento`, body: 'Pague e marque como paga, ou fale com o contador.', link: '#/contabil?aba=guias' });
-  if (dac && dac.obligations_soon) rec.push({ tone: 'info', title: `${dac.obligations_soon} obrigaç${dac.obligations_soon > 1 ? 'ões' : 'ão'} fiscal${dac.obligations_soon > 1 ? 'is' : ''} nos próximos 7 dias`, body: 'Confira se o contador tem tudo o que precisa.', link: '#/contabil?aba=obrigacoes' });
-  const dlg = out.data.legal;
-  if (dlg && dlg.proposals) rec.push({ tone: 'accent', title: `${dlg.proposals} proposta${dlg.proposals > 1 ? 's' : ''} jurídica${dlg.proposals > 1 ? 's' : ''} esperando sua decisão`, body: 'Revise escopo e honorários no BOUT Legal.', link: '#/juridico' });
-  if (dlg && dlg.deadlines_soon) rec.push({ tone: 'warning', title: `${dlg.deadlines_soon} prazo${dlg.deadlines_soon > 1 ? 's' : ''} jurídico${dlg.deadlines_soon > 1 ? 's' : ''} nos próximos 3 dias`, body: 'Confira com o profissional o que falta entregar.', link: '#/juridico' });
+  for (const p of out.data.partners || []) {
+    const n = p.next, today = new Date(Date.now() - 3 * 36e5).toISOString().slice(0, 10);
+    if (n && (n.now || n.starts_at.slice(0, 10) === today)) rec.push({ tone: n.now ? 'warning' : 'info', title: `${n.now ? 'Reunião agora' : 'Reunião hoje às ' + n.starts_at.slice(11, 16)} · ${p.label}: ${n.title}`, body: n.meeting_url ? 'O link da reunião está no botão do topo.' : 'O profissional ainda vai enviar o link.', link: '#/parceiros' });
+  }
   const dib = out.data.inbox;
   if (dib && dib.unassigned) rec.push({ tone: 'warning', title: `${dib.unassigned} atendimento${dib.unassigned > 1 ? 's' : ''} sem responsável`, body: 'Assuma ou distribua para o cliente não ficar sem resposta.', link: '#/atendimento?quem=unassigned' });
   const dcs = out.data.consulting;
@@ -822,6 +818,7 @@ require('./automations').register(on);
 require('./inbox').register(on);
 require('./legal').register(on);
 require('./accounting').register(on);
+require('./partners').register(on);
 require('./website').register(on);
 require('./academy').register(on);
 require('./live').register(on);

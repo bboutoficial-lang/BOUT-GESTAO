@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.38.0] · 03/12/2026 · Jurídico e contábil com profissional parceiro; Automações em Configurações
+### Alterado
+- **Jurídico e contábil**: o advogado ou o contador parceiro atende fora do BOUT. Dentro do BOUT ficam só a **agenda de reuniões** (com o link que o profissional envia, como Google Meet, Zoom ou Teams) e os **relatórios** (resumo e link do arquivo).
+- **Botão no topo** (pasta, ao lado da pesquisa): mostra a próxima reunião com "Entrar na reunião" e o último relatório. Só aparece com o serviço ativo; com só um ativo, mostra só ele. Saiu do menu lateral.
+- **Consultor BOUT vincula o profissional** a cada empresa (Meus clientes (parceiro) › Vincular). Advogados e contadores continuam cadastrados em BOUT Legal · Profissionais e BOUT Accounting · Contadores.
+- **Área do profissional**: lista as empresas que ele atende, marca/remarca/cancela reuniões, envia o link e os relatórios. A empresa recebe aviso no sino.
+- **Início**: os cards Jurídico e Contábil mostram o profissional, a próxima reunião e o último relatório; aviso de "reunião hoje/agora".
+- As telas antigas de solicitações, propostas, guias e mensagens ficam só para a equipe BOUT (dados preservados).
+- **Automações** viraram configuração do app: ficam em Configurações › Automações, sempre ligadas em todos os planos, e saíram do menu lateral.
 ## [0.37.0] · 03/12/2026 · Consultoria só no painel BOUT e BOUT TV no topo
 ### Alterado
 - **Consultoria sai do menu da empresa**: agenda, diagnóstico, metas, entregas e mensagens ficam só no painel BOUT (consultor). A empresa não vê mais a aba nem o atalho "Pedir reunião com o consultor".

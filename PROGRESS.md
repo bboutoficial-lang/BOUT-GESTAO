@@ -64,6 +64,7 @@ Atualizado em 02/12/2026 (etapa 2 + ajuste do primeiro acesso).
 - [x] **Todos os módulos do catálogo prontos** (nenhum em desenvolvimento)
 - [x] **Amazon direto do BOUT** (03/12/2026): conectar a conta de vendedor, pedidos com taxas reais, importar anúncios, vender em produto do catálogo, preço/estoque e estoque automático (FBA só preço). Aguarda `AMAZON_APP_ID`/`AMAZON_CLIENT_ID`/`AMAZON_CLIENT_SECRET` (e `AMAZON_BETA=1` enquanto o app estiver em rascunho) no Render; redirect `https://boutbusiness.com.br/api/public/commerce/amazon/callback`.
 - [x] **BOUT TV e consultoria no Início** (03/12/2026): Consultoria só no painel BOUT; Início da empresa com as prioridades do consultor; Academy e Lives no botão de TV ao lado da pesquisa (`GET /tv`).
+- [x] **Jurídico e contábil com parceiro** (03/12/2026): agenda com link da reunião e relatórios (`server/partners.js`, migration 039); botão no topo só com o serviço ativo; consultor vincula o profissional. **Automações em Configurações** (sempre ligadas, migration 040).
 - [x] Rotinas automáticas: conciliação, mensalidades, fim de assinatura, lembretes, avisos de tarefas, backup diário, limpeza; deploy automático e `/healthz`
 
 \* Dependem de `RESEND_API_KEY` e `MAIL_FROM`. Sem isso, a tela informa que o envio não está configurado e os convites geram link para copiar.

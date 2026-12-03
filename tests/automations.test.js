@@ -15,7 +15,8 @@ async function invite(role, email, name) {
 before(async () => {
   S = await startServer({ ALLOW_SIGNUP: '1', DEFAULT_PLAN: 'growth' });
   own = client(S.base); await signup(own, 'Dona', 'dona@au.com', 'Empresa AU');
-  for (const k of ['automations', 'crm', 'finance', 'tasks']) assert.equal((await own.post(`/modules/${k}/toggle`, { enabled: true, withDependencies: true })).status, 200);
+  assert.equal((await own.post('/modules/automations/toggle', { enabled: false })).status, 400, 'automações são configuração do app: sempre ligadas');
+  for (const k of ['crm', 'finance', 'tasks']) assert.equal((await own.post(`/modules/${k}/toggle`, { enabled: true, withDependencies: true })).status, 200);
   sales = await invite('sales', 'ven@au.com', 'Vendedor');
   other = client(S.base); await signup(other, 'Outro', 'outro@au.com', 'Outra');
 });
@@ -35,7 +36,7 @@ test('novo lead cria tarefa para o vendedor, uma vez só e só depois da regra',
   const tasks = (await sales.get('/tasks?filter=open')).data.rows; const t = tasks.find(x => /Lead Maria/.test(x.title));
   assert.ok(t); assert.equal(t.priority, 'high'); assert.ok(!tasks.some(x => /Antes da regra/.test(x.title)));
   const h = (await own.get('/automations-runs')).data.rows; assert.equal(h.length, 1); assert.equal(h[0].status, 'done');
-  assert.equal((await other.get('/automations-runs')).status === 200 && (await other.get('/automations-runs')).data.rows.length, false, 'isolamento');
+  assert.equal((await other.get('/automations-runs')).data.rows.length, 0, 'isolamento');
 });
 
 test('aviso de recebimento atrasado, desativar, erro e reprocessamento', async () => {

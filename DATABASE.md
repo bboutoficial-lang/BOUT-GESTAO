@@ -339,3 +339,11 @@ Colunas novas em `cm_listings`: `permalink` (link do anúncio no canal), `ext_st
 
 ## BOUT Commerce · Amazon (v0.36.0, sem migration)
 Usa as mesmas tabelas: `cm_channels` (`ext_user_id` = selling_partner_id), `cm_oauth_states`, `cm_orders` (`source` = `amazon`, já aceito pela 038) e `cm_listings` (`external_id` = SKU do vendedor, `permalink` = página do ASIN).
+
+## Profissionais parceiros (v0.38.0, migration 039)
+- `ptn_links`: empresa × serviço (`legal`/`accounting`) × profissional (id de `lgl_professionals` ou `acc_professionals`); um ativo por serviço (`ended_at` nulo).
+- `ptn_meetings`: reuniões marcadas pelo profissional (`starts_at` local, `duration_min`, `meeting_url` https, `status` scheduled/done/canceled).
+- `ptn_reports`: relatórios (título, período, resumo, link https; `archived_at`).
+
+## Automações como configuração (v0.38.0, migration 040)
+`automations` passa a `always_on` e entra em todos os planos (`plan_modules`).
