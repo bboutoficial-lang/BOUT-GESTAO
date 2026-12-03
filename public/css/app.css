@@ -630,3 +630,9 @@ kbd{font:11px/1 Geist,system-ui;padding:4px 6px;border-radius:6px;border:1px sol
 .fin-accs button{text-align:left;border:1px solid var(--border);background:var(--card);color:var(--foreground);border-radius:12px;padding:10px 12px;cursor:pointer;font:inherit}
 .fin-accs button.on{border-color:var(--primary);box-shadow:inset 0 0 0 1px var(--primary)}
 .fin-accs .v{font-weight:650;font-size:16px;margin-top:2px}
+/* Relatórios */
+.rp-item{display:flex;align-items:center;gap:8px;padding:7px 8px;border-radius:8px;font-size:13.5px;color:var(--foreground);text-decoration:none}
+.rp-item:hover{background:var(--muted)}
+.rp-item.on{background:var(--accent-soft);font-weight:550}
+.rp-item svg{width:14px;height:14px}
+@media (max-width:860px){.rp-grid{grid-template-columns:1fr!important}}

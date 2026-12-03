@@ -248,3 +248,8 @@ Todo texto clínico fica em colunas `*_enc` (AES-256-GCM, chave derivada de `APP
 |---|---|---|
 | `fin_entries` (colunas novas) | `company_id` | `issue_date` (emissão), `payment_method`, `interest_bp` e `fine_bp` (juros ao mês e multa, informativos), `seller_user_id`, `bank_ref` (nº no banco), `reconciled_at`/`reconciled_by` (conferido com o extrato) |
 | `fin_attachments` | `company_id` | Anexos do lançamento em base64 (até 3 MB, até 20 por lançamento), arquivados em vez de apagados |
+
+## BOUT Reports (migration 026)
+| Tabela | Escopo | Conteúdo |
+|---|---|---|
+| `rpt_saved` | `company_id` | Relatórios personalizados: nome, relatório, parâmetros (período, comparação, colunas) em JSON, visível para a equipe ou só para quem criou |

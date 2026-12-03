@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.23.0] · 03/12/2026 · BOUT Reports
+### Adicionado
+- Módulo **BOUT Reports** (`#/relatorios`, plano ESSENTIAL). Migration `026_reports`; permissões `reports.view` (gestor, financeiro, comercial e marketing) e `reports.manage` (gestor).
+- Relatórios calculados na hora com os dados dos módulos ativos (cada um exige o módulo e a permissão de origem):
+  - **Financeiro**: receitas e despesas por categoria, entradas e saídas por conta, contas a pagar e a receber por vencimento;
+  - **Comercial**: vendas por vendedor (CRM), negócios por origem, vendas no balcão por vendedor (PDV);
+  - **Operacional**: ordens de serviço por responsável, tarefas por pessoa;
+  - **Marketing**: resultados por campanha;
+  - **Por unidade** (resultado financeiro e atendimentos) e **por profissional** (atendimentos, faltas e receita da Agenda).
+- **Comparação de períodos** (período anterior de mesmo tamanho) com variação por linha e no total.
+- **Relatórios personalizados**: salvar relatório, período, comparação e colunas, para a equipe ou só para si.
+- **Exportação PDF** (impressão) e **Excel (.xlsx)** gerado no navegador, sem dependências.
+
 ## [0.22.0] · 03/12/2026 · BOUT Finance: caixas e bancos, contas a pagar e a receber
 ### Adicionado
 - **Caixas e bancos** (aba nova): saldo de cada conta (banco, caixa, carteira) e de todas juntas; movimentações realizadas com saldo inicial, entradas, saídas, saldo final e saldo linha a linha; visões Movimentações, Entradas, Saídas e **Conciliação** (marcar "Conferido" com o extrato; conferência manual, sem importar extrato do banco); busca, período e categoria; transferências entre contas na lista; **Novo lançamento** de caixa (entrada/saída já realizada, com data, competência, categoria, histórico, cliente ou fornecedor, forma de pagamento e nº documento).

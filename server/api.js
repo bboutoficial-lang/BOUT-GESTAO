@@ -792,6 +792,7 @@ require('./health-clinical').register(on);
 require('./marketing').register(on);
 require('./consulting').register(on);
 require('./documents').register(on);
+require('./reports').register(on);
 
 /* ================= despacho ================= */
 async function handle(req, res, p) {
