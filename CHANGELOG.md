@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.35.0] · 03/12/2026 · Shopee direto do BOUT
+### Adicionado
+- **Conectar a loja da Shopee** (Open Platform oficial, app parceiro da BOUT): cada empresa autoriza a própria loja; a mesma loja não conecta em duas empresas. Desconectar a qualquer momento.
+- **Pedidos da Shopee** a cada hora e no botão "Sincronizar agora": status mapeado (aguardando pagamento, a enviar, enviado, entregue, cancelado, devolvido), baixa no estoque, comissão e taxas reais do repasse quando a Shopee já calculou (senão, a comissão do canal). Pedido "em cancelamento" espera a Shopee decidir.
+- **Importar anúncios** da loja: liga pelo SKU, cria no estoque os produtos que faltam e marca os anúncios com variações (preço e estoque desses continuam ajustados na Shopee).
+- **Publicar na Shopee**: categoria sugerida pela Shopee, peso, marca, descrição e de 1 a 9 fotos; sai com as formas de envio ativas da loja e a quantidade é o saldo do estoque.
+- **Atualizar na Shopee** (preço, ativo/pausado e estoque) e **estoque automático** por anúncio, igual ao Mercado Livre.
+- Migration `038_commerce_shopee` (origem "shopee"/"amazon" nos pedidos, com a tabela recriada sem perder itens, e `ext_variations` nos anúncios).
+### Observação
+- Perguntas de compradores da Shopee não entram: a API de chat da Shopee é restrita a parceiros aprovados.
 ## [0.34.0] · 03/12/2026 · Mercado Livre direto do BOUT
 ### Adicionado
 - **Importar anúncios** da conta do Mercado Livre: liga cada anúncio ao produto do estoque pelo SKU e, se pedido, cria no estoque os produtos que faltam (sem saldo e sem custo, para completar). Importar de novo atualiza título, preço e situação, sem duplicar.
