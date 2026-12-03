@@ -284,6 +284,11 @@ const TOOLS = [
         periodo: { de, ate, conversas: r.conversations, resolvidas: r.resolved, primeira_resposta_media_min: r.first_response_min, resolucao_media_min: r.resolution_min, mensagens: r.messages,
           por_atendente: r.by_agent.map(a => ({ atendente: a.agent, conversas: a.conversations, resolvidas: a.resolved, primeira_resposta_media_min: a.frt })), por_origem: r.by_origin.map(o => ({ origem: o.label, conversas: o.conversations })), por_etiqueta: r.by_tag.map(x => ({ etiqueta: x.name, conversas: x.conversations })) } };
     } },
+  { name: 'juridico', perm: 'legal.view',
+    description: 'Solicitações jurídicas (BOUT Legal): abertas, propostas esperando decisão, aguardando a empresa, mensagens não lidas, prazos nos próximos 3 dias e a próxima data (prazo ou reunião). Não inclui o conteúdo sigiloso (detalhes, mensagens, arquivos). Não dê orientação jurídica: indique falar com o profissional responsável.',
+    input_schema: { type: 'object', properties: {} },
+    run(ctx) { const s = require('./legal').summary(ctx); return { abertas: s.open, propostas_esperando_decisao: s.proposals, aguardando_a_empresa: s.waiting_client, mensagens_nao_lidas: s.unread, prazos_em_3_dias: s.deadlines_soon,
+      proxima_data: s.next && { tipo: s.next.kind === 'deadline' ? 'prazo' : 'reunião', descricao: s.next.title, quando: s.next.due_at, solicitacao: s.next.number } }; } },
   { name: 'vendas_pdv', perm: 'pdv.manage',
     description: 'Vendas no balcão (BOUT PDV), valores em centavos e quantidades em milésimos: total vendido, número de vendas, ticket médio, descontos, devoluções, vendas por forma de pagamento, por vendedor (com comissão), por dia e produtos mais vendidos no período (padrão: mês atual).',
     input_schema: { type: 'object', properties: { de: { type: 'string', description: 'AAAA-MM-DD' }, ate: { type: 'string', description: 'AAAA-MM-DD' } } },
@@ -302,7 +307,7 @@ const TOOLS = [
     input_schema: { type: 'object', properties: { expressao: { type: 'string', description: 'Ex.: (1500-900)/1500*100' } }, required: ['expressao'] },
     run(ctx, i) { return { expressao: i.expressao, resultado: calc(i.expressao) }; } },
 ];
-const MODULE_OF = { 'customers.view': 'customers', 'tasks.view': 'tasks', 'my_day.view': 'my_day', 'finance.view': 'finance', 'schedule.view': 'schedule', 'crm.view': 'crm', 'stock.view': 'stock', 'pdv.manage': 'pdv', 'operations.view': 'operations', 'projects.view': 'projects', 'people.view': 'people', 'pet.view': 'pet', 'barber.view': 'barber', 'restaurant.view': 'restaurant', 'health.finance': 'health', 'marketing.view': 'marketing', 'consulting.view': 'consulting', 'documents.view': 'documents', 'inbox.view': 'inbox' };
+const MODULE_OF = { 'customers.view': 'customers', 'tasks.view': 'tasks', 'my_day.view': 'my_day', 'finance.view': 'finance', 'schedule.view': 'schedule', 'crm.view': 'crm', 'stock.view': 'stock', 'pdv.manage': 'pdv', 'operations.view': 'operations', 'projects.view': 'projects', 'people.view': 'people', 'pet.view': 'pet', 'barber.view': 'barber', 'restaurant.view': 'restaurant', 'health.finance': 'health', 'marketing.view': 'marketing', 'consulting.view': 'consulting', 'documents.view': 'documents', 'inbox.view': 'inbox', 'legal.view': 'legal' };
 const toolsFor = ctx => TOOLS.filter(t => !t.perm || (can(ctx, t.perm) && ctx.modules.active.has(MODULE_OF[t.perm])));
 
 function systemPrompt(ctx, tools) {

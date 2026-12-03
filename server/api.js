@@ -41,7 +41,7 @@ function overdueNotifications(ctx) {
 }
 
 on('GET', '/bootstrap', ctx => {
-  const base = { user: auth.pubUser(ctx.user), companies: auth.userCompanies(ctx.user.id), canCreateCompany: process.env.ALLOW_SIGNUP === '1' || !!ctx.user.is_platform_admin };
+  const base = { user: { ...auth.pubUser(ctx.user), legalPro: require('./legal').isPro(ctx.user.id) }, companies: auth.userCompanies(ctx.user.id), canCreateCompany: process.env.ALLOW_SIGNUP === '1' || !!ctx.user.is_platform_admin };
   if (!ctx.company) return base;
   if (can(ctx, 'tasks.view')) overdueNotifications(ctx);
   const c = ctx.company;
@@ -630,7 +630,7 @@ on('POST', '/notifications/read', async (ctx, req) => {
 
 /* ================= dashboard ================= */
 const CARD_IDS = ['customers_total', 'customers_new', 'tasks_open', 'tasks_overdue', 'tasks_done', 'customers_chart', 'tasks_priority', 'tasks_upcoming', 'recommendations',
-  'revenue', 'net_profit', 'margin', 'cash_flow', 'sales', 'goals', 'conversion', 'payables', 'receivables', 'appointments', 'followups', 'kpis', 'stock_low', 'service_orders', 'projects', 'people', 'pet', 'restaurant', 'health', 'marketing', 'barber', 'consulting', 'documents', 'inbox'];
+  'revenue', 'net_profit', 'margin', 'cash_flow', 'sales', 'goals', 'conversion', 'payables', 'receivables', 'appointments', 'followups', 'kpis', 'stock_low', 'service_orders', 'projects', 'people', 'pet', 'restaurant', 'health', 'marketing', 'barber', 'consulting', 'documents', 'inbox', 'legal'];
 
 function period(q) {
   const parse = v => (/^\d{4}-\d{2}-\d{2}$/.test(v || '') ? v : null);
@@ -692,6 +692,7 @@ on('GET', '/dashboard', (ctx, req) => {
   if (can(ctx, 'documents.view')) out.data.documents = require('./documents').summary(ctx);
   if (can(ctx, 'consulting.view')) out.data.consulting = require('./consulting').summary(ctx);
   if (can(ctx, 'inbox.view')) out.data.inbox = require('./inbox').summary(ctx);
+  if (can(ctx, 'legal.view')) out.data.legal = require('./legal').summary(ctx);
   if (can(ctx, 'projects.view')) out.data.projects = require('./projects').dashboardData(ctx);
   if (can(ctx, 'operations.view')) out.data.operations = require('./operations').dashboardData(ctx);
   if (can(ctx, 'crm.view')) out.data.crm = require('./crm').dashboardData(ctx, P.from, P.to);
@@ -715,6 +716,9 @@ on('GET', '/dashboard', (ctx, req) => {
   if (dhl && dhl.returns_late) rec.push({ tone: 'warning', title: `${dhl.returns_late} retorno${dhl.returns_late > 1 ? 's' : ''} de paciente atrasado${dhl.returns_late > 1 ? 's' : ''}`, body: 'Entre em contato e agende.', link: '#/saude?aba=retornos' });
   const ddc = out.data.documents;
   if (ddc && ddc.late) rec.push({ tone: 'warning', title: `${ddc.late} documento${ddc.late > 1 ? 's' : ''} com prazo vencido`, body: 'Renove, assine ou cancele para manter os documentos em dia.', link: '#/documentos?prazo=late' });
+  const dlg = out.data.legal;
+  if (dlg && dlg.proposals) rec.push({ tone: 'accent', title: `${dlg.proposals} proposta${dlg.proposals > 1 ? 's' : ''} jurídica${dlg.proposals > 1 ? 's' : ''} esperando sua decisão`, body: 'Revise escopo e honorários no BOUT Legal.', link: '#/juridico' });
+  if (dlg && dlg.deadlines_soon) rec.push({ tone: 'warning', title: `${dlg.deadlines_soon} prazo${dlg.deadlines_soon > 1 ? 's' : ''} jurídico${dlg.deadlines_soon > 1 ? 's' : ''} nos próximos 3 dias`, body: 'Confira com o profissional o que falta entregar.', link: '#/juridico' });
   const dib = out.data.inbox;
   if (dib && dib.unassigned) rec.push({ tone: 'warning', title: `${dib.unassigned} atendimento${dib.unassigned > 1 ? 's' : ''} sem responsável`, body: 'Assuma ou distribua para o cliente não ficar sem resposta.', link: '#/atendimento?quem=unassigned' });
   const dcs = out.data.consulting;
@@ -798,6 +802,7 @@ require('./documents').register(on);
 require('./reports').register(on);
 require('./automations').register(on);
 require('./inbox').register(on);
+require('./legal').register(on);
 
 /* ================= despacho ================= */
 async function handle(req, res, p) {

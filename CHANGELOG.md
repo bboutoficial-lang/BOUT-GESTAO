@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.26.0] · 03/12/2026 · BOUT Legal
+### Adicionado
+- Módulo **BOUT Legal** (`#/juridico`, plano ENTERPRISE, depende do BOUT Documents). Migration `029_legal`; permissões `legal.view` e `legal.manage` (só dono e administrador por padrão, por ser assunto sigiloso).
+- Solicitação jurídica com título, área, urgência, resumo para encaminhamento e detalhes sigilosos; número sequencial por empresa.
+- Rede de profissionais habilitados: a equipe BOUT cadastra advogados (conta BOUT + OAB/UF + áreas) e encaminha cada solicitação (`#/juridico-pro`, aba Encaminhar). A equipe BOUT vê só título, área, urgência, resumo e status.
+- Área do profissional (`#/juridico-pro`): casos encaminhados, proposta com escopo, honorários, condições e validade; andamento (em andamento, aguardando a empresa, encerrado).
+- Contratação só com aceite explícito da empresa; o BOUT não faz cobrança (honorários combinados direto com o profissional).
+- Acompanhamento: prazos e reuniões (com link https), comunicação privada, arquivos de até 3 MB, documentos do BOUT Documents vinculados e histórico completo de cada caso.
+- Sigilo: detalhes, mensagens e arquivos criptografados (AES-256-GCM, chave derivada da `APP_KEY`, novo `server/seal.js`).
+- Aviso em todas as telas: o BOUT Legal é ferramenta de organização e comunicação, não presta serviço jurídico nem substitui advogado.
+- Card "Jurídico" no Início, recomendações (proposta para decidir, prazos em 3 dias), ação rápida e ferramenta `juridico` na BOUT IA (só contagens, sem conteúdo sigiloso).
+
 ## [0.25.0] · 03/12/2026 · BOUT Inbox
 ### Adicionado
 - Módulo **BOUT Inbox** (`#/atendimento`, plano GROWTH). Migration `028_inbox`; permissões `inbox.view`, `inbox.reply` e `inbox.manage` (gestor tem as três; comercial e recepção respondem; marketing vê).

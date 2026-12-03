@@ -269,3 +269,14 @@ Todo texto clínico fica em colunas `*_enc` (AES-256-GCM, chave derivada de `APP
 | `ibx_tags` / `ibx_conversation_tags` | `company_id` | Etiquetas (nome, cor) e etiquetas de cada conversa |
 | `ibx_quick_replies` | `company_id` | Respostas rápidas: atalho e texto |
 | `ibx_settings` | `company_id` | Distribuição (manual ou rodízio), atendentes do rodízio e último atendente |
+
+## BOUT Legal (migration 029)
+| Tabela | Escopo | Conteúdo |
+|---|---|---|
+| `lgl_professionals` | plataforma | Advogados da rede BOUT: conta (usuário), nome, OAB (número + UF, única), áreas, apresentação, ativo |
+| `lgl_requests` | `company_id` | Solicitação: número, título, área, urgência, resumo (visível à equipe BOUT), detalhes criptografados, status, profissional, contratado em, encerrado em |
+| `lgl_proposals` | `company_id` | Proposta do profissional: escopo, honorários (centavos), condições, validade, status e quem decidiu |
+| `lgl_events` | `company_id` | Prazos (data) e reuniões (data e hora, link) do caso, com status |
+| `lgl_messages` | `company_id` | Mensagens privadas e eventos do histórico (texto criptografado), de quem (empresa/profissional), leitura |
+| `lgl_files` | `company_id` | Arquivos do caso (até 3 MB, conteúdo criptografado) |
+| `lgl_request_docs` | `company_id` | Documentos do BOUT Documents vinculados ao caso |

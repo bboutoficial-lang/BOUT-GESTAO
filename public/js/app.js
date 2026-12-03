@@ -32,9 +32,11 @@ export const ROUTES = [
   { path: 'configuracoes', title: 'Configurações', icon: 'settings', fixed: true, load: () => import('./pages/configuracoes.js') },
   { path: 'ajuda', title: 'Central de ajuda', icon: 'help-circle', fixed: true, load: () => import('./pages/ajuda.js') },
   { path: 'admin', title: 'Painel BOUT', icon: 'shield', admin: true, load: () => import('./pages/admin.js') },
+  { path: 'juridico', title: 'Jurídico', icon: 'scale', module: 'legal', perm: 'legal.view', load: () => import('./pages/juridico.js') },
+  { path: 'juridico-pro', title: 'BOUT Legal · Profissional', icon: 'scale', pro: true, load: () => import('./pages/juridico.js') },
   { path: 'consultoria-bout', title: 'Consultoria BOUT', icon: 'handshake', admin: true, load: () => import('./pages/consultoria.js') },
 ];
-const MAIN_NAV = ['inicio', 'meu-dia', 'atendimento', 'agenda', 'clientes', 'crm', 'tarefas', 'projetos', 'marketing', 'os', 'saude', 'barbearia', 'pet', 'restaurante', 'pessoas', 'pdv', 'estoque', 'financeiro', 'relatorios', 'automacoes', 'documentos', 'consultoria', 'ia'];
+const MAIN_NAV = ['inicio', 'meu-dia', 'atendimento', 'agenda', 'clientes', 'crm', 'tarefas', 'projetos', 'marketing', 'os', 'saude', 'barbearia', 'pet', 'restaurante', 'pessoas', 'pdv', 'estoque', 'financeiro', 'relatorios', 'automacoes', 'documentos', 'juridico', 'consultoria', 'ia'];
 
 export const S = { boot: null };
 let root, cleanup = null, renderSeq = 0;
@@ -42,7 +44,7 @@ let root, cleanup = null, renderSeq = 0;
 export const can = p => !!S.boot && (S.boot.permissions || []).includes(p);
 export const moduleActive = k => !!S.boot && (S.boot.modules || []).some(m => m.key === k && m.active);
 export const label = (r) => (r.module && S.boot.labels && S.boot.labels[r.module]) || r.title;
-export const routeOk = r => (r.admin ? !!(S.boot && S.boot.user.platformAdmin) : r.fixed || ((!r.module || moduleActive(r.module)) && (!r.perm || can(r.perm))));
+export const routeOk = r => (r.pro ? !!(S.boot && (S.boot.user.platformAdmin || S.boot.user.legalPro)) : r.admin ? !!(S.boot && S.boot.user.platformAdmin) : r.fixed || ((!r.module || moduleActive(r.module)) && (!r.perm || can(r.perm))));
 const routeBy = p => ROUTES.find(r => r.path === p);
 export const navigate = h => { location.hash = '#/' + h.replace(/^#?\/?/, ''); };
 
@@ -138,7 +140,7 @@ export function renderShell() {
         <div class="sb-sec">Menu</div>${nav.map(r => item(r)).join('') || '<p class="hint" style="padding:0 10px">Nenhum módulo liberado para você.</p>'}
       </nav>
       <div class="sb-foot">
-        ${['modulos', 'configuracoes', 'ajuda', 'admin', 'consultoria-bout'].map(routeBy).filter(routeOk).map(r => item(r, { fav: false })).join('')}
+        ${['modulos', 'configuracoes', 'ajuda', 'admin', 'consultoria-bout', 'juridico-pro'].map(routeBy).filter(routeOk).map(r => item(r, { fav: false })).join('')}
         <button class="nav-item btnlike" id="orgBtn" title="Organizar menu">${icon('sliders')}<span class="nl">Organizar menu</span></button>
         <div class="pw">${BOUT_MARK}<span>Powered by BOUT</span></div>
       </div>
@@ -337,6 +339,7 @@ function quickActions() {
   if (moduleActive('projects') && can('projects.manage')) L.push({ k: 'project', t: 'Novo projeto', ic: 'folder-kanban', run: async () => (await import('./pages/projetos.js')).openProjectForm(API, null, () => { location.hash = '#/projetos'; }) });
   if (moduleActive('people') && can('people.manage')) L.push({ k: 'employee', t: 'Cadastrar colaborador', ic: 'id-card', run: async () => (await import('./pages/pessoas.js')).openEmployee(API, null, () => { location.hash = '#/pessoas'; }) });
   if (moduleActive('inbox') && can('inbox.reply')) L.push({ k: 'ibx', t: 'Registrar atendimento', ic: 'inbox', run: () => { location.hash = '#/atendimento?novo=1'; } });
+  if (moduleActive('legal') && can('legal.manage')) L.push({ k: 'lgl', t: 'Nova solicitação jurídica', ic: 'scale', run: () => { location.hash = '#/juridico?novo=1'; } });
   if (moduleActive('documents') && can('documents.manage')) L.push({ k: 'doc', t: 'Novo documento', ic: 'file-text', run: () => { location.hash = '#/documentos?novo=1'; } });
   if (moduleActive('consulting') && can('consulting.manage')) L.push({ k: 'cns', t: 'Pedir reunião com o consultor', ic: 'handshake', run: () => { location.hash = '#/consultoria?novo=1'; } });
   if (moduleActive('barber') && can('barber.operate')) L.push({ k: 'brb', t: 'Novo atendimento na barbearia', ic: 'scissors', run: () => { location.hash = '#/barbearia?novo=1'; } });
