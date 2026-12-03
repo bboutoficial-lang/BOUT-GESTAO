@@ -41,7 +41,7 @@ function overdueNotifications(ctx) {
 }
 
 on('GET', '/bootstrap', ctx => {
-  const base = { user: { ...auth.pubUser(ctx.user), legalPro: require('./legal').isPro(ctx.user.id), accountingPro: require('./accounting').isPro(ctx.user.id) }, companies: auth.userCompanies(ctx.user.id), canCreateCompany: process.env.ALLOW_SIGNUP === '1' || !!ctx.user.is_platform_admin };
+  const base = { user: { ...auth.pubUser(ctx.user), legalPro: require('./legal').isPro(ctx.user.id), accountingPro: require('./accounting').isPro(ctx.user.id), agendaPro: require('./agendas').isPro(ctx.user.id) }, companies: auth.userCompanies(ctx.user.id), canCreateCompany: process.env.ALLOW_SIGNUP === '1' || !!ctx.user.is_platform_admin };
   if (ctx.company && can(ctx, 'live.view')) base.liveNow = require('./live').liveNow(ctx.company.id);
   if (!ctx.company) return base;
   if (can(ctx, 'tasks.view')) overdueNotifications(ctx);
@@ -873,6 +873,7 @@ require('./inbox').register(on);
 require('./legal').register(on);
 require('./accounting').register(on);
 require('./partners').register(on);
+require('./agendas').register(on);
 require('./website').register(on);
 require('./academy').register(on);
 require('./live').register(on);

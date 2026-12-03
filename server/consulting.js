@@ -161,6 +161,12 @@ function register(on) {
     if (!['requested', 'scheduled'].includes(m.status)) fail(409, 'Esta reunião não pode ser cancelada');
     const reason = V.str((await readJson(req)).reason, { name: 'Motivo', max: 300 });
     D.run("UPDATE cns_meetings SET status='canceled', cancel_reason=?, canceled_by=?, canceled_at=?, updated_at=? WHERE id=?", reason, S.uid, D.now(), D.now(), m.id);
+    // O consultor da reunião recebe o aviso no sino (na empresa principal dele)
+    if (m.status === 'scheduled' && m.consultant_user_id && m.consultant_user_id !== S.uid) {
+      const home = D.get("SELECT company_id FROM memberships WHERE user_id=? AND status='active' ORDER BY created_at LIMIT 1", m.consultant_user_id), co = D.get('SELECT name FROM companies WHERE id=?', S.cid);
+      if (home) D.run('INSERT OR IGNORE INTO notifications (id, company_id, user_id, kind, title, body, link, dedupe_key, created_at) VALUES (?,?,?,?,?,?,?,?,?)', D.uuid(), home.company_id, m.consultant_user_id, 'agenda', 'Reunião cancelada pelo cliente · Consultoria',
+        `${co ? co.name : ''}: ${m.topic} · ${m.starts_at.slice(8, 10)}/${m.starts_at.slice(5, 7)} às ${m.starts_at.slice(11, 16)}${reason ? ' · ' + reason : ''}`, '#/minha-agenda', 'agdx:' + m.id, D.now());
+    }
     LOG(S, req, 'cancel', 'meeting', m.id, { reason });
     return { ok: true };
   }, 'consulting.manage');

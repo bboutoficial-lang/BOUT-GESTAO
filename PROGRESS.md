@@ -66,6 +66,7 @@ Atualizado em 02/12/2026 (etapa 2 + ajuste do primeiro acesso).
 - [x] **BOUT TV e consultoria no Início** (03/12/2026): Consultoria só no painel BOUT; Início da empresa com as prioridades do consultor; Academy e Lives no botão de TV ao lado da pesquisa (`GET /tv`).
 - [x] **Jurídico e contábil com parceiro** (03/12/2026): agenda com link da reunião e relatórios (`server/partners.js`, migration 039); botão no topo só com o serviço ativo; consultor vincula o profissional. **Automações em Configurações** (sempre ligadas, migration 040).
 - [x] **Meu Dia com Tarefas e Agenda** (03/12/2026): anotações com dia e hora, lembrete no sino e bloqueio na Agenda (migration 041); Tarefas como aba do Meu Dia. **Documentos com scanner e arquivo por data** (BOUT IA lê foto/PDF; filtros e relatório por período; migration 042). **Marketing · Ideias com IA** a partir do CRM. **Marca própria** reorganizada. **Configurações › Integrações**.
+- [x] **Agenda de cada profissional** (03/12/2026): consultores, contadores e advogados com conta própria definem horários em Minha agenda; o cliente escolhe o profissional e marca um horário livre (sem conflito entre empresas e serviços); cadastro de consultores pela equipe BOUT (migration 043).
 - [x] Rotinas automáticas: conciliação, mensalidades, fim de assinatura, lembretes, avisos de tarefas, backup diário, limpeza; deploy automático e `/healthz`
 
 \* Dependem de `RESEND_API_KEY` e `MAIL_FROM`. Sem isso, a tela informa que o envio não está configurado e os convites geram link para copiar.

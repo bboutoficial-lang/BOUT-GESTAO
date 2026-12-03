@@ -354,3 +354,9 @@ Usa as mesmas tabelas: `cm_channels` (`ext_user_id` = selling_partner_id), `cm_o
 ## Sala de arquivo e uso da IA fora do chat (v0.39.0, migration 042)
 - `doc_files` ganha `doc_date` (data do documento, usada nos filtros e relatórios), `title`, `party`, `ref_number`, `amount_cents`, `summary` e `scanned` (1 = dados lidos pela IA). Índice `(company_id, doc_date)`.
 - `ai_usage`: cada uso da BOUT IA fora do chat (`doc_scan`, `mkt_ideas`) com tokens; conta 1 crédito do mês junto com as perguntas do chat.
+
+## Agenda de cada profissional (v0.40.0, migration 043)
+- `cns_consultants`: consultores BOUT que os clientes podem escolher (uma conta de usuário por consultor, nome, especialidade, apresentação, ativo).
+- `pro_agendas`: agenda de um profissional em um serviço (`kind` consulting/legal/accounting + id do profissional em `cns_consultants`, `acc_professionals` ou `lgl_professionals`), com link fixo da sala, duração da reunião, antecedência mínima (horas) e prazo (dias).
+- `pro_hours`: horários de atendimento por dia da semana (minutos desde 00:00, horário de Brasília).
+- Índice `cns_meetings (consultant_user_id, status, starts_at)` para achar os horários ocupados.

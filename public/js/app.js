@@ -36,8 +36,9 @@ export const ROUTES = [
   { path: 'admin', title: 'Painel BOUT', icon: 'shield', admin: true, load: () => import('./pages/admin.js') },
   // Jurídico e contábil: o profissional parceiro atende fora do BOUT; aqui ficam só agenda (com o link) e relatórios.
   // As telas antigas ficam só para a equipe BOUT (cadastro de advogados e contadores e histórico).
-  { path: 'parceiros', title: 'Jurídico e contábil', icon: 'briefcase', partners: true, load: () => import('./pages/parceiros.js') },
+  { path: 'parceiros', title: 'Profissionais', icon: 'briefcase', partners: true, load: () => import('./pages/parceiros.js') },
   { path: 'parceiros-pro', title: 'Meus clientes (parceiro)', icon: 'briefcase', partnerPro: true, load: () => import('./pages/parceiros.js') },
+  { path: 'minha-agenda', title: 'Minha agenda', icon: 'calendar', agendaPro: true, load: () => import('./pages/minha-agenda.js') },
   { path: 'juridico', title: 'Jurídico', icon: 'scale', admin: true, load: () => import('./pages/juridico.js') },
   { path: 'juridico-pro', title: 'BOUT Legal · Profissionais', icon: 'scale', admin: true, load: () => import('./pages/juridico.js') },
   { path: 'contabil', title: 'Contabilidade', icon: 'calculator', admin: true, load: () => import('./pages/contabil.js') },
@@ -58,8 +59,8 @@ let root, cleanup = null, renderSeq = 0;
 export const can = p => !!S.boot && (S.boot.permissions || []).includes(p);
 export const moduleActive = k => !!S.boot && (S.boot.modules || []).some(m => m.key === k && m.active);
 export const label = (r) => (r.module && S.boot.labels && S.boot.labels[r.module]) || r.title;
-const partnerSvcs = () => [['legal', 'Jurídico'], ['accounting', 'Contábil']].filter(([m]) => moduleActive(m) && can(m + '.view'));
-export const routeOk = r => (r.partners ? partnerSvcs().length > 0 : r.partnerPro ? !!(S.boot && (S.boot.user.platformAdmin || S.boot.user.legalPro || S.boot.user.accountingPro)) : r.admin ? !!(S.boot && S.boot.user.platformAdmin) : r.fixed || ((!r.module || moduleActive(r.module)) && (!r.perm || can(r.perm))));
+const partnerSvcs = () => [['consulting', 'Consultoria'], ['legal', 'Jurídico'], ['accounting', 'Contábil']].filter(([m]) => moduleActive(m) && can(m + '.view'));
+export const routeOk = r => (r.partners ? partnerSvcs().length > 0 : r.agendaPro ? !!(S.boot && S.boot.user.agendaPro) : r.partnerPro ? !!(S.boot && (S.boot.user.platformAdmin || S.boot.user.legalPro || S.boot.user.accountingPro)) : r.admin ? !!(S.boot && S.boot.user.platformAdmin) : r.fixed || ((!r.module || moduleActive(r.module)) && (!r.perm || can(r.perm))));
 const routeBy = p => ROUTES.find(r => r.path === p);
 export const navigate = h => { location.hash = '#/' + h.replace(/^#?\/?/, ''); };
 
@@ -157,7 +158,7 @@ export function renderShell() {
         <div class="sb-sec">Menu</div>${nav.map(r => item(r)).join('') || '<p class="hint" style="padding:0 10px">Nenhum módulo liberado para você.</p>'}
       </nav>
       <div class="sb-foot">
-        ${['modulos', 'configuracoes', 'marca', 'ajuda', 'admin', 'consultoria-bout', 'parceiros-pro', 'juridico-pro', 'contabil-pro', 'academia-bout', 'live-bout'].map(routeBy).filter(routeOk).map(r => item(r, { fav: false })).join('')}
+        ${['modulos', 'configuracoes', 'marca', 'ajuda', 'admin', 'consultoria-bout', 'minha-agenda', 'parceiros-pro', 'juridico-pro', 'contabil-pro', 'academia-bout', 'live-bout'].map(routeBy).filter(routeOk).map(r => item(r, { fav: false })).join('')}
         <button class="nav-item btnlike" id="orgBtn" title="Organizar menu">${icon('sliders')}<span class="nl">Organizar menu</span></button>
         ${S.boot.whiteLabel && S.boot.whiteLabel.hide_bout ? '' : `<div class="pw">${BOUT_MARK}<span>Powered by BOUT</span></div>`}
       </div>
@@ -322,15 +323,16 @@ async function openPartners(anchor) {
   const p = popover(anchor, `<div id="ptL">${skeleton(2)}</div>`, { align: 'right' });
   const dt = x => `${x.slice(8, 10)}/${x.slice(5, 7)} às ${x.slice(11, 16)}`;
   try {
-    const R = await get('/partners'), box = $('#ptL', p); if (!box) return;
-    box.innerHTML = R.services.map(s => {
-      const n = s.upcoming[0], r = s.reports[0];
-      return `<div class="pop-h">${esc(s.label)}${s.professional ? ` · ${esc(s.professional.name)}` : ''}</div>
-        ${!s.professional ? '<p class="hint" style="padding:4px 12px 8px;margin:0">A BOUT vai indicar o profissional.</p>' : ''}
-        ${n ? (n.meeting_url ? `<a class="pop-item" href="${esc(n.meeting_url)}" target="_blank" rel="noopener noreferrer">${icon('video')}<span class="grow"><b>Entrar na reunião</b><small>${esc(n.title)} · ${dt(n.starts_at)}</small></span>${n.now ? '<span class="badge destructive">AGORA</span>' : ''}</a>`
-          : `<a class="pop-item" href="#/parceiros">${icon('calendar')}<span class="grow">Próxima reunião<small>${esc(n.title)} · ${dt(n.starts_at)} · link em breve</small></span></a>`) : (s.professional ? `<p class="hint" style="padding:4px 12px 8px;margin:0">Nenhuma reunião marcada.</p>` : '')}
+    const svcs = partnerSvcs().map(x => x[0]), hasPtn = svcs.some(s => s !== 'consulting');
+    const [A, R] = await Promise.all([get('/agendas'), hasPtn ? get('/partners') : Promise.resolve({ services: [] })]), box = $('#ptL', p); if (!box) return;
+    const meet = n => (n.meeting_url ? `<a class="pop-item" href="${esc(n.meeting_url)}" target="_blank" rel="noopener noreferrer">${icon('video')}<span class="grow"><b>Entrar na reunião</b><small>${esc(n.title)} · ${dt(n.starts_at)}</small></span>${n.now ? '<span class="badge destructive">AGORA</span>' : ''}</a>`
+      : `<a class="pop-item" href="#/parceiros">${icon('calendar')}<span class="grow">Próxima reunião<small>${esc(n.title)} · ${dt(n.starts_at)} · link em breve</small></span></a>`);
+    box.innerHTML = A.kinds.map(k => {
+      const s = R.services.find(x => x.service === k.kind), n = k.kind === 'consulting' ? A.consulting[0] : s && s.upcoming[0], r = s && s.reports[0], who = k.kind === 'consulting' ? (n ? n.professional : null) : k.chosen && k.chosen.name;
+      return `<div class="pop-h">${esc(k.label)}${who ? ` · ${esc(who)}` : ''}</div>
+        ${n ? meet(n) : `<a class="pop-item" href="#/parceiros?marcar=${k.kind}">${icon('calendar')}<span class="grow">Marcar reunião<small>Escolha o ${esc(k.pro_label.toLowerCase())} e o horário</small></span></a>`}
         ${r ? `<a class="pop-item" href="#/parceiros">${icon('file-text')}<span class="grow">Último relatório<small>${esc(r.title)}</small></span></a>` : ''}`;
-    }).join('<div class="pop-sep"></div>') + `<div class="pop-sep"></div><a class="pop-item" href="#/parceiros">${icon('briefcase')}<span class="grow">Agenda e relatórios</span></a>`;
+    }).join('<div class="pop-sep"></div>') + `<div class="pop-sep"></div><a class="pop-item" href="#/parceiros">${icon('briefcase')}<span class="grow">Agendas e relatórios</span></a>`;
     box.addEventListener('click', e => { if (e.target.closest('a')) closePop(); });
   } catch (x) { const box = $('#ptL', p); if (box) box.innerHTML = `<p class="hint" style="padding:8px 12px">${esc(x.message)}</p>`; }
 }

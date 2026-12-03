@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.40.0] · 03/12/2026 · Agenda de cada profissional: o cliente escolhe o consultor, o contador ou o advogado
+### Adicionado
+- **Minha agenda** (para consultores, contadores e advogados, cada um com a própria conta): dias e horários de atendimento (vários horários por dia, botão para copiar segunda para a semana), duração da reunião, antecedência mínima, até quantos dias à frente o cliente pode marcar e link fixo da sala (Meet, Zoom, Teams). Lista todas as reuniões marcadas com a pessoa, de todas as empresas, com Entrar, Realizada e Cancelar (com motivo, o cliente é avisado).
+- **Profissionais** (antigo Jurídico e contábil): a empresa escolhe o consultor, o contador ou o advogado, vê a semana com os horários livres, escolhe o horário, escreve o assunto e marca. Sem conflito: um horário marcado some para todas as empresas, e o profissional nunca fica com duas reuniões ao mesmo tempo, mesmo atendendo mais de um serviço. A empresa pode cancelar; o profissional é avisado no sino.
+- Escolher o contador ou o advogado na primeira reunião já vincula ele à empresa (relatórios e histórico continuam como antes). Na consultoria, a reunião conta nas consultorias incluídas no plano.
+- **Equipe BOUT · Consultores**: cadastrar consultor pela conta BOUT dele (e-mail), especialidade e apresentação; ativar ou desativar. Desativado some da lista de escolha.
+- Botão de reuniões do topo mostra também a consultoria e leva direto para marcar.
 ## [0.39.0] · 03/12/2026 · Meu Dia com Tarefas e anotações na Agenda; Documentos com scanner e arquivo por data; Ideias com IA no Marketing
 ### Adicionado
 - **Meu Dia · anotação rápida com dia e hora**: escreva "ligar para o João amanhã 14h" e o sistema entende a data e a hora (hoje, amanhã, dia da semana, 15/12, 14h, 14:30). Vira lembrete no sino na hora marcada e, se quiser, **bloqueia o horário na Agenda** (BOUT Schedule). Remarcar ou apagar libera o horário.
