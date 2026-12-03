@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.43.2] · 03/12/2026 · Modelos da Meta não ficam mais presos em "Em análise"
+### Corrigido
+- **Funcionário IA › Modelos de mensagem da Meta**: um modelo que não existe na conta do WhatsApp na Meta (envio que não chegou lá ou modelo apagado) ficava para sempre como "Em análise" e o botão "Enviar para aprovação" pulava ele. Agora "Atualizar situação" mostra "Verificar · Não encontrado na conta do WhatsApp na Meta" e "Enviar para aprovação" confere com a Meta antes e reenvia só o que falta.
 ## [0.43.1] · 03/12/2026 · Agenda: cartão de 30 minutos sem corte
 ### Corrigido
 - **Agenda (dia e semana)**: o cartão de um atendimento de 30 minutos ainda cortava a segunda linha (serviço) em algumas telas, porque o texto ocupava quase toda a altura. Cada meia hora agora tem 50 px (antes 40) e o cartão tem mais respiro interno. Atendimentos curtos (menos de 30 minutos) mostram tudo numa linha só ("11:00 Cliente · Serviço").

@@ -449,7 +449,9 @@ async function syncTemplates(cid, ch) {
   const j = await I.graph(`/${encodeURIComponent(ch.waba_id)}/message_templates?fields=name,status,language,rejected_reason&limit=200`, sec.token);
   const list = Array.isArray(j.data) ? j.data : [], t = D.now();
   for (const [p, T] of Object.entries(PURPOSES)) {
-    const m = list.find(x => x.name === T.name && (x.language || 'pt_BR') === 'pt_BR'); if (!m) continue;
+    const m = list.find(x => x.name === T.name && (x.language || 'pt_BR') === 'pt_BR');
+    // Não está na conta da Meta (envio que não chegou, ou apagado lá): sai de "em análise" para poder ser enviado de novo
+    if (!m) { D.run("UPDATE wa_templates SET status='unknown', reason=?, updated_at=? WHERE channel_id=? AND purpose=? AND status<>'unknown'", 'Não encontrado na conta do WhatsApp na Meta. Envie de novo.', t, ch.id, p); continue; }
     const st = META_STATUS[String(m.status || '').toUpperCase()] || 'unknown', reason = m.rejected_reason && m.rejected_reason !== 'NONE' ? String(m.rejected_reason).slice(0, 300) : null;
     D.run(`INSERT INTO wa_templates (id, company_id, channel_id, purpose, name, language, status, reason, created_at, updated_at) VALUES (?,?,?,?,?,'pt_BR',?,?,?,?)
       ON CONFLICT(channel_id, purpose) DO UPDATE SET status=excluded.status, reason=excluded.reason, name=excluded.name, updated_at=excluded.updated_at`, D.uuid(), cid, ch.id, p, T.name, st, reason, t, t);
@@ -516,6 +518,7 @@ function register(on) {
     const cid = ctx.company.id, ch = channelOf(cid) || fail(409, 'Conecte o WhatsApp oficial antes.'), I = IB();
     if (!ch.waba_id) fail(400, 'Informe a "Identificação da conta do WhatsApp Business" no canal (Atendimento › Configurar › editar o canal) para enviar os modelos.');
     const sec = I.secretsOf(ch) || fail(409, 'As chaves do WhatsApp não abrem mais. Conecte o canal de novo.');
+    await syncTemplates(cid, ch); // confere antes: o que não existe mais na Meta volta a ser enviado
     const errors = [];
     for (const [p, T] of Object.entries(PURPOSES)) {
       const ex = D.get('SELECT status FROM wa_templates WHERE channel_id=? AND purpose=?', ch.id, p);

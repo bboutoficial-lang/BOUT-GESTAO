@@ -80,6 +80,7 @@ Atualizado em 02/12/2026 (etapa 2 + ajuste do primeiro acesso).
 - [x] **Agenda sem cartão cortado** (03/12/2026): grade mais alta, cartão curto em uma linha e agendamento fora do expediente visível.
 - [x] **Avisos de lives e cursos** (03/12/2026): live 1 h, 30 min e ao vivo; curso novo no Academy; todos os assinantes com plano ativo, no sino e por e-mail.
 - [x] **Agenda 30 min sem corte e e-mail ativo** (03/12/2026): meia hora com 50 px, curtos numa linha; e-mail via Resend em produção.
+- [x] **Modelos da Meta sem trava** (03/12/2026): modelo que não existe na Meta sai de "Em análise" e é reenviado.
 - [x] Rotinas automáticas: conciliação, mensalidades, fim de assinatura, lembretes, avisos de tarefas, backup diário, limpeza; deploy automático e `/healthz`
 
 \* Dependem de `RESEND_API_KEY` e `MAIL_FROM`. Sem isso, a tela informa que o envio não está configurado e os convites geram link para copiar.

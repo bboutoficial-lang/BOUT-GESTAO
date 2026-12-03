@@ -248,6 +248,15 @@ test('modelos da Meta e rotina: lembrete de horário e de pagamento uma vez só,
   assert.deepEqual(G.tpls.map(t => t.name).sort(), ['bout_lembrete_horario', 'bout_lembrete_pagamento', 'bout_resumo_do_dia', 'bout_retorno_atendimento']);
   assert.ok(G.tpls.every(t => t.language === 'pt_BR' && t.components[0].example.body_text[0].length >= 2));
   assert.ok((await own.get('/agent')).data.templates.every(t => t.status === 'pending'));
+  // Não está na Meta (envio que não chegou ou apagado lá): sai de "em análise" e volta a ser enviado
+  G.tpls.splice(G.tpls.findIndex(t => t.name === 'bout_resumo_do_dia'), 1);
+  assert.equal((await own.post('/agent/templates/sync')).status, 200);
+  const rs = (await own.get('/agent')).data.templates.find(t => t.purpose === 'owner_report');
+  assert.equal(rs.status, 'unknown'); assert.match(rs.reason, /Não encontrado/);
+  assert.equal((await own.post('/agent/templates/submit')).status, 200);
+  assert.equal(G.tpls.filter(t => t.name === 'bout_resumo_do_dia').length, 1, 'reenviado uma vez');
+  assert.equal(G.tpls.length, 4, 'os que estão na Meta não são reenviados');
+  assert.ok((await own.get('/agent')).data.templates.every(t => t.status === 'pending' && !t.reason));
   // sem modelo aprovado, quem não falou nas últimas 24 h não recebe nada
   const carla = (await own.post('/customers', { name: 'Marta Lima', phone: '(11) 93333-2222' })).data.id;
   assert.equal((await own.post('/schedule/appointments', { resource_id: RES, service_id: SVC, customer_id: carla, date: AI.day, time: '15:00' })).status, 200);
