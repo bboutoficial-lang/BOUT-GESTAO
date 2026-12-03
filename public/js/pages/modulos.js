@@ -1,6 +1,6 @@
 // BOUT Modules: central de funcionalidades (loja interna).
 import { get, post, put } from '../api.js';
-import { $, esc, icon, empty, errorBox, skeleton, toast, toastError, confirmDialog, modal, badge } from '../ui.js';
+import { $, esc, icon, empty, errorBox, skeleton, toast, toastError, confirmDialog, modal, badge, fmtDateTime } from '../ui.js';
 
 const brl = c => (c == null ? 'Sob consulta' : (c / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }));
 
@@ -9,7 +9,38 @@ export default async function render({ root, app }) {
   let tab = 'all', mods = [];
   root.innerHTML = `<div class="ph"><div><h2>Módulos</h2><p>Ative só o que a sua empresa usa. Ao desativar, os dados ficam guardados e voltam quando reativar.</p></div></div>
     <div class="toolbar"><div class="seg" role="group" aria-label="Filtro">${[['all', 'Todos'], ['active', 'Ativos'], ['available', 'Disponíveis'], ['planned', 'Em desenvolvimento'], ['plans', 'Planos']].map(([k, t]) => `<button data-t="${k}" class="${k === tab ? 'on' : ''}">${t}</button>`).join('')}</div></div>
-    <div id="box">${skeleton(4)}</div>`;
+    <div id="rec"></div><div id="box">${skeleton(4)}</div>`;
+
+  // Configuração do app recomendada pela consultoria BOUT (montada no painel BOUT): a empresa vê aqui, aplica ou volta à anterior.
+  // Aplicar ativa o recomendado e desativa o resto sem apagar dados; depois tudo continua podendo ser ligado ou desligado abaixo.
+  const names = L => L.map(m => esc(m.name)).join(', ');
+  async function rec() {
+    const el = $('#rec', root);
+    if (!el || !can('consulting.view') || !can('modules.manage')) return;
+    let r; try { r = await get('/consulting/setups'); } catch (_) { el.innerHTML = ''; return; }
+    const L = r.rows.filter(s => s.status === 'sent' || s.can_revert);
+    el.innerHTML = L.map(s => {
+      const p = s.preview, changes = p.enable.length + p.disable.length;
+      return `<div class="card" style="margin-bottom:14px"><div class="card-h">${icon('sliders')}<h3>Configuração recomendada pela consultoria BOUT</h3>${badge(s.status_label, s.status === 'applied' ? 'success' : 'accent')}</div>
+        <p style="margin:0 0 6px"><b>${esc(s.title)}</b></p>${s.note ? `<p class="hint" style="margin:0 0 8px;white-space:pre-line">${esc(s.note)}</p>` : ''}
+        ${s.status === 'sent' ? `<div class="callout" style="margin-bottom:10px">${icon('info')}<div>${changes ? `Ao aplicar: ${p.enable.length ? `<b>ativa</b> ${names(p.enable)}` : ''}${p.enable.length && p.disable.length ? '; ' : ''}${p.disable.length ? `<b>desativa</b> ${names(p.disable)} (os dados ficam guardados)` : ''}.` : 'Seu app já está igual a esta recomendação.'}${p.out_of_plan.length ? ` <b>Fora do seu plano</b>: ${names(p.out_of_plan)}. Esses não são ativados e nada é cobrado.` : ''} O plano e a mensalidade não mudam.</div></div>` : ''}
+        <div class="row" style="gap:8px;flex-wrap:wrap;align-items:center"><span class="hint grow">${s.status === 'applied' ? `Aplicada em ${fmtDateTime(s.applied_at)}${s.applied_by_name ? ' por ' + esc(s.applied_by_name) : ''}. Ajuste qualquer módulo abaixo quando quiser.` : 'Depois de aplicar, qualquer módulo continua podendo ser ativado ou desativado abaixo.'}</span>
+          ${s.can_revert ? `<button class="btn secondary sm" data-srv="${s.id}">${icon('rotate-ccw')}Voltar à configuração anterior</button>` : ''}
+          ${s.status === 'sent' && changes ? `<button class="btn primary sm" data-sap="${s.id}">Aplicar configuração</button>` : ''}</div></div>`;
+    }).join('');
+    el.querySelectorAll('[data-sap]').forEach(b => b.onclick = async () => {
+      const p = L.find(x => x.id === b.dataset.sap).preview;
+      const msg = `${p.enable.length ? `<b>Ativa:</b> ${names(p.enable)}<br>` : ''}${p.disable.length ? `<b>Desativa:</b> ${names(p.disable)}<br>` : ''}<br>Os dados dos módulos desativados ficam guardados. Dá para voltar à configuração anterior ou mudar qualquer módulo aqui.`;
+      if (!await confirmDialog({ title: 'Aplicar configuração?', message: msg, confirm: 'Aplicar' })) return;
+      b.disabled = true;
+      try { await post(`/consulting/setups/${b.dataset.sap}/apply`, {}); toast('Configuração aplicada', { tone: 'success' }); await app.refresh(false); await load(); rec(); } catch (x) { toastError(x); b.disabled = false; }
+    });
+    el.querySelectorAll('[data-srv]').forEach(b => b.onclick = async () => {
+      if (!await confirmDialog({ title: 'Voltar à configuração anterior?', message: 'Os módulos e nomes do menu voltam a ficar como estavam antes de aplicar esta recomendação. Nenhum dado é apagado.', confirm: 'Voltar' })) return;
+      b.disabled = true;
+      try { await post(`/consulting/setups/${b.dataset.srv}/revert`, {}); toast('Configuração anterior restaurada', { tone: 'success' }); await app.refresh(false); await load(); rec(); } catch (x) { toastError(x); b.disabled = false; }
+    });
+  }
 
   const statusBadge = m => m.alwaysOn ? badge('Sempre ativo', 'neutral') : m.active ? badge('Ativo', 'success') : m.status === 'planned' ? badge('Em desenvolvimento', 'muted') : !m.inPlan ? badge('Fora do plano', 'warning') : badge('Disponível', 'accent');
   const nameOf = k => (mods.find(m => m.key === k) || {}).name || k;
@@ -63,7 +94,7 @@ export default async function render({ root, app }) {
         } else throw e;
       }
       toast(enable ? `${m.name} ativado` : `${m.name} desativado. Dados preservados.`, { tone: 'success' });
-      await app.refresh(false); await load();
+      await app.refresh(false); await load(); rec();
     } catch (e) { input.checked = !enable; toastError(e); }
     finally { input.disabled = false; }
   }
@@ -80,5 +111,6 @@ export default async function render({ root, app }) {
     const t = e.target.closest('[data-t]'); if (t) { tab = t.dataset.t; root.querySelectorAll('[data-t]').forEach(b => b.classList.toggle('on', b === t)); load(); }
     const r = e.target.closest('[data-rename]'); if (r) rename(r.dataset.rename);
   });
+  rec();
   await load();
 }

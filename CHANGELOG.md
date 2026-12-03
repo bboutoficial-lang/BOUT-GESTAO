@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.45.0] · 03/12/2026 · Configuração do app recomendada pela consultoria
+### Adicionado
+- **Painel BOUT › Consultoria › Configuração do app**: depois do diagnóstico, o consultor marca quais módulos a empresa deve usar e como aparecem no menu (ex.: "Pacientes" em vez de "Clientes"), salva como rascunho e aplica na hora ou envia para a empresa.
+- **Módulos (empresa)**: a recomendação enviada aparece no topo para o dono/administrador (permissão `modules.manage`), com o que será ativado e desativado e o botão **Aplicar configuração**. O Início avisa quando há recomendação nova.
+- Aplicar ativa o recomendado (com dependências) e desativa o resto. Nenhum dado é apagado, o plano e a mensalidade não mudam e módulos fora do plano não são ativados. A Consultoria nunca é desativada.
+- **Voltar à configuração anterior**: desfaz a aplicação (módulos e nomes do menu como estavam antes), pelo consultor ou pela empresa.
+- Tudo continua podendo ser ativado ou desativado depois em Módulos. Histórico da consultoria e auditoria registram envio, aplicação e desfazer.
+### Técnico
+- Migration `047_consulting_setups` (tabela `cns_setups`). Rotas `/consulting/setups` (empresa) e `/admin/consulting/c/:cid/setups` (equipe BOUT).
 ## [0.44.1] · 03/12/2026 · Instagram pelo login unificado da Meta
 ### Alterado
 - **Conectar Instagram** agora usa o login unificado da Meta (Login do Facebook para Empresas com configuração compatível com o Instagram), o único disponível para apps novos. A empresa entra com o Facebook ou o Instagram e escolhe a conta Profissional; não precisa de Página do Facebook. O acesso é um token da empresa que não vence (se a Meta mandar validade, a equipe é avisada 10 dias antes para conectar de novo).

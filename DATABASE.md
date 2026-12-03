@@ -234,6 +234,7 @@ Todo texto clínico fica em colunas `*_enc` (AES-256-GCM, chave derivada de `APP
 | `cns_actions` | `company_id` | Planos de ação 5W2H: custo em centavos, meta e reunião de origem, `task_id` da tarefa criada |
 | `cns_deliverables` | `company_id` | Entregas do consultor: tipo, link e/ou conteúdo, reunião, recebimento |
 | `cns_messages` | `company_id` | Mensagens empresa ↔ equipe BOUT (`from_bout`), lida pelo outro lado |
+| `cns_setups` | `company_id` | Configuração do app recomendada (migration 047): diagnóstico de referência, módulos recomendados e nomes do menu (JSON), observação, rascunho → recomendada → aplicada, quem aplicou, configuração anterior (`previous_json`) para desfazer |
 
 ## BOUT Documents (migration 024)
 | Tabela | Escopo | Conteúdo |

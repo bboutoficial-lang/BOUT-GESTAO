@@ -25,7 +25,8 @@ const ASTATUS = { todo: 'A fazer', doing: 'Fazendo', done: 'Concluída', cancele
 const KINDS = { report: 'Relatório', plan: 'Plano', presentation: 'Apresentação', spreadsheet: 'Planilha', document: 'Documento', other: 'Outro' };
 // O que cada plano inclui de consultoria (seção 37 do PROMPT_MASTER). Enterprise: conforme contrato.
 const QUOTA = { start: { n: 1, per: 'month', label: '1 consultoria por mês' }, essential: { n: 2, per: 'month', label: '2 consultorias por mês' }, growth: { n: 1, per: 'week', label: 'Consultoria estratégica semanal' } };
-const ENTITY = { meeting: 'consulting_meeting', diagnostic: 'consulting_diagnostic', plan: 'consulting_plan', goal: 'consulting_goal', action: 'consulting_action', deliverable: 'consulting_deliverable', message: 'consulting_message' };
+const ENTITY = { meeting: 'consulting_meeting', diagnostic: 'consulting_diagnostic', plan: 'consulting_plan', goal: 'consulting_goal', action: 'consulting_action', deliverable: 'consulting_deliverable', message: 'consulting_message', setup: 'consulting_setup' };
+const SSTATUS = { draft: 'Rascunho', sent: 'Recomendada', applied: 'Aplicada' };
 
 const LOG = (S, req, action, entity, id, changes) => audit.log({ companyId: S.cid, userId: S.uid, action, entity: ENTITY[entity], entityId: id, changes: { ...(changes || {}), by_bout: S.bout || undefined }, ip: ipOf(req) });
 const int = (v, name, { min = 0, max = 1e12 } = {}) => { if (v === undefined || v === null || v === '') return null; const n = Number(v); if (!Number.isInteger(n) || n < min || n > max) fail(400, `${name} inválido`); return n; };
@@ -100,6 +101,51 @@ function report(cid, from, to) {
     diagnostic: diag ? { title: diag.title, published_at: diag.published_at, scores: JSON.parse(diag.scores_json || '{}') } : null };
 }
 
+/* ---------- configuração recomendada (módulos do app conforme o diagnóstico) ---------- */
+// A consultoria sempre continua ativa: é por ela que a empresa recebe e desfaz recomendações.
+const KEEP = ['consulting'];
+const catalogMods = () => D.all('SELECT key, name, icon, category, status, always_on FROM modules ORDER BY sort');
+const enabledSet = cid => new Set(D.all('SELECT module_key FROM company_modules WHERE company_id=? AND enabled=1', cid).map(r => r.module_key));
+const labelMap = cid => Object.fromEntries(D.all('SELECT module_key, label FROM module_labels WHERE company_id=?', cid).map(r => [r.module_key, r.label]));
+// O que muda ao aplicar: ativa o recomendado que está no plano (com dependências), desativa o resto. Nunca muda o plano.
+function setupPreview(cid, keys) {
+  const cm = companyModules(cid), mods = catalogMods(), deps = D.all('SELECT module_key, depends_on FROM module_dependencies');
+  const on = enabledSet(cid);
+  const want = new Set([...keys, ...KEEP]), asked = new Set(keys);
+  for (let grew = true; grew;) { grew = false; for (const d of deps) if (want.has(d.module_key) && !want.has(d.depends_on)) { want.add(d.depends_on); grew = true; } }
+  const usable = k => cm.inPlan.has(k) && deps.filter(d => d.module_key === k).every(d => cm.inPlan.has(d.depends_on));
+  const out = { enable: [], disable: [], keep: [], out_of_plan: [], dependencies: [] };
+  for (const m of mods.filter(x => x.status === 'available' && !x.always_on)) {
+    const item = { key: m.key, name: m.name };
+    if (want.has(m.key)) {
+      if (!usable(m.key)) out.out_of_plan.push(item);
+      else if (on.has(m.key)) out.keep.push(item);
+      else { out.enable.push(item); if (!asked.has(m.key) && !KEEP.includes(m.key)) out.dependencies.push(item); }
+    } else if (on.has(m.key)) out.disable.push(item);
+  }
+  return out;
+}
+const setupOut = (s, withPreview) => {
+  const modules = JSON.parse(s.modules_json || '[]'), labels = JSON.parse(s.labels_json || '{}');
+  return { id: s.id, title: s.title, note: s.note, status: s.status, status_label: SSTATUS[s.status], diagnostic_id: s.diagnostic_id, diagnostic: s.diagnostic || null, modules, labels,
+    sent_at: s.sent_at, applied_at: s.applied_at, applied_by_name: s.applied_by_name || null, reverted_at: s.reverted_at, can_revert: s.status === 'applied' && !!s.previous_json,
+    author: s.author || null, created_at: s.created_at, updated_at: s.updated_at, preview: withPreview ? setupPreview(s.company_id, modules) : undefined };
+};
+const SETUP_SQL = 'SELECT s.*, u.name AS author, a.name AS applied_by_name, d.title AS diagnostic FROM cns_setups s LEFT JOIN users u ON u.id=s.created_by LEFT JOIN users a ON a.id=s.applied_by LEFT JOIN cns_diagnostics d ON d.id=s.diagnostic_id';
+// Grava ativação/desativação e nomes no menu; dados dos módulos nunca são apagados
+function writeModules(cid, uid, enable, disable) {
+  const t = D.now(), up = `INSERT INTO company_modules (company_id, module_key, enabled, changed_at, changed_by) VALUES (?,?,?,?,?)
+    ON CONFLICT(company_id, module_key) DO UPDATE SET enabled=excluded.enabled, changed_at=excluded.changed_at, changed_by=excluded.changed_by`;
+  for (const k of enable) D.run(up, cid, k, 1, t, uid);
+  for (const k of disable) D.run(up, cid, k, 0, t, uid);
+}
+function writeLabels(cid, labels) {
+  for (const [k, v] of Object.entries(labels)) {
+    if (v) D.run('INSERT INTO module_labels (company_id, module_key, label) VALUES (?,?,?) ON CONFLICT(company_id, module_key) DO UPDATE SET label=excluded.label', cid, k, v);
+    else D.run('DELETE FROM module_labels WHERE company_id=? AND module_key=?', cid, k);
+  }
+}
+
 function register(on) {
   // Registra a mesma rota para a empresa e para a equipe BOUT
   const R = (method, sub, fn, perm = 'consulting.view') => {
@@ -109,8 +155,9 @@ function register(on) {
 
   R('GET', '/setup', S => {
     const co = D.get('SELECT id, name FROM companies WHERE id=?', S.cid);
+    const setups = D.get(`SELECT count(*) n FROM cns_setups WHERE company_id=? AND archived_at IS NULL AND status=${S.bout ? "'draft'" : "'sent'"}`, S.cid).n;
     const unread = D.get('SELECT count(*) n FROM cns_messages WHERE company_id=? AND from_bout=? AND read_at IS NULL', S.cid, S.bout ? 0 : 1).n;
-    return { today: today(), now: nowLocal(), company: co, quota: quota(S.cid), modes: MODES, meeting_statuses: MSTATUS, areas: AREAS, goal_statuses: GSTATUS, action_statuses: ASTATUS, kinds: KINDS, unread,
+    return { today: today(), now: nowLocal(), company: co, quota: quota(S.cid), modes: MODES, meeting_statuses: MSTATUS, areas: AREAS, goal_statuses: GSTATUS, action_statuses: ASTATUS, kinds: KINDS, unread, setups,
       users: D.all("SELECT u.id, u.name FROM memberships m JOIN users u ON u.id=m.user_id WHERE m.company_id=? AND m.status='active' ORDER BY u.name COLLATE NOCASE", S.cid),
       consultants: S.bout ? D.all('SELECT id, name FROM users WHERE is_platform_admin=1 ORDER BY name COLLATE NOCASE') : [],
       can: { manage: canManage(S), bout: S.bout, tasks: !S.bout && S.ctx.modules.active.has('tasks') && can(S.ctx, 'tasks.manage') } };
@@ -343,6 +390,83 @@ function register(on) {
     LOG(S, req, 'send', 'message', id); return { id };
   }, 'consulting.manage');
 
+  /* ----- configuração do app recomendada pela consultoria ----- */
+  // A empresa vê as recomendações enviadas; rascunhos só o consultor. Aplicar: dono/admin (modules.manage) ou o consultor BOUT.
+  R('GET', '/setups', S => {
+    const cm = companyModules(S.cid), on = enabledSet(S.cid), labels = labelMap(S.cid);
+    const plans = D.all('SELECT pm.module_key, p.name FROM plan_modules pm JOIN plans p ON p.id=pm.plan_id ORDER BY p.sort');
+    return { rows: D.all(`${SETUP_SQL} WHERE s.company_id=? AND s.archived_at IS NULL ${S.bout ? '' : "AND s.status<>'draft'"} ORDER BY s.created_at DESC`, S.cid).map(s => setupOut(s, true)),
+      catalog: catalogMods().filter(m => m.status === 'available').map(m => ({ key: m.key, name: m.name, icon: m.icon, category: m.category, always_on: !!m.always_on, keep: KEEP.includes(m.key),
+        in_plan: cm.inPlan.has(m.key), active: !!m.always_on || on.has(m.key), label: labels[m.key] || null, min_plan: (plans.find(p => p.module_key === m.key) || {}).name || null })),
+      diagnostics: D.all("SELECT id, title FROM cns_diagnostics WHERE company_id=? AND archived_at IS NULL AND status='published' ORDER BY published_at DESC", S.cid),
+      can: { apply: S.bout || can(S.ctx, 'modules.manage'), edit: S.bout } };
+  });
+  const readSetup = (S, b) => {
+    const mods = catalogMods(), ok = new Set(mods.filter(m => m.status === 'available' && !m.always_on).map(m => m.key));
+    const list = Array.isArray(b.modules) ? [...new Set(b.modules)] : [];
+    for (const k of list) if (typeof k !== 'string' || !ok.has(k)) fail(400, 'Módulo inválido na configuração');
+    const labels = {}, src = b.labels && typeof b.labels === 'object' && !Array.isArray(b.labels) ? b.labels : {};
+    for (const [k, v] of Object.entries(src)) { if (!mods.some(m => m.key === k)) fail(400, 'Módulo inválido nos nomes do menu'); const s = V.str(v, { name: 'Nome no menu', max: 40 }); if (s) labels[k] = s; }
+    const diag = V.str(b.diagnostic_id, { max: 60 }); if (diag) row(S, 'cns_diagnostics', diag, 'Diagnóstico não encontrado');
+    return { diagnostic_id: diag, title: V.str(b.title, { name: 'Título', required: true, max: 120 }), modules_json: JSON.stringify(list), labels_json: JSON.stringify(labels), note: V.str(b.note, { name: 'Observações', max: 4000 }) };
+  };
+  R('POST', '/setups', async (S, req) => {
+    needBout(S); const o = readSetup(S, await readJson(req)), id = D.uuid(), t = D.now(), cols = Object.keys(o);
+    D.run(`INSERT INTO cns_setups (id, company_id, ${cols.join(',')}, created_by, created_at, updated_at) VALUES (?,?,${cols.map(() => '?').join(',')},?,?,?)`, id, S.cid, ...cols.map(k => o[k]), S.uid, t, t);
+    LOG(S, req, 'create', 'setup', id, { title: o.title }); return { id };
+  });
+  R('PUT', '/setups/:id', async (S, req, P) => {
+    needBout(S); const s = row(S, 'cns_setups', P.id, 'Configuração não encontrada'), b = await readJson(req);
+    if (b.archive) { D.run('UPDATE cns_setups SET archived_at=?, updated_at=? WHERE id=?', D.now(), D.now(), s.id); LOG(S, req, 'archive', 'setup', s.id); return { ok: true }; }
+    if (s.archived_at) fail(409, 'Configuração arquivada');
+    if (s.status === 'applied') fail(409, 'Configuração já aplicada não muda. Crie uma nova recomendação.');
+    const o = readSetup(S, b), cols = Object.keys(o);
+    D.run(`UPDATE cns_setups SET ${cols.map(c => c + '=?').join(',')}, updated_at=? WHERE id=?`, ...cols.map(k => o[k]), D.now(), s.id);
+    LOG(S, req, 'update', 'setup', s.id); return { ok: true };
+  });
+  R('POST', '/setups/:id/send', (S, req, P) => {
+    needBout(S); const s = row(S, 'cns_setups', P.id, 'Configuração não encontrada');
+    if (s.archived_at) fail(409, 'Configuração arquivada'); if (s.status !== 'draft') fail(409, 'Já enviada');
+    D.run("UPDATE cns_setups SET status='sent', sent_at=?, updated_at=? WHERE id=?", D.now(), D.now(), s.id);
+    LOG(S, req, 'send_setup', 'setup', s.id); return { ok: true };
+  });
+  R('POST', '/setups/:id/apply', (S, req, P) => {
+    if (!S.bout) need(S.ctx, 'modules.manage');
+    const s = row(S, 'cns_setups', P.id, 'Configuração não encontrada');
+    if (s.archived_at) fail(409, 'Configuração arquivada'); if (!S.bout && s.status === 'draft') fail(404, 'Configuração não encontrada');
+    const pv = setupPreview(S.cid, JSON.parse(s.modules_json || '[]')), labels = JSON.parse(s.labels_json || '{}');
+    const before = { modules: [...enabledSet(S.cid)], labels: labelMap(S.cid) };
+    const prevLabels = Object.fromEntries(Object.keys(labels).map(k => [k, before.labels[k] || null]));
+    D.tx(() => {
+      const t = D.now();
+      writeModules(S.cid, S.uid, pv.enable.map(m => m.key), pv.disable.map(m => m.key));
+      writeLabels(S.cid, labels);
+      D.run("UPDATE cns_setups SET status='applied', sent_at=COALESCE(sent_at, ?), applied_at=?, applied_by=?, reverted_at=NULL, previous_json=?, updated_at=? WHERE id=?",
+        t, t, S.uid, JSON.stringify({ modules: before.modules, labels: prevLabels }), t, s.id);
+      const changes = { enabled: pv.enable.map(m => m.key), disabled: pv.disable.map(m => m.key), out_of_plan: pv.out_of_plan.map(m => m.key) };
+      LOG(S, req, 'apply', 'setup', s.id, { title: s.title, ...changes });
+      audit.log({ companyId: S.cid, userId: S.uid, action: 'apply_setup', entity: 'module', entityId: s.id, changes: { ...changes, by_bout: S.bout || undefined }, ip: ipOf(req) });
+    });
+    return { ok: true, enabled: pv.enable, disabled: pv.disable, out_of_plan: pv.out_of_plan };
+  });
+  R('POST', '/setups/:id/revert', (S, req, P) => {
+    if (!S.bout) need(S.ctx, 'modules.manage');
+    const s = row(S, 'cns_setups', P.id, 'Configuração não encontrada');
+    if (s.status !== 'applied' || !s.previous_json) fail(409, 'Não há configuração anterior para voltar');
+    const prev = JSON.parse(s.previous_json), was = new Set(prev.modules || []), cm = companyModules(S.cid), on = enabledSet(S.cid);
+    const toggle = catalogMods().filter(m => m.status === 'available' && !m.always_on).map(m => m.key);
+    const enable = toggle.filter(k => was.has(k) && !on.has(k) && cm.inPlan.has(k)), disable = toggle.filter(k => !was.has(k) && on.has(k) && !KEEP.includes(k));
+    D.tx(() => {
+      const t = D.now();
+      writeModules(S.cid, S.uid, enable, disable);
+      writeLabels(S.cid, prev.labels || {});
+      D.run("UPDATE cns_setups SET status='sent', reverted_at=?, previous_json=NULL, updated_at=? WHERE id=?", t, t, s.id);
+      LOG(S, req, 'revert', 'setup', s.id, { title: s.title, enabled: enable, disabled: disable });
+      audit.log({ companyId: S.cid, userId: S.uid, action: 'revert_setup', entity: 'module', entityId: s.id, changes: { enabled: enable, disabled: disable, by_bout: S.bout || undefined }, ip: ipOf(req) });
+    });
+    return { ok: true, enabled: enable, disabled: disable };
+  });
+
   /* ----- relatório e histórico ----- */
   R('GET', '/report', (S, req) => {
     const q = qs(req), to = V.date(q.get('to'), 'Fim') || today(), from = V.date(q.get('from'), 'Início') || to.slice(0, 8) + '01';
@@ -352,7 +476,7 @@ function register(on) {
   R('GET', '/history', S => ({ rows: D.all(`SELECT a.action, a.entity, a.entity_id, a.changes_json, a.created_at, u.name AS user, u.is_platform_admin AS bout FROM audit_logs a LEFT JOIN users u ON u.id=a.user_id
     WHERE a.company_id=? AND a.entity LIKE 'consulting_%' ORDER BY a.id DESC LIMIT 200`, S.cid).map(h => {
       let title = null; try { const c = JSON.parse(h.changes_json || '{}'); title = c.title || null; } catch { /* sem detalhes */ }
-      const tb = { consulting_meeting: ['cns_meetings', 'topic'], consulting_diagnostic: ['cns_diagnostics', 'title'], consulting_plan: ['cns_plans', 'title'], consulting_goal: ['cns_goals', 'title'], consulting_action: ['cns_actions', 'title'], consulting_deliverable: ['cns_deliverables', 'title'] }[h.entity];
+      const tb = { consulting_meeting: ['cns_meetings', 'topic'], consulting_diagnostic: ['cns_diagnostics', 'title'], consulting_plan: ['cns_plans', 'title'], consulting_goal: ['cns_goals', 'title'], consulting_action: ['cns_actions', 'title'], consulting_deliverable: ['cns_deliverables', 'title'], consulting_setup: ['cns_setups', 'title'] }[h.entity];
       if (!title && tb) { const r = D.get(`SELECT ${tb[1]} AS t FROM ${tb[0]} WHERE id=?`, h.entity_id); title = r && r.t; }
       return { action: h.action, entity: h.entity.replace('consulting_', ''), title, user: h.user, bout: !!h.bout, created_at: h.created_at };
     }) }));
@@ -388,6 +512,7 @@ function summary(ctx) {
     requested: D.get("SELECT count(*) n FROM cns_meetings WHERE company_id=? AND status='requested'", cid).n,
     unread: D.get('SELECT count(*) n FROM cns_messages WHERE company_id=? AND from_bout=1 AND read_at IS NULL', cid).n,
     new_deliverables: D.get('SELECT count(*) n FROM cns_deliverables WHERE company_id=? AND archived_at IS NULL AND received_at IS NULL', cid).n,
+    setup_pending: D.get("SELECT count(*) n FROM cns_setups WHERE company_id=? AND archived_at IS NULL AND status='sent'", cid).n,
     actions_open: D.get("SELECT count(*) n FROM cns_actions WHERE company_id=? AND archived_at IS NULL AND status IN ('todo','doing')", cid).n,
     actions_late: D.get("SELECT count(*) n FROM cns_actions WHERE company_id=? AND archived_at IS NULL AND status IN ('todo','doing') AND due_date < ?", cid, today()).n };
 }

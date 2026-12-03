@@ -22,8 +22,9 @@ const MT = { requested: 'warning', scheduled: 'accent', done: 'success', no_show
 const GT = { open: 'accent', achieved: 'success', missed: 'destructive', canceled: 'neutral' };
 const AT = { todo: 'neutral', doing: 'accent', done: 'success', canceled: 'neutral' };
 const ACT = { request: 'pediu a reunião', create: 'criou', schedule: 'agendou a reunião', reschedule: 'remarcou a reunião', cancel: 'cancelou', finish: 'registrou a reunião como realizada', no_show: 'registrou ausência na reunião', minutes: 'registrou a ata', update_minutes: 'atualizou a ata',
-  update: 'atualizou', archive: 'arquivou', publish: 'publicou o diagnóstico', status: 'mudou a situação da ação', task: 'transformou a ação em tarefa', deliver: 'enviou a entrega', received: 'confirmou o recebimento da entrega', send: 'enviou uma mensagem' };
-const ENT = { meeting: 'reunião', diagnostic: 'diagnóstico', plan: 'planejamento', goal: 'meta', action: 'ação', deliverable: 'entrega', message: 'mensagem' };
+  update: 'atualizou', archive: 'arquivou', publish: 'publicou o diagnóstico', status: 'mudou a situação da ação', task: 'transformou a ação em tarefa', deliver: 'enviou a entrega', received: 'confirmou o recebimento da entrega', send: 'enviou uma mensagem',
+  send_setup: 'enviou a configuração recomendada', apply: 'aplicou a configuração do app', revert: 'voltou à configuração anterior do app' };
+const ENT = { meeting: 'reunião', diagnostic: 'diagnóstico', plan: 'planejamento', goal: 'meta', action: 'ação', deliverable: 'entrega', message: 'mensagem', setup: 'configuração do app' };
 const changed = () => window.dispatchEvent(new CustomEvent('bout:data'));
 const bar = p => `<div style="height:8px;border-radius:5px;background:var(--muted);overflow:hidden;flex:1"><i style="display:block;height:100%;width:${p}%;border-radius:5px;background:var(--foreground)"></i></div>`;
 const progress = p => (p === null || p === undefined ? '<span class="hint">—</span>' : `<div style="display:flex;align-items:center;gap:8px;min-width:110px">${bar(p)}<span class="hint">${p}%</span></div>`);
@@ -68,20 +69,23 @@ export default async function render({ root, query, app, route }) {
   const base = BOUT ? `/admin/consulting/c/${encodeURIComponent(cid)}` : '/consulting';
   const A = { get: p => get(base + p), post: (p, b) => post(base + p, b), put: (p, b) => put(base + p, b) };
   let S; try { S = await A.get('/setup'); } catch (e) { root.innerHTML = errorBox(e, false); return; }
-  const TABS = [['inicio', 'Visão geral', 'layout-dashboard'], ['reunioes', 'Reuniões', 'calendar'], ['diagnostico', 'Diagnóstico', 'activity'], ['planejamento', 'Planejamento e metas', 'target'], ['acoes', 'Planos de ação', 'check-square'],
+  const TABS = [['inicio', 'Visão geral', 'layout-dashboard'], ['reunioes', 'Reuniões', 'calendar'], ['diagnostico', 'Diagnóstico', 'activity'], ['configuracao', 'Configuração do app', 'sliders'], ['planejamento', 'Planejamento e metas', 'target'], ['acoes', 'Planos de ação', 'check-square'],
     ['entregas', 'Entregas', 'inbox'], ['mensagens', 'Mensagens', 'mail'], ['relatorio', 'Relatório', 'bar-chart'], ['historico', 'Histórico', 'history']];
   const st = { tab: TABS.some(t => t[0] === query.get('aba')) ? query.get('aba') : 'inicio', from: localToday().slice(0, 8) + '01', to: localToday() };
   const userOpts = sel => opts([['', '—'], ...S.users.map(u => [u.id, u.name])], sel);
   root.innerHTML = `<div class="ph"><div>${BOUT ? `<a class="hint" href="#/consultoria-bout">‹ Consultoria BOUT</a>` : ''}<h2>${BOUT ? esc(S.company.name) : esc(app.label(route))}</h2>
       <p>${BOUT ? 'Central de consultoria desta empresa (você está como consultor BOUT).' : 'Sua consultoria com a BOUT: reuniões, diagnóstico, metas, planos de ação e entregas. Esta agenda é separada da agenda da empresa.'}</p></div>
     <div class="actions">${S.can.manage ? `<button class="btn primary" id="nM">${icon('plus')}${BOUT ? 'Agendar reunião' : 'Pedir reunião'}</button>` : ''}</div></div>
-    <div class="seg fin-tabs" style="margin-bottom:18px;flex-wrap:wrap">${TABS.map(([k, t, ic]) => `<button data-tab="${k}">${icon(ic)}${t}${k === 'mensagens' && S.unread ? ` <span class="badge accent">${S.unread}</span>` : ''}</button>`).join('')}</div><div id="csB">${skeleton(6)}</div>`;
+    <div class="seg fin-tabs" style="margin-bottom:18px;flex-wrap:wrap">${TABS.map(([k, t, ic]) => `<button data-tab="${k}">${icon(ic)}${t}${k === 'mensagens' && S.unread ? ` <span class="badge accent">${S.unread}</span>` : ''}${k === 'configuracao' && S.setups ? ` <span class="badge ${BOUT ? 'warning' : 'accent'}">${S.setups}</span>` : ''}</button>`).join('')}</div><div id="csB">${skeleton(6)}</div>`;
   const box = $('#csB', root);
   async function show() {
     $$('[data-tab]', root).forEach(b => b.classList.toggle('on', b.dataset.tab === st.tab));
     history.replaceState(null, '', BOUT ? `#/consultoria-bout?empresa=${encodeURIComponent(cid)}&aba=${st.tab}` : `#/consultoria?aba=${st.tab}`);
     box.innerHTML = skeleton(5);
-    try { S = await A.get('/setup'); await ({ inicio, reunioes, diagnostico, planejamento, acoes, entregas, mensagens, relatorio, historico })[st.tab](); }
+    try { S = await A.get('/setup');
+      const tb = $('[data-tab="configuracao"]', root), bd = tb && $('.badge', tb);
+      if (bd && !S.setups) bd.remove(); else if (bd) bd.textContent = S.setups; else if (tb && S.setups) tb.insertAdjacentHTML('beforeend', ` <span class="badge ${BOUT ? 'warning' : 'accent'}">${S.setups}</span>`);
+      await ({ inicio, reunioes, diagnostico, configuracao, planejamento, acoes, entregas, mensagens, relatorio, historico })[st.tab](); }
     catch (e) { box.innerHTML = errorBox(e); const r = $('[data-retry]', box); if (r) r.onclick = show; }
   }
   $$('[data-tab]', root).forEach(b => b.onclick = () => { st.tab = b.dataset.tab; show(); });
@@ -221,6 +225,72 @@ export default async function render({ root, query, app, route }) {
       for (const k of Object.keys(S.areas)) { const sc = $(`[data-sc="${k}"]`, f).value, nt = $(`[data-nt="${k}"]`, f).value.trim(); if (sc !== '' || nt) scores[k] = { score: sc === '' ? null : Number(sc), note: nt || null }; }
       const b = { title: f.title.value, scores, summary: f.summary.value, strengths: f.strengths.value, weaknesses: f.weaknesses.value, opportunities: f.opportunities.value, threats: f.threats.value, recommendations: f.recommendations.value };
       busy(btn, true); try { g.id ? await A.put('/diagnostics/' + g.id, b) : await A.post('/diagnostics', b); d.close(); toast('Diagnóstico salvo como rascunho'); show(); } catch (x) { toastError(x); } finally { busy(btn, false); }
+    };
+  }
+
+  /* ----- configuração do app recomendada pela consultoria ----- */
+  // O consultor marca os módulos que a empresa deve usar (e como aparecem no menu) e envia. Aplicar ativa o recomendado
+  // e desativa o resto, sem apagar dados e sem mudar o plano. Tudo continua podendo ser ativado ou desativado em Módulos.
+  const SB = { draft: 'warning', sent: 'accent', applied: 'success' };
+  const names = L => L.map(m => esc(m.name)).join(', ');
+  async function configuracao() {
+    const r = await A.get('/setups'), cat = r.catalog;
+    const nm = k => { const m = cat.find(x => x.key === k); return m ? m.name : k; };
+    const card = s => {
+      const p = s.preview, changes = p.enable.length + p.disable.length;
+      return `<div class="card" style="margin-bottom:14px"><div class="card-h">${icon('sliders')}<h3>${esc(s.title)}</h3>${badge(s.status === 'draft' ? 'Rascunho (a empresa ainda não vê)' : s.status_label, SB[s.status])}
+        <span class="grow"></span>${BOUT && s.status !== 'applied' ? `<button class="btn secondary sm" data-sed="${s.id}">Editar</button>` : ''}${BOUT && s.status === 'draft' ? `<button class="btn secondary sm" data-ssn="${s.id}">Enviar à empresa</button>` : ''}
+        ${BOUT ? `<button class="btn secondary sm" data-sar="${s.id}" aria-label="Arquivar">${icon('archive')}</button>` : ''}</div>
+        ${s.diagnostic ? `<p class="hint" style="margin:0 0 8px">Com base no diagnóstico: <b>${esc(s.diagnostic)}</b></p>` : ''}
+        ${s.note ? `<div style="margin-bottom:10px">${nl(s.note)}</div>` : ''}
+        <p class="hint" style="margin:0 0 6px"><b>Módulos recomendados (${s.modules.length})</b></p>
+        <div class="chips" style="margin-bottom:10px">${s.modules.length ? s.modules.map(k => badge(s.labels[k] ? `${s.labels[k]} (${nm(k)})` : nm(k), 'accent')).join('') : '<span class="hint">Só o núcleo do app</span>'}</div>
+        ${Object.keys(s.labels).filter(k => !s.modules.includes(k)).length ? `<p class="hint" style="margin:0 0 10px">Nomes no menu: ${Object.entries(s.labels).filter(([k]) => !s.modules.includes(k)).map(([k, v]) => `${esc(nm(k))} → <b>${esc(v)}</b>`).join(' · ')}</p>` : ''}
+        <div class="callout" style="margin-bottom:10px">${icon('info')}<div>${changes ? `Ao aplicar: ${p.enable.length ? `<b>ativa</b> ${names(p.enable)}` : ''}${p.enable.length && p.disable.length ? '; ' : ''}${p.disable.length ? `<b>desativa</b> ${names(p.disable)} (os dados ficam guardados)` : ''}.` : 'A configuração atual já está igual a esta recomendação.'}
+          ${p.dependencies.length ? ` Entram junto por dependência: ${names(p.dependencies)}.` : ''}${p.out_of_plan.length ? ` <b>Fora do plano atual</b>: ${names(p.out_of_plan)}. Esses não são ativados e nada é cobrado; a troca de plano é feita à parte, com confirmação.` : ''}</div></div>
+        <div class="row" style="gap:8px;flex-wrap:wrap;align-items:center"><span class="hint grow">${s.status === 'applied' ? `Aplicada em ${fmtDateTime(s.applied_at)}${s.applied_by_name ? ' por ' + esc(s.applied_by_name) : ''}` : s.reverted_at ? `Desfeita em ${fmtDateTime(s.reverted_at)}` : s.sent_at ? `Enviada em ${fmtDateTime(s.sent_at)}` : `Por ${esc(s.author || '—')}`}</span>
+          ${s.can_revert && r.can.apply ? `<button class="btn secondary sm" data-srv="${s.id}">${icon('rotate-ccw')}Voltar à configuração anterior</button>` : ''}
+          ${r.can.apply && (s.status !== 'draft' || BOUT) && changes ? `<button class="btn primary sm" data-sap="${s.id}">${s.status === 'applied' ? 'Aplicar de novo' : 'Aplicar configuração'}</button>` : ''}</div></div>`;
+    };
+    box.innerHTML = `<div class="callout accent" style="margin-bottom:14px">${icon('sliders')}<div>${BOUT ? 'Monte a configuração do app desta empresa conforme o diagnóstico: marque os módulos que ela deve usar e, se quiser, como eles aparecem no menu. Aplique você mesmo ou envie para a empresa aplicar (ela vê a recomendação na página Módulos).' : 'Aqui chegam as configurações do app recomendadas pela consultoria BOUT.'} Aplicar ativa os módulos recomendados e desativa os outros. <b>Nenhum dado é apagado</b>, o plano e a mensalidade não mudam, e qualquer módulo pode ser ativado ou desativado depois em <a href="#/modulos" style="color:var(--primary-text);font-weight:600">Módulos</a>.</div></div>
+      ${BOUT ? `<div class="toolbar"><span class="grow"></span><button class="btn primary" id="nSt">${icon('plus')}Nova configuração</button></div>` : ''}
+      ${r.rows.length ? r.rows.map(card).join('') : empty('sliders', 'Nenhuma configuração recomendada ainda', BOUT ? 'Depois do diagnóstico, marque os módulos que esta empresa deve usar.' : 'Depois do diagnóstico, o consultor BOUT recomenda aqui quais módulos usar.')}`;
+    const nSt = $('#nSt', box); if (nSt) nSt.onclick = () => setupForm(r);
+    $$('[data-sed]', box).forEach(b => b.onclick = () => setupForm(r, r.rows.find(x => x.id === b.dataset.sed)));
+    $$('[data-ssn]', box).forEach(b => b.onclick = async () => { if (!await confirmDialog({ title: 'Enviar à empresa', message: 'A empresa passa a ver esta recomendação na página Módulos (dono ou administrador) e pode aplicá-la.', confirm: 'Enviar' })) return; try { await A.post(`/setups/${b.dataset.ssn}/send`, {}); toast('Recomendação enviada'); show(); } catch (x) { toastError(x); } });
+    $$('[data-sar]', box).forEach(b => b.onclick = async () => { if (!await confirmDialog({ title: 'Arquivar configuração', message: 'Sai da lista. Os módulos da empresa não mudam.', confirm: 'Arquivar' })) return; try { await A.put(`/setups/${b.dataset.sar}`, { archive: true }); show(); } catch (x) { toastError(x); } });
+    $$('[data-sap]', box).forEach(b => b.onclick = async () => {
+      const s = r.rows.find(x => x.id === b.dataset.sap), p = s.preview;
+      const msg = `${p.enable.length ? `<b>Ativa:</b> ${names(p.enable)}<br>` : ''}${p.disable.length ? `<b>Desativa:</b> ${names(p.disable)}<br>` : ''}${p.out_of_plan.length ? `<b>Fora do plano (não ativa):</b> ${names(p.out_of_plan)}<br>` : ''}<br>Os dados dos módulos desativados ficam guardados. Dá para voltar à configuração anterior aqui ou mudar qualquer módulo em Módulos.`;
+      if (!await confirmDialog({ title: 'Aplicar configuração?', message: msg, confirm: 'Aplicar' })) return;
+      busy(b, true);
+      try { await A.post(`/setups/${s.id}/apply`, {}); toast('Configuração aplicada', { tone: 'success' }); changed(); if (!BOUT) await app.refresh(false); show(); } catch (x) { toastError(x); } finally { busy(b, false); }
+    });
+    $$('[data-srv]', box).forEach(b => b.onclick = async () => {
+      if (!await confirmDialog({ title: 'Voltar à configuração anterior?', message: 'Os módulos e nomes do menu voltam a ficar como estavam antes de aplicar esta recomendação (mudanças feitas depois em Módulos também voltam). Nenhum dado é apagado.', confirm: 'Voltar' })) return;
+      busy(b, true);
+      try { await A.post(`/setups/${b.dataset.srv}/revert`, {}); toast('Configuração anterior restaurada', { tone: 'success' }); changed(); if (!BOUT) await app.refresh(false); show(); } catch (x) { toastError(x); } finally { busy(b, false); }
+    });
+  }
+  function setupForm(r, s) {
+    const cat = r.catalog, chosen = new Set(s ? s.modules : cat.filter(m => m.active && !m.always_on).map(m => m.key)), labels = s ? s.labels : Object.fromEntries(cat.filter(m => m.label).map(m => [m.key, m.label]));
+    const cats = [...new Set(cat.map(m => m.category))];
+    const line = m => `<div class="row" style="gap:10px;align-items:center;padding:6px 0;border-bottom:1px solid var(--border)">
+      ${m.always_on ? `<span class="grow">${esc(m.name)} <span class="hint">· sempre ativo</span></span>` : `<label class="check grow"><input type="checkbox" data-mk="${m.key}" ${chosen.has(m.key) || m.keep ? 'checked' : ''} ${m.keep ? 'disabled' : ''}> ${esc(m.name)}${m.keep ? ' <span class="hint">· sempre fica (consultoria)</span>' : !m.in_plan ? ` <span class="hint">· fora do plano${m.min_plan ? ' (' + esc(m.min_plan) + ')' : ''}</span>` : ''}</label>`}
+      <input class="input" style="max-width:190px" data-lb="${m.key}" maxlength="40" placeholder="Nome no menu" value="${esc(labels[m.key] || '')}" aria-label="Nome no menu para ${esc(m.name)}"></div>`;
+    const d = drawer({ title: s ? 'Editar configuração' : 'Nova configuração do app', body: `<form id="stF" class="form-grid" novalidate>
+      <label class="field full"><span>Título *</span><input class="input" name="title" maxlength="120" value="${esc(s ? s.title : 'Configuração recomendada')}"></label>
+      <label class="field full"><span>Diagnóstico de referência</span><select class="select" name="diagnostic_id">${opts([['', '—'], ...r.diagnostics.map(g => [g.id, g.title])], s ? s.diagnostic_id : (r.diagnostics[0] || {}).id)}</select></label>
+      <label class="field full"><span>Por que esta configuração (a empresa vê)</span><textarea class="textarea" name="note" rows="3" maxlength="4000">${esc(s ? s.note || '' : '')}</textarea></label>
+      <p class="hint full" style="margin:0">Marque os módulos que a empresa deve usar. Os desmarcados serão desativados ao aplicar (dados guardados). “Nome no menu” é opcional, ex.: “Pacientes” em vez de “Clientes”.</p>
+      <div class="full">${cats.map(c => `<p class="hint" style="margin:12px 0 2px"><b>${esc(c)}</b></p>${cat.filter(m => m.category === c).map(line).join('')}`).join('')}</div></form>`,
+      footer: '<span class="grow"></span><button class="btn primary" id="stSv">Salvar rascunho</button>' });
+    const f = $('#stF', d.el);
+    $('#stSv', d.el).onclick = async ev => {
+      const btn = ev.currentTarget, lb = {};
+      $$('[data-lb]', f).forEach(i => { if (i.value.trim()) lb[i.dataset.lb] = i.value.trim(); });
+      const b = { title: f.title.value, diagnostic_id: f.diagnostic_id.value || null, note: f.note.value, modules: $$('[data-mk]', f).filter(i => i.checked && !i.disabled).map(i => i.dataset.mk), labels: lb };
+      busy(btn, true); try { s ? await A.put('/setups/' + s.id, b) : await A.post('/setups', b); d.close(); toast(s && s.status === 'sent' ? 'Configuração atualizada' : 'Configuração salva como rascunho'); show(); } catch (x) { toastError(x); } finally { busy(btn, false); }
     };
   }
 
