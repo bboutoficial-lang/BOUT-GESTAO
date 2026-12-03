@@ -24,6 +24,7 @@ const MAX_FILE = 3 * 1024 * 1024;
 const MIMES = /^(image\/(png|jpeg|webp|gif)|application\/pdf|text\/plain|application\/(msword|vnd\.openxmlformats-officedocument\.(wordprocessingml\.document|spreadsheetml\.sheet))|application\/vnd\.ms-excel)$/;
 const VARS = [['empresa.nome', 'Nome da empresa'], ['empresa.razao_social', 'Razão social'], ['empresa.cnpj', 'CNPJ/CPF da empresa'], ['empresa.email', 'E-mail da empresa'], ['empresa.telefone', 'Telefone da empresa'],
   ['cliente.nome', 'Nome do cliente'], ['cliente.documento', 'CPF/CNPJ do cliente'], ['cliente.email', 'E-mail do cliente'], ['cliente.telefone', 'Telefone do cliente'], ['cliente.cidade', 'Cidade do cliente'],
+  ['cliente.endereco', 'Endereço completo do cliente'], ['cliente.cep', 'CEP do cliente'],
   ['documento.numero', 'Número do documento'], ['documento.titulo', 'Título do documento'], ['documento.valor', 'Valor'], ['documento.prazo', 'Prazo / validade'], ['data.hoje', 'Data de hoje']];
 
 const brl = c => (c / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
@@ -33,9 +34,10 @@ const fmtDoc = s => (!s ? '' : s.length === 14 ? s.replace(/^(\d{2})(\d{3})(\d{3
 // Preenche as variáveis do modelo. O que não tiver dado fica com uma linha para preencher à mão (nada é inventado).
 function fill(ctx, body, d) {
   const co = ctx.company, bp = D.get('SELECT legal_name, cpf_cnpj, email, phone FROM billing_profiles WHERE company_id=?', co.id) || {};
-  const cu = d.customer_id ? D.get('SELECT name, document, email, phone, city FROM customers WHERE id=? AND company_id=?', d.customer_id, co.id) || {} : {};
+  const cu = d.customer_id ? D.get('SELECT name, document, email, phone, zip, street, number, complement, district, city, state FROM customers WHERE id=? AND company_id=?', d.customer_id, co.id) || {} : {};
   const val = { 'empresa.nome': co.name, 'empresa.razao_social': bp.legal_name, 'empresa.cnpj': fmtDoc(bp.cpf_cnpj), 'empresa.email': bp.email, 'empresa.telefone': bp.phone,
     'cliente.nome': cu.name, 'cliente.documento': cu.document, 'cliente.email': cu.email, 'cliente.telefone': cu.phone, 'cliente.cidade': cu.city,
+    'cliente.endereco': require('./cep').formatAddress(cu), 'cliente.cep': cu.zip ? `${cu.zip.slice(0, 5)}-${cu.zip.slice(5)}` : '',
     'documento.numero': d.number ? String(d.number) : '', 'documento.titulo': d.title, 'documento.valor': d.value_cents != null ? brl(d.value_cents) : '', 'documento.prazo': br(d.due_date), 'data.hoje': br(today()) };
   return body.replace(/\{\{\s*([a-z_]+\.[a-z_]+)\s*\}\}/g, (m, k) => (k in val ? (val[k] || '________________') : m));
 }

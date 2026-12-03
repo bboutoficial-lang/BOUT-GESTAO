@@ -440,11 +440,11 @@ on('DELETE', '/roles/:id', (ctx, req, P) => {
 });
 
 /* ================= clientes ================= */
-const CUST_FIELDS = ['kind', 'name', 'document', 'email', 'phone', 'city', 'notes', 'unit_id', 'owner_user_id'];
+const CUST_FIELDS = ['kind', 'name', 'document', 'email', 'phone', 'zip', 'street', 'number', 'complement', 'district', 'city', 'state', 'notes', 'unit_id', 'owner_user_id'];
 function readCustomer(ctx, b) {
   const o = { kind: V.oneOf(b.kind, ['pf', 'pj'], 'Tipo', 'pf'), name: V.str(b.name, { name: 'Nome', required: true, max: 120 }),
     document: V.str(b.document, { name: 'Documento', max: 30 }), email: b.email ? V.email(b.email, false) : null,
-    phone: V.str(b.phone, { name: 'Telefone', max: 30 }), city: V.str(b.city, { name: 'Cidade', max: 80 }), notes: V.str(b.notes, { name: 'Observações', max: 4000 }),
+    phone: V.str(b.phone, { name: 'Telefone', max: 30 }), ...require('./cep').readAddress(b, V), city: V.str(b.city, { name: 'Cidade', max: 80 }), notes: V.str(b.notes, { name: 'Observações', max: 4000 }),
     unit_id: b.unit_id || null, owner_user_id: b.owner_user_id || null };
   if (o.unit_id && !D.get('SELECT 1 FROM units WHERE id=? AND company_id=?', o.unit_id, ctx.company.id)) fail(400, 'Unidade inválida');
   if (o.owner_user_id && !isMember(ctx.company.id, o.owner_user_id)) fail(400, 'Responsável inválido');
@@ -458,7 +458,7 @@ on('GET', '/customers', (ctx, req) => {
   const where = `c.company_id=? AND c.archived_at IS ${archived ? 'NOT ' : ''}NULL` + (term ? ' AND (c.name LIKE ? OR c.email LIKE ? OR c.phone LIKE ? OR c.document LIKE ?)' : '');
   const args = [ctx.company.id, ...(term ? Array(4).fill(`%${term}%`) : [])];
   const total = D.get(`SELECT count(*) n FROM customers c WHERE ${where}`, ...args).n;
-  const rows = D.all(`SELECT c.id, c.kind, c.name, c.email, c.phone, c.city, c.created_at, c.archived_at, u.name AS owner, un.name AS unit
+  const rows = D.all(`SELECT c.id, c.kind, c.name, c.email, c.phone, c.city, c.state, c.district, c.created_at, c.archived_at, u.name AS owner, un.name AS unit
     FROM customers c LEFT JOIN users u ON u.id=c.owner_user_id LEFT JOIN units un ON un.id=c.unit_id WHERE ${where} ORDER BY c.name COLLATE NOCASE LIMIT ? OFFSET ?`, ...args, size, (page - 1) * size);
   return { rows, total, page, pages: Math.max(1, Math.ceil(total / size)) };
 });
@@ -828,6 +828,7 @@ require('./academy').register(on);
 require('./live').register(on);
 require('./commerce').register(on);
 require('./whitelabel').register(on);
+require('./cep').register(on);
 
 /* ================= despacho ================= */
 async function handle(req, res, p) {

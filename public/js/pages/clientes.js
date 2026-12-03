@@ -1,6 +1,7 @@
 // Clientes: cadastro único compartilhado entre módulos.
 import { get, post, put } from '../api.js';
 import { $, esc, icon, empty, errorBox, skeleton, drawer, toast, toastError, busy, opts, fmtDateFull, STATUS, confirmDialog } from '../ui.js';
+import { addressFields, bindAddressForm } from '../cep.js';
 
 let members = null;
 const changed = cb => { cb && cb(); window.dispatchEvent(new CustomEvent('bout:data')); };
@@ -20,15 +21,16 @@ export async function openCustomerForm(app, id = null, onSaved) {
       <label class="field"><span>CPF ou CNPJ</span><input class="input" name="document" value="${esc(c.document)}" maxlength="30" ${ro}></label>
       <label class="field"><span>E-mail</span><input class="input" type="email" name="email" value="${esc(c.email)}" maxlength="160" ${ro}></label>
       <label class="field"><span>Telefone</span><input class="input" type="tel" name="phone" value="${esc(c.phone)}" maxlength="30" ${ro}></label>
-      <label class="field"><span>Cidade</span><input class="input" name="city" value="${esc(c.city)}" maxlength="80" ${ro}></label>
+      ${addressFields(c, ro, esc)}
       <label class="field"><span>Unidade</span><select class="select" name="unit_id" ${ro}>${opts([['', '—'], ...S.boot.units.map(u => [u.id, u.name])], c.unit_id)}</select></label>
-      <label class="field full"><span>Responsável</span><select class="select" name="owner_user_id" ${ro}>${opts([['', '—'], ...ms.map(m => [m.id, m.name])], c.owner_user_id)}</select></label>
+      <label class="field"><span>Responsável</span><select class="select" name="owner_user_id" ${ro}>${opts([['', '—'], ...ms.map(m => [m.id, m.name])], c.owner_user_id)}</select></label>
       <label class="field full"><span>Observações</span><textarea class="textarea" name="notes" maxlength="4000" ${ro}>${esc(c.notes)}</textarea></label>
       ${id && c.tasks ? `<div class="full"><div class="field"><span>Tarefas ligadas</span></div>${c.tasks.length ? `<div class="list">${c.tasks.map(t => `<a href="#/tarefas?id=${t.id}" data-close><span class="t1">${esc(t.title)}</span><span class="hint">${STATUS[t.status]}</span></a>`).join('')}</div>` : '<p class="hint">Nenhuma tarefa.</p>'}</div>` : ''}
       ${id ? `<p class="hint full">Cadastrado em ${fmtDateFull(c.created_at)}${c.archived_at ? ' · arquivado' : ''}</p>` : ''}
     </form>`,
     footer: editable ? `${id ? `<button class="btn danger-ghost" id="arch" type="button">${icon('archive')}${c.archived_at ? 'Restaurar' : 'Arquivar'}</button>` : ''}<span class="grow"></span><button class="btn secondary" data-close>Cancelar</button><button class="btn primary" form="custF" id="cs">Salvar</button>` : '<button class="btn secondary" data-close>Fechar</button>' });
   if (!editable) return;
+  bindAddressForm($('#custF', d.el));
   $('#custF', d.el).onsubmit = async e => {
     e.preventDefault();
     const btn = $('#cs', d.el), body = Object.fromEntries(new FormData(e.target));
@@ -63,7 +65,7 @@ export default async function render({ root, query, app, route }) {
         return;
       }
       box.innerHTML = `<div class="table-wrap"><table class="t"><thead><tr><th>Nome</th><th class="hm">Contato</th><th class="hm">Cidade</th><th class="hm">Responsável</th></tr></thead><tbody>
-        ${r.rows.map(c => `<tr class="click" data-id="${c.id}" tabindex="0"><td><b style="font-weight:550">${esc(c.name)}</b>${c.kind === 'pj' ? ' <span class="badge">PJ</span>' : ''}<div class="hint">${esc(c.unit || '')}</div></td><td class="sub hm">${esc(c.email || '')}${c.email && c.phone ? '<br>' : ''}${esc(c.phone || '')}</td><td class="sub hm">${esc(c.city || '—')}</td><td class="sub hm">${esc(c.owner || '—')}</td></tr>`).join('')}
+        ${r.rows.map(c => `<tr class="click" data-id="${c.id}" tabindex="0"><td><b style="font-weight:550">${esc(c.name)}</b>${c.kind === 'pj' ? ' <span class="badge">PJ</span>' : ''}<div class="hint">${esc(c.unit || '')}</div></td><td class="sub hm">${esc(c.email || '')}${c.email && c.phone ? '<br>' : ''}${esc(c.phone || '')}</td><td class="sub hm">${c.city ? esc(c.city + (c.state ? '/' + c.state : '')) : '—'}${c.district ? `<div class="hint">${esc(c.district)}</div>` : ''}</td><td class="sub hm">${esc(c.owner || '—')}</td></tr>`).join('')}
         </tbody></table></div>${r.pages > 1 ? `<div class="pager"><span>${r.total} clientes · página ${r.page} de ${r.pages}</span><button class="btn secondary sm" data-pg="-1" ${r.page <= 1 ? 'disabled' : ''}>Anterior</button><button class="btn secondary sm" data-pg="1" ${r.page >= r.pages ? 'disabled' : ''}>Próxima</button></div>` : `<div class="pager">${r.total} cliente${r.total > 1 ? 's' : ''}</div>`}`;
     } catch (e) { box.innerHTML = errorBox(e); $('[data-retry]', box).onclick = load; }
   }

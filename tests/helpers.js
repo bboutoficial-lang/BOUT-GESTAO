@@ -23,7 +23,7 @@ async function startServer(env = {}, setup) {
     if (!out.includes('EADDRINUSE')) break;
   }
   if (!out.includes('BOUT Business em')) throw new Error('servidor não subiu: ' + out);
-  return { base: `http://localhost:${port}`, dir, stop: () => { proc.stdout.destroy(); proc.stderr.destroy(); proc.kill('SIGKILL'); fs.rmSync(dir, { recursive: true, force: true }); }, log: () => out };
+  return { base: `http://localhost:${port}`, dir, stop: () => { proc.stdout.destroy(); proc.stderr.destroy(); proc.kill('SIGKILL'); try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }); } catch (_) { /* Windows: o banco pode seguir preso por instantes; a pasta temporária fica para o sistema limpar */ } }, log: () => out };
 }
 
 function client(base) {

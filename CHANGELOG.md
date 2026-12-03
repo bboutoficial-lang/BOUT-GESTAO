@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.33.0] · 03/12/2026 · CEP com endereço automático
+### Adicionado
+- Cadastro de clientes com endereço completo: CEP, rua, número, complemento, bairro, cidade e UF. Migration `036_customer_address`.
+- Digitou o CEP, o endereço se preenche sozinho (rua, bairro, cidade e UF) e o cursor vai para o número. Consulta real ao ViaCEP, com a BrasilAPI de reserva, pela rota `GET /cep/:cep` (precisa de login; resultado guardado em cache por 24 h). Se o CEP não existir ou o serviço cair, o aviso pede para preencher à mão (nada é inventado).
+- Vale para todo lugar que usa o cadastro de clientes: Clientes, tutores do BOUT Pet, pacientes do BOUT Health e o atalho "Cadastrar cliente".
+- BOUT Restaurant: campo CEP no pedido de entrega, que monta o endereço e seleciona o "nº" para digitar o número.
+- BOUT Documents: novas variáveis `{{cliente.endereco}}` e `{{cliente.cep}}`.
+- Lista de clientes mostra cidade/UF e bairro.
 ## [0.32.0] · 03/12/2026 · White Label
 ### Adicionado
 - Módulo **White Label** (`#/marca`, "Marca própria", plano ENTERPRISE). Migration `035_white_label`; permissão `white_label.manage` (dono e administrador).

@@ -327,3 +327,6 @@ Todo texto clínico fica em colunas `*_enc` (AES-256-GCM, chave derivada de `APP
 | Tabela | Escopo | Conteúdo |
 |---|---|---|
 | `wl_settings` | `company_id` | Remover identificação BOUT, rodapé das páginas públicas (texto, e-mail, telefone), logo e rodapé dos PDFs, domínio próprio pedido e data do pedido |
+
+## Endereço do cliente (migration 036)
+Colunas novas em `customers`: `zip` (CEP, 8 números), `street`, `number`, `complement`, `district`, `state` (UF). `city` já existia. Preenchidas pela busca de CEP (`GET /api/v1/cep/:cep`, ViaCEP/BrasilAPI, sem tabela própria).

@@ -1,6 +1,7 @@
 // BOUT Restaurant: salão (mesas e comandas), cozinha, cardápio, configurações e relatório do dia.
 import { get, post, put } from '../api.js';
 import { qrSvg } from '../qr.js';
+import { bindCep, fmtCep } from '../cep.js';
 import { $, $$, esc, icon, empty, errorBox, skeleton, drawer, modal, toast, toastError, busy, opts, badge, fmtDateTime, localToday, confirmDialog } from '../ui.js';
 
 const brl = c => (c === null || c === undefined ? '—' : (c / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }));
@@ -41,12 +42,20 @@ export async function openNewOrder(app, preset = {}, onDone) {
       <label class="field" data-k="table"><span>Pessoas</span><input class="input num" name="people" inputmode="numeric"></label>
       <label class="field" data-k="counter delivery"><span>Nome do cliente</span><input class="input" name="customer_name" maxlength="120"></label>
       <label class="field" data-k="counter delivery"><span>Telefone</span><input class="input" name="customer_phone" maxlength="30"></label>
-      <label class="field full" data-k="delivery"><span>Endereço de entrega *</span><input class="input" name="address" maxlength="300"></label>
+      <label class="field" data-k="delivery"><span>CEP</span><input class="input" name="zip" placeholder="00000-000"></label>
       <label class="field" data-k="delivery"><span>Taxa de entrega (R$)</span><input class="input num" name="fee" inputmode="decimal" value="${moneyVal(S.settings.delivery_fee_cents)}"></label>
+      <label class="field full" data-k="delivery"><span>Endereço de entrega *</span><input class="input" name="address" maxlength="300"></label>
       <label class="field full"><span>Observações</span><input class="input" name="notes" maxlength="1000"></label></form>`,
     actions: '<button class="btn secondary" data-close>Cancelar</button><button class="btn primary" data-ok>Abrir comanda</button>' });
   const f = $('#nF', m.el), sync = () => $$('[data-k]', m.el).forEach(el => { el.style.display = el.dataset.k.split(' ').includes(f.kind.value) ? '' : 'none'; });
   f.kind.onchange = sync; sync();
+  // CEP preenche o endereço e seleciona o "nº" para o atendente digitar o número por cima
+  bindCep(f.zip, a => {
+    const head = a.street ? a.street + ', ' : '', mark = a.street ? 'nº' : 'Rua e número';
+    const rest = [a.district, [a.city, a.state].filter(Boolean).join('/'), 'CEP ' + fmtCep(a.zip)].filter(Boolean);
+    f.address.value = `${head}${mark} - ${rest.join(' - ')}`.slice(0, 300);
+    f.address.focus(); f.address.setSelectionRange(head.length, head.length + mark.length);
+  });
   if (!free.length) f.table_id.innerHTML = '<option value="">Nenhuma mesa livre</option>';
   $('[data-ok]', m.el).onclick = async ev => {
     const fee = parseMoney(f.fee.value); if (Number.isNaN(fee)) return toast('Taxa inválida', { tone: 'error' });
