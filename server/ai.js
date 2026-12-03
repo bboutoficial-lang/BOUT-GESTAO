@@ -195,6 +195,19 @@ const TOOLS = [
       const s = Pp.summary(ctx);
       return { colaboradores: emps, metas, treinamentos_vencidos: s.trainings_expired, ...(can(ctx, 'people.pay') ? { comissoes_pendentes_centavos: s.commissions_pending_cents } : {}) };
     } },
+  { name: 'barbearia', perm: 'barber.view',
+    description: 'Barbearia (BOUT Barber): fila e comandas de uma data (padrão hoje) com cliente, barbeiro, situação e total em centavos; com permissão financeira, indicadores do período (faturamento, ticket médio, gorjetas, espera média, ranking por barbeiro, serviços mais vendidos e clube de assinatura); clientes que não voltam há mais de 30 dias.',
+    input_schema: { type: 'object', properties: { data: { type: 'string', description: 'AAAA-MM-DD' }, de: { type: 'string', description: 'AAAA-MM-DD' }, ate: { type: 'string', description: 'AAAA-MM-DD' } } },
+    run(ctx, i) {
+      const cid = ctx.company.id, B = require('./barber'), day = /^\d{4}-\d{2}-\d{2}$/.test(i.data || '') ? i.data : B.today();
+      const comandas = D.all(`SELECT t.number AS numero, t.customer_name AS cliente, r.name AS barbeiro, t.status, t.total_cents AS total_centavos FROM brb_tickets t LEFT JOIN brb_barbers b ON b.id=t.barber_id LEFT JOIN sch_resources r ON r.id=b.resource_id
+        WHERE t.company_id=? AND t.day=? ORDER BY t.queued_at LIMIT 80`, cid, day).map(t => ({ ...t, situacao: B.STATUS[t.status], status: undefined }));
+      const lim = new Date(Date.parse(B.today() + 'T00:00:00Z') - 30 * 864e5).toISOString().slice(0, 10);
+      const sumidos = D.all("SELECT c.name AS cliente, max(t.day) AS ultima_visita FROM brb_tickets t JOIN customers c ON c.id=t.customer_id WHERE t.company_id=? AND t.status='closed' GROUP BY c.id HAVING max(t.day) < ? ORDER BY ultima_visita DESC LIMIT 30", cid, lim);
+      let indicadores;
+      if (can(ctx, 'barber.finance')) { const ate = /^\d{4}-\d{2}-\d{2}$/.test(i.ate || '') ? i.ate : B.today(), de = /^\d{4}-\d{2}-\d{2}$/.test(i.de || '') ? i.de : ate.slice(0, 8) + '01'; indicadores = B.indicators(cid, de, ate); }
+      return { data: day, comandas, clientes_sem_voltar_30_dias: sumidos, ...(indicadores ? { indicadores } : {}) };
+    } },
   { name: 'pets', perm: 'pet.view',
     description: 'Petshop (BOUT Pet): atendimentos de uma data (padrão hoje) com pet, tutor, serviço, horário, situação e valor em centavos; vacinas/doses vencidas ou que vencem nos próximos 15 dias; com termo busca pets por nome do pet, tutor ou raça (com pacotes ativos e sessões restantes).',
     input_schema: { type: 'object', properties: { data: { type: 'string', description: 'AAAA-MM-DD' }, termo: { type: 'string' } } },
@@ -265,7 +278,7 @@ const TOOLS = [
     input_schema: { type: 'object', properties: { expressao: { type: 'string', description: 'Ex.: (1500-900)/1500*100' } }, required: ['expressao'] },
     run(ctx, i) { return { expressao: i.expressao, resultado: calc(i.expressao) }; } },
 ];
-const MODULE_OF = { 'customers.view': 'customers', 'tasks.view': 'tasks', 'my_day.view': 'my_day', 'finance.view': 'finance', 'schedule.view': 'schedule', 'crm.view': 'crm', 'stock.view': 'stock', 'pdv.manage': 'pdv', 'operations.view': 'operations', 'projects.view': 'projects', 'people.view': 'people', 'pet.view': 'pet', 'restaurant.view': 'restaurant', 'health.finance': 'health', 'marketing.view': 'marketing' };
+const MODULE_OF = { 'customers.view': 'customers', 'tasks.view': 'tasks', 'my_day.view': 'my_day', 'finance.view': 'finance', 'schedule.view': 'schedule', 'crm.view': 'crm', 'stock.view': 'stock', 'pdv.manage': 'pdv', 'operations.view': 'operations', 'projects.view': 'projects', 'people.view': 'people', 'pet.view': 'pet', 'barber.view': 'barber', 'restaurant.view': 'restaurant', 'health.finance': 'health', 'marketing.view': 'marketing' };
 const toolsFor = ctx => TOOLS.filter(t => !t.perm || (can(ctx, t.perm) && ctx.modules.active.has(MODULE_OF[t.perm])));
 
 function systemPrompt(ctx, tools) {

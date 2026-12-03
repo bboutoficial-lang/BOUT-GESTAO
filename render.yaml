@@ -22,7 +22,7 @@ services:
       - key: APP_KEY
         generateValue: true
       - key: ALLOW_SIGNUP
-        value: "0"
+        value: "1"
       - key: DEFAULT_PLAN
         value: start
       - key: RESEND_API_KEY

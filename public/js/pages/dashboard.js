@@ -29,6 +29,7 @@ const CARDS = {
   appointments: { t: 'Próximos agendamentos', ic: 'calendar', size: 2, module: 'schedule', moduleName: 'BOUT Schedule', fperm: 'schedule.view' },
   projects: { t: 'Projetos', ic: 'folder-kanban', size: 2, module: 'projects', moduleName: 'BOUT Projects', fperm: 'projects.view' },
   people: { t: 'Equipe', ic: 'id-card', size: 1, module: 'people', moduleName: 'BOUT People', fperm: 'people.view' },
+  barber: { t: 'Barbearia hoje', ic: 'scissors', size: 1, module: 'barber', moduleName: 'BOUT Barber', fperm: 'barber.view' },
   pet: { t: 'Pet hoje', ic: 'paw-print', size: 1, module: 'pet', moduleName: 'BOUT Pet', fperm: 'pet.view' },
   restaurant: { t: 'Restaurante hoje', ic: 'utensils', size: 1, module: 'restaurant', moduleName: 'BOUT Restaurant', fperm: 'restaurant.view' },
   health: { t: 'Clínica', ic: 'heart-pulse', size: 1, module: 'health', moduleName: 'BOUT Health', fperm: 'health.view' },
@@ -62,7 +63,7 @@ export default async function render({ root, app }) {
   const finOn = moduleActive('finance') && can('finance.view');
   const schOn = moduleActive('schedule') && can('schedule.view');
   const crmOn = moduleActive('crm') && can('crm.view'), stkOn = moduleActive('stock') && can('stock.view');
-  const defaults = [...(schOn ? ['appointments'] : []), ...(crmOn ? ['sales', 'conversion', 'followups'] : []), ...(finOn ? ['revenue', 'net_profit', 'payables', 'receivables', 'cash_flow'] : []), ...(stkOn ? ['stock_low'] : []), ...(moduleActive('operations') && can('operations.view') ? ['service_orders'] : []), ...(moduleActive('projects') && can('projects.view') ? ['projects'] : []), ...(moduleActive('people') && can('people.view') ? ['people'] : []), ...(moduleActive('pet') && can('pet.view') ? ['pet'] : []), ...(moduleActive('restaurant') && can('restaurant.view') ? ['restaurant'] : []), ...(moduleActive('health') && can('health.view') ? ['health'] : []), ...(moduleActive('marketing') && can('marketing.view') ? ['marketing'] : []), ...DEFAULT];
+  const defaults = [...(schOn ? ['appointments'] : []), ...(crmOn ? ['sales', 'conversion', 'followups'] : []), ...(finOn ? ['revenue', 'net_profit', 'payables', 'receivables', 'cash_flow'] : []), ...(stkOn ? ['stock_low'] : []), ...(moduleActive('operations') && can('operations.view') ? ['service_orders'] : []), ...(moduleActive('projects') && can('projects.view') ? ['projects'] : []), ...(moduleActive('people') && can('people.view') ? ['people'] : []), ...(moduleActive('barber') && can('barber.view') ? ['barber'] : []), ...(moduleActive('pet') && can('pet.view') ? ['pet'] : []), ...(moduleActive('restaurant') && can('restaurant.view') ? ['restaurant'] : []), ...(moduleActive('health') && can('health.view') ? ['health'] : []), ...(moduleActive('marketing') && can('marketing.view') ? ['marketing'] : []), ...DEFAULT];
   const cards = () => (pref.cards && pref.cards.length ? pref.cards : defaults).filter(visible);
   const save = async () => { try { S.boot.prefs.dashboard = await put('/preferences/dashboard', { cards: pref.cards || [], preset: pref.preset }); } catch (e) { toastError(e); } };
   const hour = new Date().getHours();
@@ -133,6 +134,10 @@ export default async function render({ root, app }) {
       case 'pet': {
         const K = D.pet, T = K.today, n = Object.entries(T).filter(([k]) => !['canceled', 'no_show'].includes(k)).reduce((a, [, v]) => a + v, 0);
         return kpi(c, `<span class="num">${n}</span>`, `<span>${T.delivered || 0} entregue(s) · ${(T.ready || 0)} pronto(s)${K.doses_overdue ? ` · <span class="dn">${K.doses_overdue} dose(s) vencida(s)</span>` : ''}</span>`);
+      }
+      case 'barber': {
+        const K = D.barber;
+        return kpi(c, `<span class="num">${K.waiting}</span>`, `<span>na fila · ${K.in_service} em atendimento · ${K.closed_today} atendido(s) hoje${K.revenue_today_cents ? ` · ${(K.revenue_today_cents / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}` : ''}${K.club_active ? ` · ${K.club_active} no clube` : ''}</span>`);
       }
       case 'restaurant': {
         const K = D.restaurant;

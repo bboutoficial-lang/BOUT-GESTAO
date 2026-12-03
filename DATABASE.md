@@ -211,3 +211,15 @@ Todo texto clínico fica em colunas `*_enc` (AES-256-GCM, chave derivada de `APP
 | `hlt_records` | `company_id` | Registro de atendimento (evolução): rascunho ou assinado, sessão (uma por sessão), `content_enc`, `content_hash` da assinatura, assinante e conselho; assinado não muda |
 | `hlt_record_addenda` | `company_id` | Adendos aos registros assinados (criptografados, com hash) |
 | `hlt_clinical_photos` | `company_id` | Fotos antes/depois/outras, ligadas ou não a um registro, foto e legenda criptografadas |
+
+## BOUT Barber (migration 022)
+| Tabela | Escopo | Conteúdo |
+|---|---|---|
+| `brb_barbers` | `company_id` | Barbeiro = profissional da agenda (`resource_id` único), comissão em serviços e em produtos (centésimos de %) |
+| `brb_tickets` | `company_id` | Comanda numerada: cliente, barbeiro, agendamento (único enquanto não cancelada), dia de Brasília, situação (fila → atendimento → fechada/cancelada), subtotal, desconto, gorjeta, total, assinatura usada, lote da gorjeta paga |
+| `brb_ticket_items` | `company_id` | Serviços (da agenda) e produtos (do estoque) com preço do momento, coberto pelo clube, comissão gravada no fechamento, lote de pagamento |
+| `brb_payments` | `company_id` | Pagamentos da comanda por forma, `fin_entry_id` |
+| `brb_plans` | `company_id` | Planos do clube: mensalidade, usos por mês (nulo = ilimitado), serviços inclusos (JSON) |
+| `brb_subscriptions` | `company_id` | Assinaturas (uma ativa por cliente), início, cancelamento com motivo |
+| `brb_subscription_charges` | `company_id` | Cobrança mensal gerada no Finance (única por assinatura e mês) |
+| `brb_payouts` | `company_id` | Comissões e gorjetas pagas por barbeiro, `fin_entry_id` da despesa |

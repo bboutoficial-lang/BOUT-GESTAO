@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.19.0] · 02/12/2026 · BOUT Barber
+### Adicionado
+- Módulo **BOUT Barber** (`#/barbearia`, plano GROWTH, categoria Segmentos). Migration `022_barber`; permissões `barber.view`, `barber.operate` (recepção e profissional), `barber.settings` e `barber.finance` (gestor; financeiro com `barber.finance`).
+- **Fila do dia**: cliente que chega sem horário (busca ou cadastro rápido com WhatsApp), agendamentos da Agenda com botão "Chegou" (uma vez só) e "Confirmar" pelo WhatsApp, posição na fila, "Atender" escolhendo o barbeiro (aviso se ele já está atendendo).
+- **Comanda**: serviços da Agenda e produtos do BOUT Stock, desconto, gorjeta (vai inteira para o barbeiro) e **pagamento dividido** (a soma precisa bater com o total); recebimento lançado no BOUT Finance (cartão fica a receber: débito D+1, crédito D+30), baixa no estoque e agendamento marcado como realizado.
+- **Comissões** por barbeiro (serviços e produtos); pagamento de comissões + gorjetas lançado como despesa paga no Finance, sem pagar duas vezes.
+- **Clube de assinatura**: planos com mensalidade, usos por mês e serviços inclusos; o serviço do clube sai sem custo na comanda até o limite do mês; "Gerar cobranças do mês" cria as contas a receber no Finance (uma por assinatura e mês, nada é debitado automaticamente); cancelamento com um clique.
+- **Clientes sumidos** (30, 45, 60 ou 90 dias) com mensagem pronta no WhatsApp; **indicadores** (faturamento, atendimentos, ticket médio, espera média na fila, gorjetas, descontos, clube, ranking por barbeiro e mais vendidos); card "Barbearia hoje" no Início; ferramenta na BOUT IA; segmento **Barbearia** no onboarding; ícone de tesoura.
+### Alterado
+- `render.yaml`: `ALLOW_SIGNUP` = `1` (cadastro de empresas aberto, como pedido). Também alterado no painel do Render.
+### Testes
+- `tests/barber.test.js` (4 testes). Total: 96 testes passando.
+
 ## [0.18.0] · 02/12/2026 · BOUT Health · Prontuário (anamnese e histórico de atendimento)
 ### Adicionado
 - **Prontuário do paciente** no BOUT Health (botão "Abrir prontuário" na ficha do paciente), para estética, clínicas e área da saúde. Migration `021_health_clinical`.
