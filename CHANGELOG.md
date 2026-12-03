@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.34.0] · 03/12/2026 · Mercado Livre direto do BOUT
+### Adicionado
+- **Importar anúncios** da conta do Mercado Livre: liga cada anúncio ao produto do estoque pelo SKU e, se pedido, cria no estoque os produtos que faltam (sem saldo e sem custo, para completar). Importar de novo atualiza título, preço e situação, sem duplicar.
+- **Publicar no Mercado Livre** a partir do anúncio do BOUT: categoria sugerida pelo próprio ML, tipo (Clássico ou Premium), condição, marca, modelo, código de barras, descrição e de 1 a 6 fotos (reduzidas no navegador). A quantidade anunciada é o saldo do estoque.
+- **Atualizar no Mercado Livre**: envia preço, situação (ativo/pausado) e estoque do anúncio.
+- **Estoque automático** por anúncio: a cada sincronização (e no botão "Enviar estoque") o saldo do BOUT Stock vai para o ML, só quando mudou. Desligado nos anúncios importados; ligado nos publicados pelo BOUT.
+- **Perguntas dos compradores**: lista as perguntas sem resposta e responde direto do BOUT.
+- Migration `037_commerce_ml` (link, situação no canal, estoque automático e último envio em `cm_listings`).
+### Corrigido
+- Recusas do Mercado Livre (inclusive na sincronização) agora chegam ao usuário com a mensagem do ML, e não como erro interno.
 ## [0.33.0] · 03/12/2026 · CEP com endereço automático
 ### Adicionado
 - Cadastro de clientes com endereço completo: CEP, rua, número, complemento, bairro, cidade e UF. Migration `036_customer_address`.

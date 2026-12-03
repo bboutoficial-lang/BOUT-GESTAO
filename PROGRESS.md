@@ -59,6 +59,7 @@ Atualizado em 02/12/2026 (etapa 2 + ajuste do primeiro acesso).
 - [x] **BOUT Commerce** (03/12/2026): canais com taxas, anúncios com margem, pedidos com custos e lucro real, expedição, cancelamentos e devoluções, baixa no estoque e repasse no Finance, precificação, importação por planilha, relatórios e ranking; Mercado Livre com conexão oficial e sincronização (aguarda as chaves do app da BOUT). v0.31.0
 - [x] **White Label** (03/12/2026): marca própria nas páginas públicas, no menu e nos PDFs, sem "Powered by BOUT"; rodapé com contato; domínio próprio registrado para ativação manual. Painel BOUT troca o plano também de assinaturas recorrentes (sem aumentar a mensalidade). v0.32.0
 - [x] **CEP com endereço automático** (03/12/2026): endereço completo no cadastro de clientes (Clientes, Pet, Health), CEP preenche rua, bairro, cidade e UF (ViaCEP + BrasilAPI); CEP no pedido de entrega do Restaurant; variáveis de endereço nos Documentos. v0.33.0
+- [x] **Mercado Livre direto do BOUT** (03/12/2026): importar anúncios, publicar com fotos, atualizar preço/situação/estoque, estoque automático e perguntas. Aguarda `ML_CLIENT_ID`/`ML_CLIENT_SECRET` no Render. v0.34.0
 - [x] **Todos os módulos do catálogo prontos** (nenhum em desenvolvimento)
 - [x] Rotinas automáticas: conciliação, mensalidades, fim de assinatura, lembretes, avisos de tarefas, backup diário, limpeza; deploy automático e `/healthz`
 

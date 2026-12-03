@@ -7,7 +7,7 @@
 // lojas próprias: por enquanto só manual/planilha — nada de sincronização simulada.
 const crypto = require('crypto');
 const D = require('./db');
-const { fail, readJson, ipOf, send, rateLimit, V } = require('./http');
+const { fail, readJson, ipOf, send, rateLimit, V, HttpError } = require('./http');
 const { can, need, companyModules } = require('./access');
 const audit = require('./audit');
 const { sealer } = require('./seal');
@@ -41,14 +41,18 @@ const ML = {
   api: () => (process.env.ML_API_URL || 'https://api.mercadolibre.com').replace(/\/$/, ''),
   auth: () => (process.env.ML_AUTH_URL || 'https://auth.mercadolivre.com.br').replace(/\/$/, ''),
   redirect: () => (process.env.PUBLIC_URL || '').replace(/\/$/, '') + '/api/public/commerce/ml/callback',
-  async call(path, { token, method = 'GET', form } = {}) {
+  async call(path, { token, method = 'GET', form, json, body } = {}) {
     let r;
     try {
-      r = await fetch(ML.api() + path, { method, headers: { accept: 'application/json', ...(token ? { authorization: `Bearer ${token}` } : {}), ...(form ? { 'content-type': 'application/x-www-form-urlencoded' } : {}) },
-        body: form ? new URLSearchParams(form).toString() : undefined, signal: AbortSignal.timeout(20000) });
-    } catch (_) { throw Object.assign(new Error('Não foi possível falar com o Mercado Livre. Tente de novo em instantes.'), { status: 502 }); }
+      r = await fetch(ML.api() + path, { method, headers: { accept: 'application/json', ...(token ? { authorization: `Bearer ${token}` } : {}), ...(form ? { 'content-type': 'application/x-www-form-urlencoded' } : json ? { 'content-type': 'application/json' } : {}) },
+        body: form ? new URLSearchParams(form).toString() : json ? JSON.stringify(json) : body, signal: AbortSignal.timeout(30000) });
+    } catch (_) { throw new HttpError(502, 'Não foi possível falar com o Mercado Livre. Tente de novo em instantes.'); }
     let j = {}; try { j = await r.json(); } catch (_) {}
-    if (!r.ok) throw Object.assign(new Error(`Mercado Livre recusou: ${String(j.message || j.error || r.status).slice(0, 200)}`), { status: 502, code: r.status });
+    if (!r.ok) {
+      // o ML detalha o que falta (ex.: atributo obrigatório da categoria) em "cause"
+      const cause = Array.isArray(j.cause) ? j.cause.map(c => c && (c.message || c.code)).filter(Boolean).slice(0, 3).join(' · ') : '';
+      throw Object.assign(new HttpError(502, `Mercado Livre recusou: ${String(j.message || j.error || r.status).slice(0, 200)}${cause ? ' — ' + cause.slice(0, 300) : ''}`), { code: r.status });
+    }
     return j;
   },
 };
@@ -58,7 +62,7 @@ function saveTokens(ch, t) {
   D.run('UPDATE cm_channels SET token_enc=?, token_expires_at=?, updated_at=? WHERE id=?', SEAL.enc(JSON.stringify({ access: t.access_token, refresh: t.refresh_token }), 'cm:' + ch.id), exp, D.now(), ch.id);
 }
 async function accessToken(ch) {
-  const t = tokensOf(ch); if (!t) throw Object.assign(new Error('A conexão com o Mercado Livre não abre mais. Conecte de novo.'), { status: 409 });
+  const t = tokensOf(ch); if (!t) throw new HttpError(409, 'A conexão com o Mercado Livre não abre mais. Conecte de novo.');
   if (ch.token_expires_at && ch.token_expires_at > new Date().toISOString()) return t.access;
   const n = await ML.call('/oauth/token', { method: 'POST', form: { grant_type: 'refresh_token', client_id: process.env.ML_CLIENT_ID, client_secret: process.env.ML_CLIENT_SECRET, refresh_token: t.refresh } });
   saveTokens(ch, { ...n, refresh_token: n.refresh_token || t.refresh });
@@ -254,7 +258,7 @@ async function syncML(ctx, ch) {
   if (!ch.token_enc || !ch.ext_user_id) fail(409, 'Conecte a conta do Mercado Livre primeiro.');
   const cid = ctx.company.id, startedAt = new Date().toISOString();
   const since = ch.last_sync_at ? new Date(Date.parse(ch.last_sync_at) - 864e5).toISOString() : new Date(Date.now() - 30 * 864e5).toISOString();
-  let created = 0, updated = 0, warnings = 0;
+  let created = 0, updated = 0, warnings = 0, stock = { pushed: 0, errors: 0 };
   try {
     const token = await accessToken(ch);
     const fresh = D.get('SELECT * FROM cm_channels WHERE id=?', ch.id);
@@ -286,12 +290,14 @@ async function syncML(ctx, ch) {
       }
       if (list.length < 50) break;
     }
+    // depois dos pedidos (que baixam o estoque), envia o saldo dos anúncios com estoque automático
+    stock = await require('./commerce-ml').pushStock(ctx, fresh, token);
     D.run("UPDATE cm_channels SET sync_status='connected', last_sync_at=?, last_error=NULL, updated_at=? WHERE id=?", startedAt, D.now(), ch.id);
   } catch (e) {
     D.run("UPDATE cm_channels SET sync_status='error', last_error=?, updated_at=? WHERE id=?", String(e.message).slice(0, 300), D.now(), ch.id);
     throw e;
   }
-  return { created, updated, warnings };
+  return { created, updated, warnings, stock_pushed: stock.pushed, stock_errors: stock.errors };
 }
 // Rotina automática (jobs.js): sincroniza contas conectadas de empresas com o módulo ativo
 async function syncAll() {
@@ -331,6 +337,7 @@ async function publicApi(req, res, p) {
 
 /* ---------- rotas ---------- */
 function register(on) {
+  require('./commerce-ml').register(on, { ML, accessToken, chanOf, LOG });
   on('GET', '/commerce/setup', ctx => {
     need(ctx, 'commerce.view'); const cid = ctx.company.id;
     return { kinds: KINDS, status: STATUS, listing_status: LSTATUS, ml_configured: ML.configured(), finance: ctx.modules.active.has('finance'),
@@ -393,12 +400,12 @@ function register(on) {
     const ch = chanOf(ctx, b.channel_id); const prod = productOf(ctx.company.id, b.product_id);
     return { channel_id: ch.id, product_id: prod.id, title: V.str(b.title, { name: 'Título', max: 160 }) || prod.name, external_id: V.str(b.external_id, { name: 'Código do anúncio', max: 60 }),
       price_cents: (() => { const n = money(b.price_cents, 'Preço', null); if (!n) fail(400, 'Informe o preço do anúncio'); return n; })(),
-      shipping_cost_cents: money(b.shipping_cost_cents, 'Frete'), packaging_cents: money(b.packaging_cents, 'Embalagem'), ads_cents: money(b.ads_cents, 'Publicidade'), status: V.oneOf(b.status, Object.keys(LSTATUS), 'Situação', 'active') };
+      shipping_cost_cents: money(b.shipping_cost_cents, 'Frete'), packaging_cents: money(b.packaging_cents, 'Embalagem'), ads_cents: money(b.ads_cents, 'Publicidade'), status: V.oneOf(b.status, Object.keys(LSTATUS), 'Situação', 'active'), sync_stock: V.bool(b.sync_stock) || 0 };
   };
   on('POST', '/commerce/listings', async (ctx, req) => {
     need(ctx, 'commerce.manage'); const l = readListing(ctx, await readJson(req)), id = D.uuid(), t = D.now();
-    D.run('INSERT INTO cm_listings (id, company_id, channel_id, product_id, title, external_id, price_cents, shipping_cost_cents, packaging_cents, ads_cents, status, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)',
-      id, ctx.company.id, l.channel_id, l.product_id, l.title, l.external_id, l.price_cents, l.shipping_cost_cents, l.packaging_cents, l.ads_cents, l.status, t, t);
+    D.run('INSERT INTO cm_listings (id, company_id, channel_id, product_id, title, external_id, price_cents, shipping_cost_cents, packaging_cents, ads_cents, status, sync_stock, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
+      id, ctx.company.id, l.channel_id, l.product_id, l.title, l.external_id, l.price_cents, l.shipping_cost_cents, l.packaging_cents, l.ads_cents, l.status, l.sync_stock, t, t);
     LOG(ctx, req, 'commerce.listing_create', 'cm_listing', id, l); return { id };
   });
   on('PUT', '/commerce/listings/:id', async (ctx, req, P) => {
@@ -406,8 +413,9 @@ function register(on) {
     const b = await readJson(req);
     if (b.archived !== undefined) { D.run('UPDATE cm_listings SET archived_at=?, updated_at=? WHERE id=?', b.archived ? D.now() : null, D.now(), cur.id); LOG(ctx, req, b.archived ? 'commerce.listing_archive' : 'commerce.listing_restore', 'cm_listing', cur.id); return { ok: true }; }
     const l = readListing(ctx, { ...cur, ...b });
-    D.run('UPDATE cm_listings SET channel_id=?, product_id=?, title=?, external_id=?, price_cents=?, shipping_cost_cents=?, packaging_cents=?, ads_cents=?, status=?, updated_at=? WHERE id=?',
-      l.channel_id, l.product_id, l.title, l.external_id, l.price_cents, l.shipping_cost_cents, l.packaging_cents, l.ads_cents, l.status, D.now(), cur.id);
+    // trocar o código do anúncio zera o controle do último estoque enviado
+    D.run('UPDATE cm_listings SET channel_id=?, product_id=?, title=?, external_id=?, price_cents=?, shipping_cost_cents=?, packaging_cents=?, ads_cents=?, status=?, sync_stock=?, pushed_qty=CASE WHEN external_id IS ? THEN pushed_qty ELSE NULL END, updated_at=? WHERE id=?',
+      l.channel_id, l.product_id, l.title, l.external_id, l.price_cents, l.shipping_cost_cents, l.packaging_cents, l.ads_cents, l.status, l.sync_stock, l.external_id, D.now(), cur.id);
     LOG(ctx, req, 'commerce.listing_update', 'cm_listing', cur.id, l); return { ok: true };
   });
 
