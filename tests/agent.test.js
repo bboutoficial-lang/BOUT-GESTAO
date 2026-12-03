@@ -44,6 +44,7 @@ async function anthropic(req, r) {
     : rounds === 1 ? tool('encerrar_atendimento', { resumo: `Corte em ${AI.day} às 10:00, R$ 50,00` }) : say('Prontinho, Ana! Seu horário está marcado.');
   if (/pessoa/i.test(text)) return rounds === 0 ? tool('passar_para_equipe', { motivo: 'Cliente pediu uma pessoa' }) : say('Vou chamar alguém da equipe para te ajudar.');
   if (/menu/i.test(text)) return rounds === 0 ? tool('mostrar_opcoes', { pergunta: 'Como posso te ajudar?', opcoes: ['Agendar apresentação', 'Planos e preços', 'Falar com uma pessoa'] }) : say('Olá! Sou a Bia, assistente virtual.');
+  if (/texto junto/i.test(text)) return rounds === 0 ? json(200, { stop_reason: 'tool_use', usage, content: [{ type: 'text', text: 'Temos 3 planos.' }, { type: 'tool_use', id: 'tu' + AI.calls.length, name: 'mostrar_opcoes', input: { pergunta: 'Qual quer ver?', opcoes: ['Start', 'Growth'] } }] }) : say('');
   if (/só opções/i.test(text)) return rounds === 0 ? tool('mostrar_opcoes', { pergunta: 'Como posso te ajudar?', opcoes: ['Agendar', 'Preços'] }) : say('');
   if (/horários\?/i.test(text)) return rounds === 0 ? tool('mostrar_opcoes', { pergunta: 'Qual fica melhor?', opcoes: ['Sex 04/12 às 08:30', 'Sex 04/12 às 09:00', 'Sex 04/12 às 09:30', 'Seg 07/12 às 10:00', 'Apresentação completa do sistema com a equipe'] }) : say('Tenho estes horários livres.');
   if (/pensar/i.test(text)) return rounds === 0 ? tool('agendar_retorno', { dias: 2, assunto: 'o corte' }) : say('Combinado! Te chamo em dois dias.');
@@ -160,6 +161,9 @@ test('questionário: menu configurável, opções em botões/lista no WhatsApp e
   assert.equal(t1.data.reply, 'Olá! Sou Bia, da Studio AG.\n\nComo posso te ajudar?');
   const t2 = await own.post('/agent/test', { messages: [{ role: 'user', content: 'oi' }, { role: 'assistant', content: 'Olá!' }, { role: 'user', content: 'só opções' }] });
   assert.equal(t2.data.reply, 'Como posso te ajudar?');
+  // Texto escrito junto com a ferramenta não se perde
+  const t3 = await own.post('/agent/test', { messages: [{ role: 'user', content: 'oi' }, { role: 'assistant', content: 'Olá!' }, { role: 'user', content: 'texto junto' }] });
+  assert.equal(t3.data.reply, 'Temos 3 planos.\n\nQual quer ver?'); assert.deepEqual(t3.data.options, ['Start', 'Growth']);
   await waitFor(async () => { const x = await convOf(P); return x && aiMsgs(x).length >= 3 && x; });
 });
 

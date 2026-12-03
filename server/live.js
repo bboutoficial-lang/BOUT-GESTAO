@@ -33,16 +33,22 @@ const out = (e, rank) => {
     started_at: e.started_at, ended_at: e.ended_at, locked, has_recording: !!e.recording_embed,
     ...(locked ? {} : { embed_url: e.status === 'live' ? e.embed_url : null, recording_embed: e.status === 'ended' ? e.recording_embed : null }) };
 };
-// Avisa no sino quem tem acesso (empresas com o módulo ativo e plano suficiente; pessoas com live.view)
+// Avisa no sino (e por e-mail) todos com plano ativo e o módulo ligado (pessoas com live.view). Agendada, 1 hora e
+// 30 minutos antes e "ao vivo agora" vão também para quem tem plano abaixo do mínimo (com o plano que libera).
+const UPSELL = new Set(['sched', 'h1', 'm30', 'live']);
 function notifyEligible(e, title, body, key) {
-  const t = D.now();
-  for (const co of D.all('SELECT id FROM companies WHERE archived_at IS NULL')) {
-    if (planRank(co.id) < RANK[e.min_plan] || !companyModules(co.id).active.has('live')) continue;
-    const users = D.all(`SELECT m.user_id FROM memberships m WHERE m.company_id=? AND m.status='active' AND (
-        (EXISTS (SELECT 1 FROM role_permissions rp WHERE rp.role_id=m.role_id AND rp.permission_key='live.view') AND NOT EXISTS (SELECT 1 FROM membership_permissions x WHERE x.membership_id=m.id AND x.permission_key='live.view' AND x.effect='deny'))
-        OR EXISTS (SELECT 1 FROM membership_permissions x WHERE x.membership_id=m.id AND x.permission_key='live.view' AND x.effect='grant'))`, co.id).map(x => x.user_id);
-    for (const u of users) D.run('INSERT OR IGNORE INTO notifications (id, company_id, user_id, kind, title, body, link, dedupe_key, created_at) VALUES (?,?,?,?,?,?,?,?,?)', D.uuid(), co.id, u, 'live', title, body, '#/live?id=' + e.id, `lv:${key}:${e.id}:${co.id}:${u}`, t);
+  return require('./announce').announce({ module: 'live', perm: 'live.view', kind: 'live', min_plan: e.min_plan, title, body, link: '#/live?id=' + e.id, key: `lv:${key}:${e.id}`, upsell: UPSELL.has(key) });
+}
+// Lembretes antes da live (o servidor confere a cada minuto): "Falta 1 hora" e "Faltam 30 minutos". Só sai o
+// aviso que ainda é verdade (live criada 40 min antes não recebe "1 hora"); cada um uma vez só.
+function remind() {
+  expire(); const n = nowLocal(); let sent = 0;
+  for (const e of D.all("SELECT * FROM lv_events WHERE status='scheduled' AND starts_at > ? AND starts_at <= ?", n, addMin(n, 60))) {
+    const at = `às ${e.starts_at.slice(11, 16)} (horário de Brasília)${e.host ? ' · com ' + e.host : ''}`;
+    if (n <= addMin(e.starts_at, -50) && n < addMin(e.starts_at, -30)) sent += notifyEligible(e, `Falta 1 hora: ${e.title}`, `A live começa ${at}.`, 'h1');
+    else if (n >= addMin(e.starts_at, -30) && n <= addMin(e.starts_at, -20)) sent += notifyEligible(e, `Faltam 30 minutos: ${e.title}`, `A live começa ${at}.`, 'm30');
   }
+  return sent;
 }
 
 function summary(ctx) {
@@ -127,4 +133,4 @@ function register(on) {
   });
 }
 
-module.exports = { register, summary, liveNow, expire };
+module.exports = { register, summary, liveNow, expire, remind };

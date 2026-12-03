@@ -162,7 +162,11 @@ function register(on) {
     if (b.status !== undefined && Object.keys(b).length === 1) {
       const st = V.oneOf(b.status, ['draft', 'published'], 'Status');
       if (st === 'published' && !D.get('SELECT 1 FROM aca_lessons WHERE course_id=? AND archived_at IS NULL', c.id)) fail(400, 'Cadastre pelo menos uma aula antes de publicar');
-      D.run('UPDATE aca_courses SET status=?, published_at=COALESCE(published_at, ?), updated_at=? WHERE id=?', st, st === 'published' ? t : null, t, c.id); ELOG(X, req, st === 'published' ? 'publish' : 'unpublish', 'academy_course', c.id); return { ok: true };
+      D.run('UPDATE aca_courses SET status=?, published_at=COALESCE(published_at, ?), updated_at=? WHERE id=?', st, st === 'published' ? t : null, t, c.id); ELOG(X, req, st === 'published' ? 'publish' : 'unpublish', 'academy_course', c.id);
+      // Curso novo da BOUT (primeira publicação): aviso no sino e por e-mail para todos com plano ativo
+      if (st === 'published' && X.bout && !c.published_at) require('./announce').announce({ module: 'academy', perm: 'academy.view', kind: 'academy', min_plan: c.min_plan, upsell: true,
+        title: `Curso novo no Academy: ${c.title}`, body: `${c.instructor ? 'Com ' + c.instructor + '. ' : ''}Já disponível em Cursos.`, link: '#/academia', key: `aca:new:${c.id}` });
+      return { ok: true };
     }
     const o = readCourse(X, { ...b, cover: b.cover === undefined ? c.cover : b.cover });
     D.run('UPDATE aca_courses SET title=?, category=?, level=?, description=?, instructor=?, cover=?, min_plan=?, updated_at=? WHERE id=?', o.title, o.category, o.level, o.description, o.instructor, o.cover, o.min_plan, t, c.id);

@@ -41,7 +41,8 @@ test('agendar, avisar, iniciar de verdade e encerrar', async () => {
 
 test('plano menor fica bloqueado; gravação e histórico', async () => {
   const ent = (await admin.post('/admin/live', { title: 'Mentoria Enterprise', starts_at: later(3), min_plan: 'enterprise', stream_url: 'https://youtu.be/abcdefghijk' })).data.id;
-  assert.ok(!JSON.stringify((await grow.get('/notifications')).data).includes('Mentoria Enterprise'), 'sem aviso para quem não tem o plano');
+  const nt = (await grow.get('/notifications')).data.find(n => n.title.includes('Mentoria Enterprise'));
+  assert.ok(nt, 'plano ativo menor também é avisado'); assert.match(nt.body, /Disponível a partir do plano BOUT ENTERPRISE/);
   await admin.put('/admin/live/' + ent, { action: 'start' });
   const ls = (await grow.get('/live/' + ent)).data; assert.equal(ls.locked, true); assert.ok(!('embed_url' in ls), 'transmissão não vai para plano menor');
   assert.equal((await grow.get('/bootstrap')).data.liveNow, false, 'sem indicador para live bloqueada');
@@ -55,6 +56,20 @@ test('plano menor fica bloqueado; gravação e histórico', async () => {
   const rec = (await grow.get('/live')).data.recordings.find(x => x.id === LV); assert.match(rec.recording_embed, /player\.vimeo\.com/);
   assert.equal((await grow.post(`/live/${LV}/watch`, {})).status, 200);
   const h = (await grow.get('/live-history')).data.rows; assert.deepEqual(h.map(x => x.kind).sort(), ['live', 'recording']);
+});
+
+test('lembretes: falta 1 hora e faltam 30 minutos, cada um uma vez só e só quando é verdade', async () => {
+  const h1 = (await admin.post('/admin/live', { title: 'Live da uma hora', starts_at: later(55 / 60), stream_url: 'https://youtu.be/abcdefghijk' })).data.id;
+  const m30 = (await admin.post('/admin/live', { title: 'Live da meia hora', starts_at: later(25 / 60), stream_url: 'https://youtu.be/abcdefghijk' })).data.id;
+  const m45 = (await admin.post('/admin/live', { title: 'Live dos 45 minutos', starts_at: later(45 / 60), stream_url: 'https://youtu.be/abcdefghijk' })).data.id;
+  assert.equal((await admin.post('/admin/jobs/live-reminders/run')).data.ok, true);
+  await admin.post('/admin/jobs/live-reminders/run');
+  const N = (await grow.get('/notifications')).data, has = t => N.filter(n => n.title === t).length;
+  assert.equal(has('Falta 1 hora: Live da uma hora'), 1, '1 hora antes, uma vez');
+  assert.equal(has('Faltam 30 minutos: Live da meia hora'), 1, '30 minutos antes, uma vez');
+  assert.equal(N.filter(n => n.title.includes('Live dos 45 minutos') && /Falta/.test(n.title)).length, 0, 'aos 45 min não diz "1 hora" nem "30 minutos"');
+  assert.match(N.find(n => n.title === 'Falta 1 hora: Live da uma hora').body, /A live começa às \d{2}:\d{2} \(horário de Brasília\)/);
+  for (const id of [h1, m30, m45]) await admin.put('/admin/live/' + id, { action: 'cancel' });
 });
 
 test('cancelar e não editar live encerrada', async () => {

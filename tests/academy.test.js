@@ -34,6 +34,13 @@ test('equipe BOUT cria cursos; catálogo respeita publicação e plano', async (
   const locked = A.courses.find(c => c.id === BC2); assert.equal(locked.locked, true, 'plano START não acessa curso GROWTH');
   const d2 = (await own.get('/academy/courses/' + BC2)).data; assert.ok(!d2.lessons[0].embed_url, 'conteúdo bloqueado não vai para a tela');
   const d = (await own.get('/academy/courses/' + BC)).data; assert.match(d.lessons[0].embed_url, /youtube-nocookie\.com\/embed\/dQw4w9WgXcQ/);
+  // Curso novo publicado: todos com plano ativo e o Academy ligado são avisados (uma vez); plano menor vê qual plano libera
+  const N = (await own.get('/notifications')).data, N2 = (await staff.get('/notifications')).data;
+  assert.equal(N.filter(n => n.title === 'Curso novo no Academy: Vendas consultivas').length, 1);
+  assert.ok(N2.some(n => n.title === 'Curso novo no Academy: Vendas consultivas'), 'equipe da empresa também');
+  assert.match(N.find(n => n.title === 'Curso novo no Academy: Finanças avançadas').body, /Disponível a partir do plano BOUT GROWTH/);
+  await admin.put(`/admin/academy/courses/${BC}`, { status: 'draft' }); await admin.put(`/admin/academy/courses/${BC}`, { status: 'published' });
+  assert.equal((await own.get('/notifications')).data.filter(n => n.title === 'Curso novo no Academy: Vendas consultivas').length, 1, 'republicar não avisa de novo');
 });
 
 test('progresso, histórico, favoritos, avaliação e materiais', async () => {

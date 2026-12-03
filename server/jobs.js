@@ -20,6 +20,8 @@ const JOBS = {
   'automations': { every: hours(1), async run() { return require('./automations').runAll(); } },
   // Funcionário IA: follow-ups, lembretes de horário e de pagamento e resumo do dia ao dono (cada um uma vez só)
   'ai-agent': { every: 10 * 6e4, async run() { return require('./agent').runAll(); } },
+  // BOUT Live: avisos de 1 hora e de 30 minutos antes (também conferidos a cada minuto, fora do histórico)
+  'live-reminders': { every: 10 * 6e4, async run() { return `${require('./live').remind()} aviso(s)`; } },
   // Processa eventos de pagamento pendentes e confere no gateway cobranças em aberto (cobre webhooks perdidos)
   'billing-reconcile': { every: hours(1), async run() {
     if (!gw.configured()) return 'pagamentos não configurados';
@@ -119,6 +121,8 @@ function start(dataDir) {
   if (process.env.JOBS_ENABLED === '0') return console.log('[jobs] rotinas automáticas desligadas (JOBS_ENABLED=0)');
   setTimeout(() => tick().catch(e => console.error('[jobs]', e)), 30e3).unref();
   setInterval(() => tick().catch(e => console.error('[jobs]', e)), 10 * 6e4).unref();
+  // Lembretes da live precisam de precisão de minuto ("falta 1 hora", "faltam 30 minutos")
+  setInterval(() => { try { require('./live').remind(); } catch (e) { console.error('[jobs] lembretes da live', e.message); } }, 6e4).unref();
 }
 function init(dataDir) { DATA_DIR = dataDir; }
 

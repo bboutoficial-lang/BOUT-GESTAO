@@ -189,12 +189,17 @@ Regras:
 // Conversa com ferramentas (máx. 6 rodadas). Devolve o texto final e os tokens.
 async function think(e, messages) {
   const tools = TOOLS.filter(t => t.when(e)), sys = systemPrompt(e);
-  let tin = 0, tout = 0;
+  let tin = 0, tout = 0; const said = [];   // texto escrito junto com uma ferramenta (ex.: antes das opções) também vai para o cliente
+  const textOf = content => content.filter(b => b.type === 'text').map(b => b.text).join('\n').replace(/^\[(Registro do sistema|Conversa anterior|Conversa atual)[^\n]*\n?/gm, '').trim();
   for (let round = 0; round < 6; round++) {
-    const res = await ai.anthropic({ max_tokens: 700, system: sys, tools: tools.map(({ name, description, input_schema }) => ({ name, description, input_schema })), messages });
+    const res = await ai.anthropic({ max_tokens: 1500, system: sys, tools: tools.map(({ name, description, input_schema }) => ({ name, description, input_schema })), messages });
     tin += (res.usage && res.usage.input_tokens) || 0; tout += (res.usage && res.usage.output_tokens) || 0;
     const content = Array.isArray(res.content) ? res.content : [], calls = content.filter(b => b.type === 'tool_use');
-    if (res.stop_reason !== 'tool_use' || !calls.length) return { text: content.filter(b => b.type === 'text').map(b => b.text).join('\n').replace(/^\[(Registro do sistema|Conversa anterior|Conversa atual)[^\n]*\n?/gm, '').trim().slice(0, 3000), tin, tout };
+    if (res.stop_reason !== 'tool_use' || !calls.length) {
+      const last = textOf(content); if (last && !said.includes(last)) said.push(last);
+      return { text: said.join('\n\n').slice(0, 3000), tin, tout };
+    }
+    const mid = textOf(content); if (mid) said.push(mid);
     messages.push({ role: 'assistant', content });
     messages.push({ role: 'user', content: calls.map(call => {
       const t = tools.find(x => x.name === call.name); let out, err = false;

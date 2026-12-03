@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.43.0] · 03/12/2026 · Avisos de lives e cursos novos para todos os assinantes
+### Adicionado
+- **BOUT Live**: além do aviso de live agendada e do "Ao vivo agora" (quando a equipe BOUT inicia a transmissão), agora sai "Falta 1 hora" e "Faltam 30 minutos" antes de cada live, conferidos a cada minuto. Cada aviso sai uma vez só e só quando é verdade (live criada 45 min antes não recebe "1 hora").
+- **BOUT Academy**: quando a equipe BOUT publica um curso novo pela primeira vez, todos os assinantes são avisados ("Curso novo no Academy"). Republicar não avisa de novo.
+- Os avisos vão para todas as pessoas das empresas com plano ativo (em teste, ativo ou liberado) e o módulo ligado: no sino e por e-mail (quando o e-mail está configurado no servidor). Quem tem plano abaixo do mínimo da live ou do curso também é avisado, com o plano que libera o conteúdo.
+- Rotina "live-reminders" no Painel BOUT (Rotinas) para conferir os lembretes manualmente.
+### Corrigido
+- Funcionário IA: o texto que a IA escrevia junto com as opções (ex.: "Temos 3 planos.") se perdia e a resposta podia sair cortada. Agora todo o texto vai para o cliente e o limite de tamanho da resposta foi ampliado.
 ## [0.42.1] · 03/12/2026 · Agenda sem cartão cortado
 ### Corrigido
 - Agenda (dia e semana): agendamento de 30 minutos aparecia cortado (só metade do nome e do serviço). A hora ficou mais alta na grade, o horário, o cliente e o serviço cabem inteiros, e atendimentos mais curtos mostram uma linha só (o texto completo aparece ao passar o mouse).
