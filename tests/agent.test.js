@@ -19,6 +19,7 @@ async function graph(req, r) {
   if (req.headers.authorization !== 'Bearer ' + TOKEN) { r.statusCode = 401; return r.end(JSON.stringify({ error: { message: 'Invalid OAuth access token' } })); }
   if (req.method === 'GET' && /^\/1234567890\?/.test(req.url)) return r.end(JSON.stringify({ verified_name: 'Studio Teste', display_phone_number: '+55 11 99999-0000' }));
   if (req.method === 'POST' && req.url === '/1234567890/messages') { G.sent.push(JSON.parse(b)); return r.end(JSON.stringify({ messages: [{ id: 'wamid.OUT' + G.sent.length }] })); }
+  if (req.method === 'POST' && req.url === `/${WABA}/subscribed_apps`) { G.subs = (G.subs || 0) + 1; return r.end(JSON.stringify({ success: true })); }
   if (req.method === 'POST' && req.url === `/${WABA}/message_templates`) { G.tpls.push(JSON.parse(b)); return r.end(JSON.stringify({ id: 'tp' + G.tpls.length, status: 'PENDING' })); }
   if (req.method === 'GET' && req.url.startsWith(`/${WABA}/message_templates?`)) return r.end(JSON.stringify({ data: G.tpls.map(t => ({ name: t.name, language: t.language, status: G.status[t.name] || 'PENDING' })) }));
   r.statusCode = 404; r.end(JSON.stringify({ error: { message: 'not found' } }));
@@ -60,6 +61,7 @@ before(async () => {
   for (const k of ['inbox', 'schedule', 'finance']) assert.equal((await own.post(`/modules/${k}/toggle`, { enabled: true, withDependencies: true })).status, 200, k);
   await other.post('/modules/inbox/toggle', { enabled: true, withDependencies: true });
   assert.equal((await own.post('/inbox/channels', { name: 'Studio', phone_number_id: '1234567890', waba_id: WABA, access_token: TOKEN, app_secret: SECRET })).status, 200);
+  assert.equal(G.subs, 1, 'liga o recebimento de mensagens da conta (subscribed_apps)');
   RES = (await own.get('/schedule/setup')).data.resources.find(r => r.kind === 'professional').id;
   SVC = (await own.post('/schedule/services', { name: 'Corte', duration_min: 30, price_cents: 5000 })).data.id;
   let d = 1; while (new Date(localDay(d) + 'T12:00:00Z').getUTCDay() === 0) d++;

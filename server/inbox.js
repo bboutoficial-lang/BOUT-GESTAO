@@ -332,11 +332,17 @@ function register(on) {
     return { phone, waba, token, secret };
   };
   const check = async (phone, token) => { const j = await graph(`/${encodeURIComponent(phone)}?fields=display_phone_number,verified_name`, token); return `${j.verified_name || 'WhatsApp'}${j.display_phone_number ? ' · ' + j.display_phone_number : ''}`; };
+  // liga o envio das mensagens recebidas da conta (WABA) para o webhook do app; sem isso a Meta não avisa o BOUT
+  const subscribe = async (waba, token) => {
+    if (!waba) return;
+    try { await graph(`/${encodeURIComponent(waba)}/subscribed_apps`, token, { method: 'POST' }); }
+    catch (e) { throw new HttpError(502, 'A Meta não ligou o recebimento de mensagens desta conta. ' + String(e.message).replace(/^WhatsApp recusou: /, 'Motivo: ')); }
+  };
   on('POST', '/inbox/channels', async (ctx, req) => {
     need(ctx, 'inbox.manage'); const cid = ctx.company.id, b = await readJson(req), k = readKeys(b);
     const name = V.str(b.name, { name: 'Nome do canal', max: 80 }) || 'WhatsApp';
     if (D.get('SELECT 1 FROM ibx_channels WHERE phone_number_id=? AND archived_at IS NULL', k.phone)) fail(409, 'Este número já está conectado ao BOUT');
-    const display = await check(k.phone, k.token), id = D.uuid(), t = D.now();
+    const display = await check(k.phone, k.token); await subscribe(k.waba, k.token); const id = D.uuid(), t = D.now();
     D.run("INSERT INTO ibx_channels (id, company_id, kind, name, phone_number_id, waba_id, display_phone, secret_enc, status, created_by, created_at, updated_at) VALUES (?,?,'whatsapp',?,?,?,?,?,'active',?,?,?)",
       id, cid, name, k.phone, k.waba, display, enc({ token: k.token, app_secret: k.secret }, 'ibx:' + id), ctx.user.id, t, t);
     LOG(ctx, req, 'create', 'inbox_channel', id, { phone_number_id: k.phone }); return { id, display_phone: display };
@@ -346,10 +352,10 @@ function register(on) {
     if (b.archive) { D.run("UPDATE ibx_channels SET archived_at=?, status='disconnected', updated_at=? WHERE id=?", t, t, c.id); LOG(ctx, req, 'archive', 'inbox_channel', c.id); return { ok: true }; }
     if (b.test) {
       const s = secretsOf(c); if (!s) fail(409, 'As chaves deste canal não abrem mais. Informe as chaves de novo.');
-      try { const d = await check(c.phone_number_id, s.token); D.run("UPDATE ibx_channels SET status='active', last_error=NULL, display_phone=?, updated_at=? WHERE id=?", d, t, c.id); return { ok: true, display_phone: d }; }
+      try { const d = await check(c.phone_number_id, s.token); await subscribe(c.waba_id, s.token); D.run("UPDATE ibx_channels SET status='active', last_error=NULL, display_phone=?, updated_at=? WHERE id=?", d, t, c.id); return { ok: true, display_phone: d }; }
       catch (e) { D.run("UPDATE ibx_channels SET status='error', last_error=?, updated_at=? WHERE id=?", String(e.message).slice(0, 300), t, c.id); throw e; }
     }
-    const k = readKeys({ ...b, phone_number_id: c.phone_number_id }), display = await check(c.phone_number_id, k.token);
+    const k = readKeys({ ...b, phone_number_id: c.phone_number_id }), display = await check(c.phone_number_id, k.token); await subscribe(k.waba, k.token);
     D.run("UPDATE ibx_channels SET name=COALESCE(?, name), waba_id=?, display_phone=?, secret_enc=?, status='active', last_error=NULL, updated_at=? WHERE id=?",
       V.str(b.name, { name: 'Nome do canal', max: 80 }), k.waba, display, enc({ token: k.token, app_secret: k.secret }, 'ibx:' + c.id), t, c.id);
     LOG(ctx, req, 'update', 'inbox_channel', c.id); return { ok: true, display_phone: display };

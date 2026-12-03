@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.41.2] · 03/12/2026 · WhatsApp: recebimento ligado na conta
+### Corrigido
+- Ao conectar, atualizar ou **testar** um canal do WhatsApp com a identificação da conta (WABA), o BOUT agora liga o envio das mensagens recebidas para o webhook do app (`POST /{waba}/subscribed_apps` na Meta). Sem isso a Meta não avisava o BOUT e as mensagens dos clientes não chegavam ao Atendimento. Se a Meta recusar, a tela mostra o motivo.
 ## [0.41.1] · 03/12/2026 · Política de Privacidade
 ### Adicionado
 - Página pública **/privacidade** (LGPD): quem somos, papéis (controladora e operadora), dados tratados, finalidades e bases legais, fornecedores (Render, Meta, Anthropic, Asaas, Resend, marketplaces, CEP, Google Fonts), transferência internacional, prazo, segurança, cookies, direitos do titular e como pedir a exclusão (/privacidade#exclusao). Link no rodapé e no sitemap. É o endereço usado para publicar o app do WhatsApp na Meta.
