@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.41.6] · 03/12/2026 · Funcionário IA em formato de questionário
+### Adicionado
+- Atendimento › Funcionário IA › **Menu de atendimento** (uma opção por linha, de 2 a 10, até 24 letras): no começo da conversa o cliente recebe as opções para tocar no WhatsApp (ex.: "Agendar apresentação", "Planos e preços", "Falar com uma pessoa").
+- O atendimento segue passo a passo, sempre com opções para tocar: serviço → horário → nome → confirmação ("Confirmar" / "Trocar horário"). Até 3 opções curtas vão como botões; mais que isso, como lista "Ver opções" (opção longa vai abreviada no título e inteira na descrição, e a resposta tocada chega inteira).
+- Se o WhatsApp recusar os botões, a pergunta sai como texto com as opções numeradas; o cliente pode responder com o número. As opções oferecidas ficam no histórico para a IA lembrar o que perguntou.
+- "Testar sem risco" mostra as opções como botões para tocar, igual ao WhatsApp.
+- Migration 045_agent_menu.
 ## [0.41.5] · 03/12/2026 · Funcionário IA com memória da conversa
 ### Corrigido
 - O Funcionário IA "esquecia" o que tinha feito: o histórico só levava os textos, então na mensagem seguinte ele não sabia que já tinha marcado ou cancelado um horário e se contradizia. Agora cada resposta leva também os registros das ações (horário marcado/cancelado) no ponto da conversa em que aconteceram.

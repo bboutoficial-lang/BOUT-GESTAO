@@ -73,6 +73,7 @@ Atualizado em 02/12/2026 (etapa 2 + ajuste do primeiro acesso).
 - [x] **WhatsApp: trocar de número** (03/12/2026): editar o canal troca o número mantendo as chaves salvas.
 - [x] **IA passa a agenda** (03/12/2026): pedido de agenda recebe direto os próximos horários livres.
 - [x] **IA com memória** (03/12/2026): histórico com as ações já feitas e o fim da conversa anterior do mesmo cliente.
+- [x] **IA em questionário** (03/12/2026): menu de atendimento e opções para tocar (botões/lista do WhatsApp) em cada passo.
 - [x] Rotinas automáticas: conciliação, mensalidades, fim de assinatura, lembretes, avisos de tarefas, backup diário, limpeza; deploy automático e `/healthz`
 
 \* Dependem de `RESEND_API_KEY` e `MAIL_FROM`. Sem isso, a tela informa que o envio não está configurado e os convites geram link para copiar.

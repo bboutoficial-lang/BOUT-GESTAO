@@ -45,6 +45,8 @@ export default async function renderAgent({ box, can, onGoConfig }) {
           <label class="field" style="width:240px"><span>Jeito de falar</span><select class="select" name="tone">${opts([['friendly', 'Simpático e acolhedor'], ['formal', 'Educado e profissional'], ['casual', 'Descontraído']], s.tone)}</select></label></div>
         <label class="field"><span>O que ele precisa saber sobre a sua empresa</span><textarea class="textarea" name="knowledge" rows="8" maxlength="8000" placeholder="Endereço e como chegar&#10;O que vocês fazem e o que NÃO fazem&#10;Formas de pagamento, entrega, garantia, trocas&#10;Perguntas que os clientes sempre fazem, com a resposta">${esc(s.knowledge || '')}</textarea></label>
         <p class="hint" style="margin:-4px 0 10px">Ele só responde com o que está escrito aqui e com os dados do sistema (serviços, preços e horários livres da Agenda). O que não souber, passa para a equipe.</p>
+        <label class="field"><span>Menu de atendimento (uma opção por linha)</span><textarea class="textarea" name="menu" rows="4" maxlength="400" placeholder="Agendar apresentação&#10;Conhecer planos e preços&#10;Tirar dúvidas&#10;Falar com uma pessoa">${esc(s.menu || '')}</textarea></label>
+        <p class="hint" style="margin:-4px 0 10px">No começo da conversa o cliente recebe essas opções para tocar no WhatsApp e ele segue o atendimento passo a passo (serviço, horário, confirmação), sempre com opções. De 2 a 10 opções, até 24 letras cada. Em branco, ele atende sem menu.</p>
         <label class="field"><span>Como pagar (vai nos lembretes de pagamento)</span><input class="input" name="payment_info" maxlength="300" value="${esc(s.payment_info || '')}" placeholder="Ex.: Pix pelo CNPJ 00.000.000/0001-00 ou link de pagamento"></label>
         <h3 style="font-size:15px;margin:16px 0 0">O que ele pode fazer</h3>
         ${sw('can_book', s.can_book, 'Marcar e cancelar horários na Agenda', G.modules.schedule ? 'Só serviços e profissionais liberados para agendamento online, com a antecedência e o prazo da Agenda.' : 'Ative o módulo Agenda para usar.', !G.modules.schedule)}
@@ -74,7 +76,8 @@ export default async function renderAgent({ box, can, onGoConfig }) {
     wire();
   }
   function chatHtml() {
-    return chat.length ? chat.map(m => `<div class="ibx-b ${m.role === 'user' ? 'in' : 'out'}"><span class="hint">${m.role === 'user' ? 'Cliente (teste)' : esc(G.settings.name)}</span>${esc(m.content).replace(/\n/g, '<br>')}${m.flags ? `<div class="chips" style="margin-top:6px">${m.flags}</div>` : ''}</div>`).join('')
+    const lastBot = chat.length - 1;
+    return chat.length ? chat.map((m, i) => `<div class="ibx-b ${m.role === 'user' ? 'in' : 'out'}"><span class="hint">${m.role === 'user' ? 'Cliente (teste)' : esc(G.settings.name)}</span>${esc(m.content).replace(/\n/g, '<br>')}${m.flags ? `<div class="chips" style="margin-top:6px">${m.flags}</div>` : ''}${m.options && m.options.length ? `<div class="row" style="gap:6px;flex-wrap:wrap;margin-top:8px">${m.options.map(o => `<button class="btn secondary sm" type="button" data-op="${esc(o)}" ${i === lastBot ? '' : 'disabled'}>${esc(o)}</button>`).join('')}</div>` : ''}</div>`).join('')
       : '<p class="hint" style="margin:8px">A conversa de teste aparece aqui.</p>';
   }
   function wire() {
@@ -86,7 +89,7 @@ export default async function renderAgent({ box, can, onGoConfig }) {
     };
     const f = $('#agF', box); if (f) f.onsubmit = async ev => {
       ev.preventDefault(); const btn = $('button[type=submit]', f), v = n => f.elements[n];
-      const body = { name: v('name').value.trim(), tone: v('tone').value, knowledge: v('knowledge').value.trim(), payment_info: v('payment_info').value.trim(), reminder_hours: Number(v('reminder_hours').value), report_hour: Number(v('report_hour').value), owner_phone: v('owner_phone').value.trim() };
+      const body = { name: v('name').value.trim(), tone: v('tone').value, knowledge: v('knowledge').value.trim(), menu: v('menu').value.trim(), payment_info: v('payment_info').value.trim(), reminder_hours: Number(v('reminder_hours').value), report_hour: Number(v('report_hour').value), owner_phone: v('owner_phone').value.trim() };
       for (const k of ['can_book', 'can_charges', 'send_summary', 'followups', 'reminders', 'charge_reminders', 'daily_report']) body[k] = v(k).checked;
       busy(btn, true);
       try { await put('/agent/settings', body); toast('Funcionário IA salvo', { tone: 'success' }); show(); } catch (x) { toastError(x); busy(btn, false); }
@@ -105,10 +108,12 @@ export default async function renderAgent({ box, can, onGoConfig }) {
       try {
         const r = await post('/agent/test', { messages: chat.slice(-20).map(m => ({ role: m.role, content: m.content })) });
         const fl = [r.flags.handoff ? badge('Passaria para a equipe: ' + r.flags.handoff, 'warning') : '', r.flags.summary ? badge('Enviaria o resumo e encerraria', 'success') : '', r.flags.followup ? badge(`Follow-up em ${r.flags.followup.em}`, 'accent') : ''].join('');
-        chat.push({ role: 'assistant', content: r.reply || '(sem resposta)', flags: fl }); G.credits = r.credits;
+        chat.push({ role: 'assistant', content: r.reply || '(sem resposta)', flags: fl, options: r.options || [] }); G.credits = r.credits;
       } catch (x) { chat.pop(); msg.value = text; toastError(x); }
       busy(ev.currentTarget, false); thr.innerHTML = chatHtml(); thr.scrollTop = thr.scrollHeight;
     };
+    // Tocar numa opção da conversa de teste = o cliente escolher no WhatsApp
+    const tThr = $('#tThr', box); if (tThr) tThr.onclick = ev => { const b = ev.target.closest('[data-op]'); if (!b || b.disabled || tSend.disabled) return; $('#tMsg', box).value = b.dataset.op; tSend.click(); };
     const tMsg = $('#tMsg', box); if (tMsg) tMsg.onkeydown = e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); tSend.click(); } };
   }
   await show();

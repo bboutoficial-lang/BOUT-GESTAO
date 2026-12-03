@@ -37,12 +37,15 @@ async function anthropic(req, r) {
   if (/marcar/i.test(text)) return rounds === 0 ? tool('marcar_horario', { servico_id: AI.svc, data: AI.day, hora: '10:00', nome_cliente: 'Ana Souza' })
     : rounds === 1 ? tool('encerrar_atendimento', { resumo: `Corte em ${AI.day} às 10:00, R$ 50,00` }) : say('Prontinho, Ana! Seu horário está marcado.');
   if (/pessoa/i.test(text)) return rounds === 0 ? tool('passar_para_equipe', { motivo: 'Cliente pediu uma pessoa' }) : say('Vou chamar alguém da equipe para te ajudar.');
+  if (/menu/i.test(text)) return rounds === 0 ? tool('mostrar_opcoes', { pergunta: 'Como posso te ajudar?', opcoes: ['Agendar apresentação', 'Planos e preços', 'Falar com uma pessoa'] }) : say('Olá! Sou a Bia, assistente virtual.');
+  if (/horários\?/i.test(text)) return rounds === 0 ? tool('mostrar_opcoes', { pergunta: 'Qual fica melhor?', opcoes: ['Sex 04/12 às 08:30', 'Sex 04/12 às 09:00', 'Sex 04/12 às 09:30', 'Seg 07/12 às 10:00', 'Apresentação completa do sistema com a equipe'] }) : say('Tenho estes horários livres.');
   if (/pensar/i.test(text)) return rounds === 0 ? tool('agendar_retorno', { dias: 2, assunto: 'o corte' }) : say('Combinado! Te chamo em dois dias.');
   return say('Olá! Sou a Bia, assistente virtual.');
 }
 const hook = async (from, id, text, name) => {
+  const msg = typeof text === 'string' ? { type: 'text', text: { body: text } } : text;
   const raw = JSON.stringify({ object: 'whatsapp_business_account', entry: [{ id: 'WABA', changes: [{ field: 'messages', value: { messaging_product: 'whatsapp', metadata: { phone_number_id: '1234567890' },
-    contacts: [{ wa_id: from, profile: { name } }], messages: [{ from, id, timestamp: String(Math.floor(Date.now() / 1000)), type: 'text', text: { body: text } }] } }] }] });
+    contacts: [{ wa_id: from, profile: { name } }], messages: [{ from, id, timestamp: String(Math.floor(Date.now() / 1000)), ...msg }] } }] }] });
   const r = await fetch(S.base + '/api/public/inbox/whatsapp', { method: 'POST', headers: { 'content-type': 'application/json', 'x-hub-signature-256': 'sha256=' + crypto.createHmac('sha256', SECRET).update(raw).digest('hex') }, body: raw });
   assert.equal(r.status, 200);
 };
@@ -110,6 +113,42 @@ test('memória: na mensagem seguinte a IA recebe a conversa anterior e o registr
   assert.ok(sent.includes('obrigada!'));
   assert.match(AI.calls[AI.calls.length - 1].system, /Registro do sistema/);
   await waitFor(async () => { const x = await convOf('5511977776666'); return x && aiMsgs(x).length >= 1 && x; });
+});
+
+test('questionário: menu configurável, opções em botões/lista no WhatsApp e resposta tocada volta inteira', async () => {
+  assert.equal((await own.put('/agent/settings', { menu: Array.from({ length: 11 }, (_, i) => 'Opção ' + i).join('\n') })).status, 400, 'até 10 opções');
+  assert.equal((await own.put('/agent/settings', { menu: 'Só uma' })).status, 400, 'pelo menos 2');
+  assert.equal((await own.put('/agent/settings', { menu: 'Agendar\nUma opção comprida demais aqui' })).status, 400, 'até 24 letras');
+  assert.equal((await own.put('/agent/settings', { menu: 'Agendar apresentação\r\n\r\n  Planos e preços \nFalar com uma pessoa' })).status, 200);
+  assert.equal((await own.get('/agent')).data.settings.menu, 'Agendar apresentação\nPlanos e preços\nFalar com uma pessoa');
+  const P = '5511955554444';
+  await hook(P, 'wamid.Q1', 'Oi, quero ver o menu', 'Caio');
+  const btn = await waitFor(() => textsTo(P).find(m => m.type === 'interactive'));
+  assert.equal(btn.interactive.type, 'button'); assert.deepEqual(btn.interactive.action.buttons.map(b => b.reply.title), ['Agendar apresentação', 'Planos e preços', 'Falar com uma pessoa']);
+  assert.match(btn.interactive.body.text, /^Olá! Sou a Bia, assistente virtual\.\n\nComo posso te ajudar\?$/);
+  const sys = AI.calls[AI.calls.length - 1];
+  assert.match(sys.system, /Menu de atendimento: "Agendar apresentação", "Planos e preços", "Falar com uma pessoa"/); assert.match(sys.system, /questionário, um passo por vez/);
+  assert.ok(sys.tools.some(t => t.name === 'mostrar_opcoes'));
+  const d = await waitFor(async () => { const x = await convOf(P); return x && aiMsgs(x).length && x; });
+  assert.match(aiMsgs(d)[0].body, /Como posso te ajudar\?\n1\. Agendar apresentação\n2\. Planos e preços\n3\. Falar com uma pessoa$/, 'histórico guarda as opções oferecidas');
+  // Mais de 3 opções (ou longas): lista; título abreviado e texto inteiro na descrição
+  const n = textsTo(P).length;
+  await hook(P, 'wamid.Q2', 'Agendar apresentação, quais horários?', 'Caio');
+  const list = await waitFor(() => textsTo(P).slice(n).find(m => m.type === 'interactive'));
+  assert.equal(list.interactive.type, 'list'); assert.equal(list.interactive.action.button, 'Ver opções');
+  const rows = list.interactive.action.sections[0].rows; assert.equal(rows.length, 5);
+  assert.ok(rows.every(r => r.title.length <= 24)); assert.equal(rows[4].description, 'Apresentação completa do sistema com a equipe'); assert.ok(rows[4].title.endsWith('…'));
+  // Cliente toca na opção: chega o texto inteiro para a IA
+  const c = AI.calls.length;
+  await hook(P, 'wamid.Q3', { type: 'interactive', interactive: { type: 'list_reply', list_reply: { id: 'op5', title: rows[4].title, description: rows[4].description } } }, 'Caio');
+  await waitFor(() => AI.calls.length > c);
+  assert.ok(JSON.stringify(AI.calls[c].messages).includes('Apresentação completa do sistema com a equipe'));
+  await hook(P, 'wamid.Q4', { type: 'interactive', interactive: { type: 'button_reply', button_reply: { id: 'op1', title: 'Planos e preços' } } }, 'Caio');
+  await waitFor(async () => { const x = await convOf(P); return x && x.messages.some(m => m.direction === 'in' && m.body === 'Planos e preços') && x; });
+  // Testar sem risco devolve as opções para tocar
+  const t = await own.post('/agent/test', { messages: [{ role: 'user', content: 'me mostra o menu' }] });
+  assert.equal(t.status, 200); assert.deepEqual(t.data.options, ['Agendar apresentação', 'Planos e preços', 'Falar com uma pessoa']); assert.match(t.data.reply, /Como posso te ajudar\?$/);
+  await waitFor(async () => { const x = await convOf(P); return x && aiMsgs(x).length >= 3 && x; });
 });
 
 test('cliente pede uma pessoa: IA passa para a equipe, fica quieta e volta quando devolvem', async () => {

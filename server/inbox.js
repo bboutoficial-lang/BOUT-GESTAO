@@ -63,6 +63,24 @@ async function sendWhatsApp(ch, to, text) {
   const j = await graph(`/${encodeURIComponent(ch.phone_number_id)}/messages`, s.token, { method: 'POST', body: JSON.stringify({ messaging_product: 'whatsapp', recipient_type: 'individual', to: digits(to), type: 'text', text: { preview_url: false, body: text } }) });
   return (j.messages && j.messages[0] && j.messages[0].id) || null;
 }
+// Pergunta com opções para tocar: até 3 opções curtas viram botões; até 10 viram lista ("Ver opções").
+// Opção longa demais para a lista vai abreviada no título e inteira na descrição (a resposta volta inteira).
+const cut = (s, n) => (s.length > n ? s.slice(0, n - 1).trimEnd() + '…' : s);
+function optionsPayload(text, options) {
+  const ops = options.map(o => String(o).replace(/\s+/g, ' ').trim()).filter(Boolean).slice(0, 10);
+  if (ops.length < 2) return null;
+  const body = { text: String(text).slice(0, 1024) };
+  if (ops.length <= 3 && ops.every(o => o.length <= 20)) return { type: 'button', body, action: { buttons: ops.map((o, i) => ({ type: 'reply', reply: { id: 'op' + (i + 1), title: o } })) } };
+  return { type: 'list', body, action: { button: 'Ver opções', sections: [{ title: 'Opções', rows: ops.map((o, i) => ({ id: 'op' + (i + 1), title: cut(o, 24), ...(o.length > 24 ? { description: cut(o, 72) } : {}) })) }] } };
+}
+async function sendWhatsAppOptions(ch, to, text, options) {
+  const s = secretsOf(ch); if (!s) throw new HttpError(409, 'As chaves deste canal não abrem mais. Conecte o WhatsApp de novo.');
+  const interactive = optionsPayload(text, options); if (!interactive) return sendWhatsApp(ch, to, text);
+  const j = await graph(`/${encodeURIComponent(ch.phone_number_id)}/messages`, s.token, { method: 'POST', body: JSON.stringify({ messaging_product: 'whatsapp', recipient_type: 'individual', to: digits(to), type: 'interactive', interactive }) });
+  return (j.messages && j.messages[0] && j.messages[0].id) || null;
+}
+// Resposta tocada pelo cliente: o título (ou a descrição inteira quando o título foi abreviado)
+const pickedReply = it => { const b = it.button_reply, l = it.list_reply; if (b) return b.title; if (!l) return null; return l.description && String(l.title).endsWith('…') ? l.description : l.title; };
 
 /* ---------- apoio ---------- */
 const notify = (cid, uid, n) => D.run('INSERT OR IGNORE INTO notifications (id, company_id, user_id, kind, title, body, link, dedupe_key, created_at) VALUES (?,?,?,?,?,?,?,?,?)', D.uuid(), cid, uid, 'inbox', n.title, n.body || null, n.link || null, n.dedupe || null, D.now());
@@ -112,7 +130,7 @@ function receive(ch, value, contacts) {
     const T = { text: () => (m.text || {}).body, image: () => `[imagem]${(m.image || {}).caption ? ' ' + m.image.caption : ''}`, video: () => `[vídeo]${(m.video || {}).caption ? ' ' + m.video.caption : ''}`,
       audio: () => '[áudio]', document: () => `[documento]${(m.document || {}).filename ? ' ' + m.document.filename : ''}`, sticker: () => '[figurinha]',
       location: () => `[localização] ${(m.location || {}).name || ''} ${(m.location || {}).latitude || ''},${(m.location || {}).longitude || ''}`.trim(),
-      button: () => (m.button || {}).text, interactive: () => ((m.interactive || {}).button_reply || (m.interactive || {}).list_reply || {}).title, reaction: () => `[reação] ${(m.reaction || {}).emoji || ''}` };
+      button: () => (m.button || {}).text, interactive: () => pickedReply(m.interactive || {}), reaction: () => `[reação] ${(m.reaction || {}).emoji || ''}` };
     const body = ((T[m.type] || (() => `[${m.type || 'mensagem'}] (abra o WhatsApp para ver)`))() || `[${m.type}]`).slice(0, 4096);
     const at = m.timestamp && /^\d+$/.test(m.timestamp) ? new Date(Number(m.timestamp) * 1000).toISOString() : D.now();
     D.tx(() => {
@@ -412,5 +430,5 @@ function register(on) {
 }
 
 // Peças usadas pelo funcionário IA (server/agent.js)
-const internals = { graph, sendWhatsApp, secretsOf, addMsg, event, windowOpen, preview, digits, matchCustomer, notify, managers, activeMember, warnNew };
+const internals = { graph, sendWhatsApp, sendWhatsAppOptions, secretsOf, addMsg, event, windowOpen, preview, digits, matchCustomer, notify, managers, activeMember, warnNew };
 module.exports = { register, webhook, summary, report, today, ORIGINS, STATUS, internals };
