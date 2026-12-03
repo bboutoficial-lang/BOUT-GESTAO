@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.43.3] · 03/12/2026 · Celular sem zoom e sem cortes
+### Corrigido
+- **Celular (app, login e páginas públicas)**: tocar num campo não dá mais zoom no iPhone (campos com 16 px no celular e no tablet). Toque duplo não amplia a tela e a escala fica travada no tamanho certo.
+- **Barra do topo no celular**: saíram o "+" (já está em "Ações", na barra de baixo) e o nome da tela (já aparece grande na página), que ficavam cortados ("Atendi…"). Os ícones ficam alinhados à direita.
+- Endereços longos (ex.: webhook do WhatsApp em Atendimento › Configurar) quebram a linha em vez de sair da tela.
 ## [0.43.2] · 03/12/2026 · Modelos da Meta não ficam mais presos em "Em análise"
 ### Corrigido
 - **Funcionário IA › Modelos de mensagem da Meta**: um modelo que não existe na conta do WhatsApp na Meta (envio que não chegou lá ou modelo apagado) ficava para sempre como "Em análise" e o botão "Enviar para aprovação" pulava ele. Agora "Atualizar situação" mostra "Verificar · Não encontrado na conta do WhatsApp na Meta" e "Enviar para aprovação" confere com a Meta antes e reenvia só o que falta.

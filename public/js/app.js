@@ -173,7 +173,7 @@ export function renderShell() {
         ${routeOk(routeBy('academia')) || routeOk(routeBy('live')) ? `<button class="icon-btn" id="tvBtn" aria-label="BOUT TV: cursos e lives" title="BOUT TV: cursos e lives">${icon('monitor')}${b.liveNow ? '<span class="dot" title="Live acontecendo agora"></span>' : ''}</button>` : ''}
         <button class="search-btn" id="searchBtn" aria-label="Buscar (Ctrl+K)">${icon('search')}<span>Buscar ou ir para…</span><kbd>${/Mac|iPhone|iPad/.test(navigator.platform) ? '⌘' : 'Ctrl'} K</kbd></button>
         ${routeOk(routeBy('ia')) ? `<a class="icon-btn" href="#/ia" aria-label="Pergunte à BOUT IA" title="Pergunte à BOUT IA">${icon('sparkles')}</a>` : ''}
-        ${quickActions().length ? `<button class="icon-btn" id="qaBtn" aria-label="Ações rápidas" title="Ações rápidas">${icon('plus')}</button>` : ''}
+        ${quickActions().length ? `<button class="icon-btn qa-top" id="qaBtn" aria-label="Ações rápidas" title="Ações rápidas">${icon('plus')}</button>` : ''}
         <button class="icon-btn" id="bellBtn" aria-label="Notificações">${icon('bell')}${b.unread ? `<span class="dot">${b.unread > 9 ? '9+' : b.unread}</span>` : ''}</button>
         <button class="avatar" id="meBtn" aria-label="Sua conta">${esc(initials(b.user.name))}</button>
       </header>

@@ -4,8 +4,11 @@
 @media (prefers-color-scheme:dark){:root{--bg:#0e0e10;--card:#17171a;--fg:#f4f4f5;--muted:#a1a1aa;--line:#2a2a30;--soft:#202025}}
 *{box-sizing:border-box}
 html,body{margin:0}
+html{-webkit-text-size-adjust:100%;touch-action:manipulation}
 body{background:var(--bg);color:var(--fg);font:15px/1.5 var(--font);-webkit-font-smoothing:antialiased}
 button,input,textarea,select{font:inherit;color:inherit}
+/* Celular: campo com menos de 16 px faz o iPhone dar zoom ao tocar */
+@media (max-width:900px),(pointer:coarse){input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=color]):not([type=file]),select,textarea{font-size:16px!important}}
 .ag{max-width:760px;margin:0 auto;padding:28px 16px 24px}
 .ag-head{display:flex;align-items:center;gap:14px;margin-bottom:6px}
 .ag-head img{width:56px;height:56px;border-radius:14px;object-fit:contain;background:var(--card);border:1px solid var(--line)}
