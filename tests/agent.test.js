@@ -38,6 +38,7 @@ async function anthropic(req, r) {
     : rounds === 1 ? tool('encerrar_atendimento', { resumo: `Corte em ${AI.day} às 10:00, R$ 50,00` }) : say('Prontinho, Ana! Seu horário está marcado.');
   if (/pessoa/i.test(text)) return rounds === 0 ? tool('passar_para_equipe', { motivo: 'Cliente pediu uma pessoa' }) : say('Vou chamar alguém da equipe para te ajudar.');
   if (/menu/i.test(text)) return rounds === 0 ? tool('mostrar_opcoes', { pergunta: 'Como posso te ajudar?', opcoes: ['Agendar apresentação', 'Planos e preços', 'Falar com uma pessoa'] }) : say('Olá! Sou a Bia, assistente virtual.');
+  if (/só opções/i.test(text)) return rounds === 0 ? tool('mostrar_opcoes', { pergunta: 'Como posso te ajudar?', opcoes: ['Agendar', 'Preços'] }) : say('');
   if (/horários\?/i.test(text)) return rounds === 0 ? tool('mostrar_opcoes', { pergunta: 'Qual fica melhor?', opcoes: ['Sex 04/12 às 08:30', 'Sex 04/12 às 09:00', 'Sex 04/12 às 09:30', 'Seg 07/12 às 10:00', 'Apresentação completa do sistema com a equipe'] }) : say('Tenho estes horários livres.');
   if (/pensar/i.test(text)) return rounds === 0 ? tool('agendar_retorno', { dias: 2, assunto: 'o corte' }) : say('Combinado! Te chamo em dois dias.');
   return say('Olá! Sou a Bia, assistente virtual.');
@@ -148,6 +149,11 @@ test('questionário: menu configurável, opções em botões/lista no WhatsApp e
   // Testar sem risco devolve as opções para tocar
   const t = await own.post('/agent/test', { messages: [{ role: 'user', content: 'me mostra o menu' }] });
   assert.equal(t.status, 200); assert.deepEqual(t.data.options, ['Agendar apresentação', 'Planos e preços', 'Falar com uma pessoa']); assert.match(t.data.reply, /Como posso te ajudar\?$/);
+  // IA manda só as opções na primeira resposta: a apresentação entra antes; depois, não
+  const t1 = await own.post('/agent/test', { messages: [{ role: 'user', content: 'só opções' }] });
+  assert.equal(t1.data.reply, 'Olá! Sou Bia, assistente virtual da Studio AG.\n\nComo posso te ajudar?');
+  const t2 = await own.post('/agent/test', { messages: [{ role: 'user', content: 'oi' }, { role: 'assistant', content: 'Olá!' }, { role: 'user', content: 'só opções' }] });
+  assert.equal(t2.data.reply, 'Como posso te ajudar?');
   await waitFor(async () => { const x = await convOf(P); return x && aiMsgs(x).length >= 3 && x; });
 });
 

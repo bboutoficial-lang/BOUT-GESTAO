@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.41.8] · 03/12/2026 · Apresentação garantida antes do menu
+### Corrigido
+- Quando a IA mandava só o menu na primeira resposta, o cliente não via a apresentação. Agora o BOUT coloca a apresentação ("Olá! Sou ..., assistente virtual da ...") antes do menu na primeira resposta da conversa, também no "Testar sem risco".
 ## [0.41.7] · 03/12/2026 · Funcionário IA se apresenta antes do menu
 ### Alterado
 - Na primeira mensagem, o Funcionário IA se apresenta ("Olá! Sou a ..., assistente virtual da ...") e logo abaixo vem o menu de atendimento para tocar; antes podia mandar só a pergunta do menu.

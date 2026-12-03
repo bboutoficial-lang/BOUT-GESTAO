@@ -48,6 +48,8 @@ const DEF = { enabled: 0, name: 'Assistente', tone: 'friendly', knowledge: null,
 const settingsOf = cid => ({ ...DEF, ...(D.get('SELECT * FROM agent_settings WHERE company_id=?', cid) || {}) });
 const menuOf = s => String(s.menu || '').split('\n').map(x => x.trim()).filter(Boolean).slice(0, 10);
 // Pergunta + opções numeradas: é o que fica no histórico (a IA lembra o que ofereceu) e o texto de reserva se o WhatsApp recusar os botões
+// Primeira resposta com opções e sem texto: a apresentação vai antes da pergunta (a IA costuma mandar só as opções)
+const introIf = (e, text, first) => (text || !first || !e.options ? text : `Olá! Sou ${e.s.name}, assistente virtual da ${e.co.name}.`);
 const withOptions = (text, o) => `${text}\n${o.options.map((x, i) => `${i + 1}. ${x}`).join('\n')}`;
 const channelOf = cid => D.get("SELECT * FROM ibx_channels WHERE company_id=? AND archived_at IS NULL AND status='active' ORDER BY created_at LIMIT 1", cid);
 function activeFor(cid) {
@@ -251,7 +253,8 @@ async function respond(cid, convId) {
   catch (x) { act(cid, c.id, 'error', x.message); return handoff(cid, c, 'não conseguiu responder agora'); }
   c = convRow(cid, convId); if (!c || c.ai_paused) return;      // uma pessoa assumiu enquanto a IA pensava
   if (needCredit) { if (!ai.spendAgent(cid, out.tin, out.tout)) return handoff(cid, c, 'os créditos da BOUT IA deste mês acabaram'); D.run('UPDATE ibx_conversations SET ai_day=? WHERE id=?', day, c.id); }
-  const text = out.text || (e.handed ? 'Vou chamar uma pessoa da nossa equipe para te ajudar. Já já alguém responde por aqui.' : '');
+  const firstReply = !D.get("SELECT 1 FROM ibx_messages WHERE conversation_id=? AND direction='out' AND by_ai=1", c.id);
+  const text = introIf(e, out.text, firstReply) || (e.handed ? 'Vou chamar uma pessoa da nossa equipe para te ajudar. Já já alguém responde por aqui.' : '');
   const q = !e.handed && !e.ended && e.options;
   if (q) {
     // Pergunta com opções: o texto da IA vem antes; se não couber numa mensagem com botões (1024 letras), vai separado
@@ -482,9 +485,10 @@ function register(on) {
     if (ai.credits(cid).left <= 0) fail(402, 'Os créditos da BOUT IA deste mês acabaram.');
     const e = { cid, conv: { id: null, contact_name: 'Cliente (teste)', contact_handle: null }, s: settingsOf(cid), co: D.get('SELECT name FROM companies WHERE id=?', cid), mods: companyModules(cid).active,
       customerId: null, dry: true, booked: [], ended: null, handed: null, followup: null, options: null };
+    const first = !msgs.some(m => m.role === 'assistant');        // antes: think acrescenta as rodadas de ferramenta
     const out = await think(e, msgs);
     if (!ai.spendAgent(cid, out.tin, out.tout)) fail(402, 'Os créditos da BOUT IA deste mês acabaram.');
-    const text = out.text || (e.handed ? 'Vou chamar uma pessoa da nossa equipe para te ajudar. Já já alguém responde por aqui.' : ''), q = !e.handed && !e.ended && e.options;
+    const text = introIf(e, out.text, first) || (e.handed ? 'Vou chamar uma pessoa da nossa equipe para te ajudar. Já já alguém responde por aqui.' : ''), q = !e.handed && !e.ended && e.options;
     return { reply: q ? (text ? `${text}\n\n${q.question}` : q.question) : text, options: q ? q.options : [],
       flags: { handoff: e.handed, summary: e.ended, followup: e.followup ? { em: br(e.followup.at), assunto: e.followup.topic } : null }, credits: ai.credits(cid) };
   });
