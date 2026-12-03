@@ -630,7 +630,7 @@ on('POST', '/notifications/read', async (ctx, req) => {
 
 /* ================= dashboard ================= */
 const CARD_IDS = ['customers_total', 'customers_new', 'tasks_open', 'tasks_overdue', 'tasks_done', 'customers_chart', 'tasks_priority', 'tasks_upcoming', 'recommendations',
-  'revenue', 'net_profit', 'margin', 'cash_flow', 'sales', 'goals', 'conversion', 'payables', 'receivables', 'appointments', 'followups', 'kpis', 'stock_low', 'service_orders', 'projects', 'people', 'pet', 'restaurant', 'health', 'marketing', 'barber', 'consulting'];
+  'revenue', 'net_profit', 'margin', 'cash_flow', 'sales', 'goals', 'conversion', 'payables', 'receivables', 'appointments', 'followups', 'kpis', 'stock_low', 'service_orders', 'projects', 'people', 'pet', 'restaurant', 'health', 'marketing', 'barber', 'consulting', 'documents'];
 
 function period(q) {
   const parse = v => (/^\d{4}-\d{2}-\d{2}$/.test(v || '') ? v : null);
@@ -689,6 +689,7 @@ on('GET', '/dashboard', (ctx, req) => {
   if (can(ctx, 'restaurant.view')) out.data.restaurant = require('./restaurant').summary(ctx);
   if (can(ctx, 'health.view')) out.data.health = require('./health').summary(ctx);
   if (can(ctx, 'marketing.view')) out.data.marketing = require('./marketing').summary(ctx);
+  if (can(ctx, 'documents.view')) out.data.documents = require('./documents').summary(ctx);
   if (can(ctx, 'consulting.view')) out.data.consulting = require('./consulting').summary(ctx);
   if (can(ctx, 'projects.view')) out.data.projects = require('./projects').dashboardData(ctx);
   if (can(ctx, 'operations.view')) out.data.operations = require('./operations').dashboardData(ctx);
@@ -711,6 +712,8 @@ on('GET', '/dashboard', (ctx, req) => {
   const dhl = out.data.health;
   if (dhl && dhl.to_register) rec.push({ tone: 'warning', title: `${dhl.to_register} atendimento${dhl.to_register > 1 ? 's' : ''} da clínica sem registro`, body: 'Registre a sessão ou a falta para manter pacotes, repasses e indicadores corretos.', link: '#/saude?aba=registrar' });
   if (dhl && dhl.returns_late) rec.push({ tone: 'warning', title: `${dhl.returns_late} retorno${dhl.returns_late > 1 ? 's' : ''} de paciente atrasado${dhl.returns_late > 1 ? 's' : ''}`, body: 'Entre em contato e agende.', link: '#/saude?aba=retornos' });
+  const ddc = out.data.documents;
+  if (ddc && ddc.late) rec.push({ tone: 'warning', title: `${ddc.late} documento${ddc.late > 1 ? 's' : ''} com prazo vencido`, body: 'Renove, assine ou cancele para manter os documentos em dia.', link: '#/documentos?prazo=late' });
   const dcs = out.data.consulting;
   if (dcs && dcs.unread) rec.push({ tone: 'accent', title: `${dcs.unread} mensage${dcs.unread > 1 ? 'ns' : 'm'} da consultoria BOUT`, body: 'Os consultores responderam. Veja na central de consultoria.', link: '#/consultoria?aba=mensagens' });
   if (dcs && dcs.actions_late) rec.push({ tone: 'warning', title: `${dcs.actions_late} aç${dcs.actions_late > 1 ? 'ões' : 'ão'} do plano da consultoria atrasada${dcs.actions_late > 1 ? 's' : ''}`, body: 'Atualize o andamento ou combine novo prazo com o consultor.', link: '#/consultoria?aba=acoes' });
@@ -788,6 +791,7 @@ require('./health').register(on);
 require('./health-clinical').register(on);
 require('./marketing').register(on);
 require('./consulting').register(on);
+require('./documents').register(on);
 
 /* ================= despacho ================= */
 async function handle(req, res, p) {

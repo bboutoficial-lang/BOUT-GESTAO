@@ -260,6 +260,10 @@ const TOOLS = [
         .map(p => ({ ...p, canal: Mk.CHANNELS[p.channel], situacao: Mk.PSTATUS[p.status], channel: undefined, status: undefined }));
       return { de, ate, total: Mk.sumAll(camps), campanhas: camps.filter(c => c.spend_cents || c.leads || c.sales || c.revenue_cents || c.situacao === 'active'), ltv: Mk.ltv(ctx), publicacoes: posts };
     } },
+  { name: 'documentos', perm: 'documents.view',
+    description: 'Documentos (BOUT Documents): rascunhos, enviados aguardando assinatura, documentos com prazo vencido e os que vencem nos próximos 30 dias (número, título, tipo e prazo). Não inclui o texto dos documentos.',
+    input_schema: { type: 'object', properties: {} },
+    run(ctx) { const s = require('./documents').summary(ctx); return { rascunhos: s.drafts, aguardando_assinatura: s.awaiting, prazo_vencido: s.late, vencem_em_30_dias: s.soon.map(d => ({ numero: d.number, titulo: d.title, tipo: d.kind_label, prazo: d.due_date })) }; } },
   { name: 'consultoria', perm: 'consulting.view',
     description: 'Consultoria BOUT (BOUT Consulting): consultorias incluídas no plano e quantas já foram usadas no período, próxima reunião, pedidos aguardando agendamento, metas (progresso, atrasadas), planos de ação (abertos, atrasados, % concluído), entregas e o último diagnóstico publicado (notas de 0 a 10 por área). Não inclui o texto das atas nem das mensagens.',
     input_schema: { type: 'object', properties: { de: { type: 'string', description: 'AAAA-MM-DD' }, ate: { type: 'string', description: 'AAAA-MM-DD' } } },
@@ -288,7 +292,7 @@ const TOOLS = [
     input_schema: { type: 'object', properties: { expressao: { type: 'string', description: 'Ex.: (1500-900)/1500*100' } }, required: ['expressao'] },
     run(ctx, i) { return { expressao: i.expressao, resultado: calc(i.expressao) }; } },
 ];
-const MODULE_OF = { 'customers.view': 'customers', 'tasks.view': 'tasks', 'my_day.view': 'my_day', 'finance.view': 'finance', 'schedule.view': 'schedule', 'crm.view': 'crm', 'stock.view': 'stock', 'pdv.manage': 'pdv', 'operations.view': 'operations', 'projects.view': 'projects', 'people.view': 'people', 'pet.view': 'pet', 'barber.view': 'barber', 'restaurant.view': 'restaurant', 'health.finance': 'health', 'marketing.view': 'marketing', 'consulting.view': 'consulting' };
+const MODULE_OF = { 'customers.view': 'customers', 'tasks.view': 'tasks', 'my_day.view': 'my_day', 'finance.view': 'finance', 'schedule.view': 'schedule', 'crm.view': 'crm', 'stock.view': 'stock', 'pdv.manage': 'pdv', 'operations.view': 'operations', 'projects.view': 'projects', 'people.view': 'people', 'pet.view': 'pet', 'barber.view': 'barber', 'restaurant.view': 'restaurant', 'health.finance': 'health', 'marketing.view': 'marketing', 'consulting.view': 'consulting', 'documents.view': 'documents' };
 const toolsFor = ctx => TOOLS.filter(t => !t.perm || (can(ctx, t.perm) && ctx.modules.active.has(MODULE_OF[t.perm])));
 
 function systemPrompt(ctx, tools) {

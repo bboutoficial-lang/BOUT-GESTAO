@@ -234,3 +234,11 @@ Todo texto clínico fica em colunas `*_enc` (AES-256-GCM, chave derivada de `APP
 | `cns_actions` | `company_id` | Planos de ação 5W2H: custo em centavos, meta e reunião de origem, `task_id` da tarefa criada |
 | `cns_deliverables` | `company_id` | Entregas do consultor: tipo, link e/ou conteúdo, reunião, recebimento |
 | `cns_messages` | `company_id` | Mensagens empresa ↔ equipe BOUT (`from_bout`), lida pelo outro lado |
+
+## BOUT Documents (migration 024)
+| Tabela | Escopo | Conteúdo |
+|---|---|---|
+| `doc_templates` | `company_id` | Modelos com tipo e texto com variáveis `{{...}}` |
+| `doc_documents` | `company_id` | Documento numerado por empresa: tipo, situação, cliente, modelo, prazo, valor em centavos, restrito, versão atual, envio, assinatura registrada (data e quem/como), cancelamento |
+| `doc_versions` | `company_id` | Texto de cada versão (nunca alterado), nota do que mudou, autor |
+| `doc_files` | `company_id` | Arquivos em base64 (até 3 MB), categoria, vencimento, restrito, documento ligado |

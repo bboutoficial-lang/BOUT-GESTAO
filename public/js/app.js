@@ -22,6 +22,7 @@ export const ROUTES = [
   { path: 'os', title: 'Ordens de serviço', icon: 'wrench', module: 'operations', perm: 'operations.view', load: () => import('./pages/os.js') },
   { path: 'estoque', title: 'Estoque', icon: 'package', module: 'stock', perm: 'stock.view', load: () => import('./pages/estoque.js') },
   { path: 'financeiro', title: 'Financeiro', icon: 'wallet', module: 'finance', perm: 'finance.view', load: () => import('./pages/financeiro.js') },
+  { path: 'documentos', title: 'Documentos', icon: 'file-text', module: 'documents', perm: 'documents.view', load: () => import('./pages/documentos.js') },
   { path: 'consultoria', title: 'Consultoria', icon: 'handshake', module: 'consulting', perm: 'consulting.view', load: () => import('./pages/consultoria.js') },
   { path: 'ia', title: 'BOUT IA', icon: 'sparkles', module: 'intelligence', perm: 'ai.use', load: () => import('./pages/ia.js') },
   { path: 'modulos', title: 'Módulos', icon: 'grid', fixed: true, load: () => import('./pages/modulos.js') },
@@ -30,7 +31,7 @@ export const ROUTES = [
   { path: 'admin', title: 'Painel BOUT', icon: 'shield', admin: true, load: () => import('./pages/admin.js') },
   { path: 'consultoria-bout', title: 'Consultoria BOUT', icon: 'handshake', admin: true, load: () => import('./pages/consultoria.js') },
 ];
-const MAIN_NAV = ['inicio', 'meu-dia', 'agenda', 'clientes', 'crm', 'tarefas', 'projetos', 'marketing', 'os', 'saude', 'barbearia', 'pet', 'restaurante', 'pessoas', 'pdv', 'estoque', 'financeiro', 'consultoria', 'ia'];
+const MAIN_NAV = ['inicio', 'meu-dia', 'agenda', 'clientes', 'crm', 'tarefas', 'projetos', 'marketing', 'os', 'saude', 'barbearia', 'pet', 'restaurante', 'pessoas', 'pdv', 'estoque', 'financeiro', 'documentos', 'consultoria', 'ia'];
 
 export const S = { boot: null };
 let root, cleanup = null, renderSeq = 0;
@@ -332,6 +333,7 @@ function quickActions() {
   if (moduleActive('pdv') && can('pdv.sell')) L.push({ k: 'sale', t: 'Nova venda (PDV)', ic: 'scan-barcode', run: () => { location.hash = '#/pdv'; } });
   if (moduleActive('projects') && can('projects.manage')) L.push({ k: 'project', t: 'Novo projeto', ic: 'folder-kanban', run: async () => (await import('./pages/projetos.js')).openProjectForm(API, null, () => { location.hash = '#/projetos'; }) });
   if (moduleActive('people') && can('people.manage')) L.push({ k: 'employee', t: 'Cadastrar colaborador', ic: 'id-card', run: async () => (await import('./pages/pessoas.js')).openEmployee(API, null, () => { location.hash = '#/pessoas'; }) });
+  if (moduleActive('documents') && can('documents.manage')) L.push({ k: 'doc', t: 'Novo documento', ic: 'file-text', run: () => { location.hash = '#/documentos?novo=1'; } });
   if (moduleActive('consulting') && can('consulting.manage')) L.push({ k: 'cns', t: 'Pedir reunião com o consultor', ic: 'handshake', run: () => { location.hash = '#/consultoria?novo=1'; } });
   if (moduleActive('barber') && can('barber.operate')) L.push({ k: 'brb', t: 'Novo atendimento na barbearia', ic: 'scissors', run: () => { location.hash = '#/barbearia?novo=1'; } });
   if (moduleActive('pet') && can('pet.manage')) L.push({ k: 'pet', t: 'Novo atendimento pet', ic: 'paw-print', run: () => { location.hash = '#/pet?novo=1'; } });

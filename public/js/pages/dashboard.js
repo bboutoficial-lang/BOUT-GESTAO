@@ -34,6 +34,7 @@ const CARDS = {
   restaurant: { t: 'Restaurante hoje', ic: 'utensils', size: 1, module: 'restaurant', moduleName: 'BOUT Restaurant', fperm: 'restaurant.view' },
   health: { t: 'Clínica', ic: 'heart-pulse', size: 1, module: 'health', moduleName: 'BOUT Health', fperm: 'health.view' },
   marketing: { t: 'Marketing', ic: 'megaphone', size: 1, module: 'marketing', moduleName: 'BOUT Marketing', fperm: 'marketing.view' },
+  documents: { t: 'Documentos', ic: 'file-text', size: 2, module: 'documents', moduleName: 'BOUT Documents', fperm: 'documents.view' },
   consulting: { t: 'Consultoria BOUT', ic: 'handshake', size: 1, module: 'consulting', moduleName: 'BOUT Consulting', fperm: 'consulting.view' },
   service_orders: { t: 'Ordens de serviço', ic: 'wrench', size: 2, module: 'operations', moduleName: 'BOUT Operations', fperm: 'operations.view' },
   stock_low: { t: 'Estoque abaixo do mínimo', ic: 'package', size: 2, module: 'stock', moduleName: 'BOUT Stock', fperm: 'stock.view' },
@@ -64,7 +65,7 @@ export default async function render({ root, app }) {
   const finOn = moduleActive('finance') && can('finance.view');
   const schOn = moduleActive('schedule') && can('schedule.view');
   const crmOn = moduleActive('crm') && can('crm.view'), stkOn = moduleActive('stock') && can('stock.view');
-  const defaults = [...(schOn ? ['appointments'] : []), ...(crmOn ? ['sales', 'conversion', 'followups'] : []), ...(finOn ? ['revenue', 'net_profit', 'payables', 'receivables', 'cash_flow'] : []), ...(stkOn ? ['stock_low'] : []), ...(moduleActive('operations') && can('operations.view') ? ['service_orders'] : []), ...(moduleActive('projects') && can('projects.view') ? ['projects'] : []), ...(moduleActive('people') && can('people.view') ? ['people'] : []), ...(moduleActive('barber') && can('barber.view') ? ['barber'] : []), ...(moduleActive('pet') && can('pet.view') ? ['pet'] : []), ...(moduleActive('restaurant') && can('restaurant.view') ? ['restaurant'] : []), ...(moduleActive('health') && can('health.view') ? ['health'] : []), ...(moduleActive('marketing') && can('marketing.view') ? ['marketing'] : []), ...(moduleActive('consulting') && can('consulting.view') ? ['consulting'] : []), ...DEFAULT];
+  const defaults = [...(schOn ? ['appointments'] : []), ...(crmOn ? ['sales', 'conversion', 'followups'] : []), ...(finOn ? ['revenue', 'net_profit', 'payables', 'receivables', 'cash_flow'] : []), ...(stkOn ? ['stock_low'] : []), ...(moduleActive('operations') && can('operations.view') ? ['service_orders'] : []), ...(moduleActive('projects') && can('projects.view') ? ['projects'] : []), ...(moduleActive('people') && can('people.view') ? ['people'] : []), ...(moduleActive('barber') && can('barber.view') ? ['barber'] : []), ...(moduleActive('pet') && can('pet.view') ? ['pet'] : []), ...(moduleActive('restaurant') && can('restaurant.view') ? ['restaurant'] : []), ...(moduleActive('health') && can('health.view') ? ['health'] : []), ...(moduleActive('marketing') && can('marketing.view') ? ['marketing'] : []), ...(moduleActive('documents') && can('documents.view') ? ['documents'] : []), ...(moduleActive('consulting') && can('consulting.view') ? ['consulting'] : []), ...DEFAULT];
   const cards = () => (pref.cards && pref.cards.length ? pref.cards : defaults).filter(visible);
   const save = async () => { try { S.boot.prefs.dashboard = await put('/preferences/dashboard', { cards: pref.cards || [], preset: pref.preset }); } catch (e) { toastError(e); } };
   const hour = new Date().getHours();
@@ -151,6 +152,12 @@ export default async function render({ root, app }) {
       case 'marketing': {
         const K = D.marketing;
         return kpi(c, `<span class="num">${K.week}</span>`, `<span>publicação(ões) nos próximos 7 dias${K.review ? ` · ${K.review} em aprovação` : ''}${K.late ? ` · <span class="dn">${K.late} atrasada(s)</span>` : ''} · ${K.active_campaigns} campanha(s) ativa(s)</span>`);
+      }
+      case 'documents': {
+        const K = D.documents, br = d => `${d.slice(8, 10)}/${d.slice(5, 7)}`;
+        return `<div class="card-h">${icon(c.ic)}<h3>${esc(c.t)}</h3>${K.late ? `<span class="badge destructive">${K.late} vencido${K.late > 1 ? 's' : ''}</span>` : ''}<a class="hint" href="#/documentos">ver todos</a></div>
+          <div class="chips" style="margin-bottom:8px"><span class="badge neutral">${K.drafts} rascunho${K.drafts === 1 ? '' : 's'}</span><span class="badge warning">${K.awaiting} aguardando assinatura</span></div>
+          ${K.soon.length ? `<div class="list">${K.soon.map(d => `<a href="#/documentos?id=${d.id}"><span class="t1">nº ${d.number} · ${esc(d.title)}</span><span class="hint">${esc(d.kind_label)}</span><b class="num">${br(d.due_date)}</b></a>`).join('')}</div>` : empty('file-text', 'Nenhum prazo nos próximos 30 dias')}`;
       }
       case 'consulting': {
         const K = D.consulting, n = K.next, dt = x => `${x.slice(8, 10)}/${x.slice(5, 7)} às ${x.slice(11, 16)}`;

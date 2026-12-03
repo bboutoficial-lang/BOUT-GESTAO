@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.21.0] · 03/12/2026 · BOUT Documents
+### Adicionado
+- Módulo **BOUT Documents** (`#/documentos`, plano ESSENTIAL, categoria Gestão). Migration `024_documents`; permissões `documents.view` (gestor, comercial, financeiro, recepção e marketing), `documents.manage` (gestor, comercial e financeiro) e `documents.restricted` (dono e administrador).
+- **Documentos numerados**: contratos, propostas, orçamentos, comprovantes e documentos da empresa, com cliente, valor e prazo (validade, vencimento ou renovação); situação rascunho → enviado → assinado ou cancelado.
+- **Controle de versões**: cada alteração do texto cria uma versão nova, com autor, data e "o que mudou"; as versões antigas não mudam e podem ser abertas e exportadas. Assinado ou cancelado não muda mais (dá para duplicar).
+- **Modelos reutilizáveis** com variáveis (`{{cliente.nome}}`, `{{cliente.documento}}`, `{{empresa.cnpj}}`, `{{documento.valor}}`, `{{documento.prazo}}`, `{{data.hoje}}`…). O que não estiver cadastrado vira uma linha em branco para preencher; nada é inventado.
+- **Restritos**: só quem criou e quem tem `documents.restricted` veem.
+- **Arquivos** (PDF, fotos, Word, Excel e texto, até 3 MB) soltos ou ligados ao documento, com categoria e vencimento.
+- **Exportação em PDF** pelo navegador, com cabeçalho da empresa e campos de assinatura em contratos e propostas.
+- **Assinatura eletrônica**: integração futura, ainda não conectada. A tela avisa e a assinatura é registrada à mão (quem assinou, como e quando).
+- Card "Documentos" no Início (rascunhos, aguardando assinatura, vencidos e prazos dos próximos 30 dias), recomendação de prazo vencido, ação rápida "Novo documento" e ferramenta `documentos` na BOUT IA (sem o texto dos documentos).
+
 ## [0.20.0] · 02/12/2026 · BOUT Consulting
 ### Adicionado
 - Módulo **BOUT Consulting** (`#/consultoria`, incluso desde o BOUT START, categoria Serviços). Migration `023_consulting`; permissões `consulting.view` (gestor, comercial, financeiro e marketing) e `consulting.manage` (gestor; dono e administrador têm tudo).
