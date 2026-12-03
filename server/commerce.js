@@ -4,7 +4,8 @@
 // venda e lucro real (custo médio do estoque), expedição, cancelamentos e devoluções; precificação; ranking e relatórios.
 // Cadastro manual e importação por planilha. Sincronização real só com o Mercado Livre e só depois da autorização da
 // conta do vendedor (OAuth oficial com o app da BOUT: ML_CLIENT_ID/ML_CLIENT_SECRET) e com a Shopee (commerce-shopee.js,
-// SHOPEE_PARTNER_ID/SHOPEE_PARTNER_KEY). Amazon, TikTok Shop e lojas próprias: manual/planilha — nada de sincronização simulada.
+// SHOPEE_PARTNER_ID/SHOPEE_PARTNER_KEY) e com a Amazon (commerce-amazon.js, AMAZON_APP_ID/AMAZON_CLIENT_ID/AMAZON_CLIENT_SECRET).
+// TikTok Shop e lojas próprias: manual/planilha — nada de sincronização simulada.
 const crypto = require('crypto');
 const D = require('./db');
 const { fail, readJson, ipOf, send, rateLimit, V, HttpError } = require('./http');
@@ -75,7 +76,7 @@ const c100 = v => Math.round((Number(v) || 0) * 100);
 function chanOf(ctx, id, { archived = false } = {}) {
   const c = D.get(`SELECT * FROM cm_channels WHERE id=? AND company_id=?${archived ? '' : ' AND archived_at IS NULL'}`, id, ctx.company.id); if (!c) fail(400, 'Canal inválido'); return c;
 }
-const INTEGRATED = { mercadolivre: () => ML.configured(), shopee: () => require('./commerce-shopee').configured() };
+const INTEGRATED = { mercadolivre: () => ML.configured(), shopee: () => require('./commerce-shopee').configured(), amazon: () => require('./commerce-amazon').configured() };
 const pubChannel = c => ({ id: c.id, kind: c.kind, kind_label: KINDS[c.kind], name: c.name, commission_bp: c.commission_bp, fixed_fee_cents: c.fixed_fee_cents, tax_bp: c.tax_bp, payout_days: c.payout_days,
   integration: INTEGRATED[c.kind] ? { available: true, configured: INTEGRATED[c.kind](), connected: !!c.token_enc, account: c.ext_account, status: c.sync_status, last_sync_at: c.last_sync_at, last_error: c.last_error } : { available: false },
   archived_at: c.archived_at });
@@ -302,7 +303,7 @@ async function syncML(ctx, ch) {
 }
 // Rotina automática (jobs.js): sincroniza contas conectadas de empresas com o módulo ativo
 async function syncAll() {
-  const sp = await require('./commerce-shopee').syncAll();
+  const sp = (await require('./commerce-shopee').syncAll()) + ' · ' + (await require('./commerce-amazon').syncAll());
   if (!ML.configured()) return 'Mercado Livre não configurado · ' + sp;
   let n = 0;
   for (const ch of D.all("SELECT * FROM cm_channels WHERE kind='mercadolivre' AND token_enc IS NOT NULL AND archived_at IS NULL")) {
@@ -315,6 +316,7 @@ async function syncAll() {
 // Retorno do Mercado Livre depois que o vendedor autoriza (rota pública, validada pelo "state")
 async function publicApi(req, res, p) {
   if (p === '/api/public/commerce/shopee/callback' && req.method === 'GET') return require('./commerce-shopee').callback(req, res);
+  if (p === '/api/public/commerce/amazon/callback' && req.method === 'GET') return require('./commerce-amazon').callback(req, res);
   if (p !== '/api/public/commerce/ml/callback' || req.method !== 'GET') return send(res, 404, { erro: 'Não encontrado' });
   rateLimit('cmml:' + ipOf(req), 30, 6e4);
   const q = qs(req), back = (k, v) => { res.writeHead(302, { location: `/entrar#/vendas-online?aba=canais&${k}=${encodeURIComponent(v)}` }); res.end(); };
@@ -341,10 +343,12 @@ async function publicApi(req, res, p) {
 /* ---------- rotas ---------- */
 function register(on) {
   require('./commerce-ml').register(on, { ML, accessToken, chanOf, LOG });
-  require('./commerce-shopee').register(on, { tokensOf, saveTokens, chanOf, LOG, NEXT, transition, buildOrder, insertOrder, walk });
+  const internals = { tokensOf, saveTokens, chanOf, LOG, NEXT, transition, buildOrder, insertOrder, walk };
+  require('./commerce-shopee').register(on, internals);
+  require('./commerce-amazon').register(on, internals);
   on('GET', '/commerce/setup', ctx => {
     need(ctx, 'commerce.view'); const cid = ctx.company.id;
-    return { kinds: KINDS, status: STATUS, listing_status: LSTATUS, ml_configured: ML.configured(), shopee_configured: require('./commerce-shopee').configured(), finance: ctx.modules.active.has('finance'),
+    return { kinds: KINDS, status: STATUS, listing_status: LSTATUS, ml_configured: ML.configured(), shopee_configured: require('./commerce-shopee').configured(), amazon_configured: require('./commerce-amazon').configured(), finance: ctx.modules.active.has('finance'),
       channels: D.all('SELECT * FROM cm_channels WHERE company_id=? ORDER BY archived_at IS NOT NULL, name', cid).map(pubChannel),
       can: { manage: can(ctx, 'commerce.manage'), settings: can(ctx, 'commerce.settings') } };
   });

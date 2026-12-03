@@ -62,6 +62,7 @@ Atualizado em 02/12/2026 (etapa 2 + ajuste do primeiro acesso).
 - [x] **Mercado Livre direto do BOUT** (03/12/2026): importar anúncios, publicar com fotos, atualizar preço/situação/estoque, estoque automático e perguntas. Aguarda `ML_CLIENT_ID`/`ML_CLIENT_SECRET` no Render. v0.34.0
 - [x] **Shopee direto do BOUT** (03/12/2026): conectar a loja, pedidos com taxas reais do repasse, importar anúncios, publicar com fotos, preço/situação/estoque e estoque automático. Aguarda `SHOPEE_PARTNER_ID`/`SHOPEE_PARTNER_KEY` no Render (app em open.shopee.com, redirect `https://boutbusiness.com.br/api/public/commerce/shopee/callback`).
 - [x] **Todos os módulos do catálogo prontos** (nenhum em desenvolvimento)
+- [x] **Amazon direto do BOUT** (03/12/2026): conectar a conta de vendedor, pedidos com taxas reais, importar anúncios, vender em produto do catálogo, preço/estoque e estoque automático (FBA só preço). Aguarda `AMAZON_APP_ID`/`AMAZON_CLIENT_ID`/`AMAZON_CLIENT_SECRET` (e `AMAZON_BETA=1` enquanto o app estiver em rascunho) no Render; redirect `https://boutbusiness.com.br/api/public/commerce/amazon/callback`.
 - [x] Rotinas automáticas: conciliação, mensalidades, fim de assinatura, lembretes, avisos de tarefas, backup diário, limpeza; deploy automático e `/healthz`
 
 \* Dependem de `RESEND_API_KEY` e `MAIL_FROM`. Sem isso, a tela informa que o envio não está configurado e os convites geram link para copiar.

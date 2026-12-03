@@ -183,7 +183,7 @@ function openListing(l, onSaved) {
     if (!l.external_id) { d.close(); return openPublish(l, onSaved); }
     busy(mb, true);
     const pf = pfOf(l.channel_id);
-    try { const r = await post(`/commerce/listings/${l.id}/${pf.slug}/push`, {}); toast(`Anúncio atualizado ${pf.on}${r.qty !== null ? ` · estoque ${r.qty}` : ''}`, { tone: 'success' }); d.close(); onSaved(); } catch (x) { toastError(x); busy(mb, false); }
+    try { const r = await post(`/commerce/listings/${l.id}/${pf.slug}/push`, {}); toast(`Anúncio atualizado ${pf.on}${r.qty !== null ? ` · estoque ${r.qty}` : ''}`, { tone: 'success' }); (r.warnings || []).forEach(w => toast(w, { tone: 'error' })); d.close(); onSaved(); } catch (x) { toastError(x); busy(mb, false); }
   };
   productPicker($('#lpr', d.el), p => { pid = p ? p.id : null; if (p && !f.price.value) f.price.value = moneyVal(p.price_cents); });
   f.onsubmit = async e => {
@@ -198,7 +198,9 @@ function openListing(l, onSaved) {
 }
 
 /* ---------- Mercado Livre e Shopee direto do BOUT ---------- */
-const PF = { mercadolivre: { slug: 'ml', label: 'Mercado Livre', on: 'no Mercado Livre', max: 6 }, shopee: { slug: 'shopee', label: 'Shopee', on: 'na Shopee', max: 9 } };
+const PF = { mercadolivre: { slug: 'ml', label: 'Mercado Livre', on: 'no Mercado Livre', art: 'o Mercado Livre', de: 'do Mercado Livre', acct: 'a conta do vendedor', max: 6 },
+  shopee: { slug: 'shopee', label: 'Shopee', on: 'na Shopee', art: 'a Shopee', de: 'da Shopee', acct: 'a sua loja', max: 9 },
+  amazon: { slug: 'amazon', label: 'Amazon', on: 'na Amazon', art: 'a Amazon', de: 'da Amazon', acct: 'a conta de vendedor' } };
 const pfOf = chId => { const c = S.channels.find(x => x.id === chId); return c ? PF[c.kind] : null; };
 const mlOn = chId => { const c = S.channels.find(x => x.id === chId); return !!(c && PF[c.kind] && c.integration.connected && !c.archived_at); };
 // foto reduzida no navegador (máx. 1200 px, JPEG) antes de enviar
@@ -212,8 +214,36 @@ function toJpeg(file) {
     img.src = url;
   });
 }
+// Amazon: vende num produto que já está no catálogo (busca por código de barras ou nome)
+function openPublishAmazon(l, onDone) {
+  const m = modal({ title: 'Vender na Amazon', size: 'lg', body: `<form id="paF" class="stack" novalidate>
+      <p class="hint"><b>${esc(l.title)}</b> · ${brl(l.price_cents)} · SKU ${esc(l.sku || '—')}. Na Amazon você vende num produto que já está no catálogo: busque pelo código de barras ou pelo nome. A quantidade é o saldo do estoque e passa a ser atualizada sozinha.</p>
+      <div style="display:flex;gap:8px"><input class="input" name="q" maxlength="120" value="${esc(l.title)}" placeholder="Código de barras (EAN) ou nome do produto"><button class="btn secondary" type="button" id="paB">${icon('search')}Buscar</button></div>
+      <div id="paR"></div>
+      <label class="field"><span>Condição</span><select class="select" name="condition">${opts([['new_new', 'Novo'], ['used_like_new', 'Usado · como novo'], ['used_very_good', 'Usado · muito bom'], ['used_good', 'Usado · bom'], ['used_acceptable', 'Usado · aceitável']], 'new_new')}</select></label>
+      <p class="hint">Produto que ainda não existe na Amazon: cadastre uma vez no Seller Central com o mesmo SKU e depois use "Importar anúncios". Preço, estoque e pedidos passam a vir pelo BOUT.</p>
+    </form>`, actions: '<button class="btn secondary" data-close>Cancelar</button><button class="btn primary" form="paF" id="paS">Vender na Amazon</button>' });
+  const f = $('#paF', m.el), res = $('#paR', m.el);
+  const search = async () => {
+    const btn = $('#paB', m.el); busy(btn, true);
+    try {
+      const r = await get(`/commerce/channels/${l.channel_id}/amazon/catalog?q=${encodeURIComponent(f.q.value.trim())}`);
+      res.innerHTML = r.rows.length ? `<div class="list">${r.rows.map((x, i) => `<label class="check"><input type="radio" name="asin" value="${esc(x.asin)}"${i ? '' : ' checked'}><span><span class="t1">${esc(x.title)}</span> <span class="hint">${esc([x.brand, 'ASIN ' + x.asin].filter(Boolean).join(' · '))}</span></span></label>`).join('')}</div>` : empty('search', 'Nada encontrado no catálogo da Amazon');
+    } catch (x) { toastError(x); } finally { busy(btn, false); }
+  };
+  $('#paB', m.el).onclick = search;
+  f.q.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); search(); } };
+  f.onsubmit = async e => {
+    e.preventDefault(); const asin = (f.querySelector('input[name="asin"]:checked') || {}).value;
+    if (!asin) return toast('Busque e escolha o produto do catálogo', { tone: 'error' });
+    const btn = $('#paS', m.el); busy(btn, true);
+    try { const r = await post(`/commerce/listings/${l.id}/amazon/publish`, { asin, condition: f.condition.value }); m.close(); toast('Oferta enviada à Amazon', { tone: 'success' }); (r.warnings || []).forEach(w => toast(w)); onDone(); }
+    catch (x) { toastError(x); } finally { busy(btn, false); }
+  };
+}
 function openPublish(l, onDone) {
   const pf = pfOf(l.channel_id), sp = pf.slug === 'shopee';
+  if (pf.slug === 'amazon') return openPublishAmazon(l, onDone);
   const m = modal({ title: 'Publicar ' + pf.on, size: 'lg', body: `<form id="pbF" class="form-grid" novalidate>
       <p class="hint full"><b>${esc(l.title)}</b> · ${brl(l.price_cents)} · a quantidade anunciada é o saldo do estoque e passa a ser atualizada sozinha.</p>
       <label class="field full"><span>Categoria *</span><div style="display:flex;gap:8px"><select class="select" name="category_id"><option value="">Clique em "Sugerir" para buscar</option></select><button class="btn secondary" type="button" id="sug">${icon('search')}Sugerir</button></div></label>
@@ -251,8 +281,8 @@ function openPublish(l, onDone) {
 }
 function openImportListings(ch, onDone) {
   const pf = PF[ch.kind];
-  const m = modal({ title: 'Importar anúncios ' + (pf.slug === 'shopee' ? 'da Shopee' : 'do Mercado Livre'), body: `<form id="ilF" class="stack" novalidate>
-      <p>Traz todos os anúncios da conta <b>${esc(ch.integration.account)}</b>. Cada um é ligado ao produto do estoque com o mesmo SKU.</p>${pf.slug === 'shopee' ? '<p class="hint">Anúncios com variações (tamanho, cor…) só são ligados quando o SKU do anúncio já existe no estoque; preço e estoque deles continuam ajustados na Shopee.</p>' : ''}
+  const m = modal({ title: 'Importar anúncios ' + pf.de, body: `<form id="ilF" class="stack" novalidate>
+      <p>Traz todos os anúncios da conta <b>${esc(ch.integration.account)}</b>. Cada um é ligado ao produto do estoque com o mesmo SKU.</p>${pf.slug === 'shopee' ? '<p class="hint">Anúncios com variações (tamanho, cor…) só são ligados quando o SKU do anúncio já existe no estoque; preço e estoque deles continuam ajustados na Shopee.</p>' : ''}${pf.slug === 'amazon' ? '<p class="hint">Anúncios com estoque na Amazon (FBA) recebem só o preço: o estoque deles é da Amazon.</p>' : ''}
       <label class="check"><input type="checkbox" name="create" checked> Criar no estoque os produtos que ainda não existem (sem saldo e sem custo: complete depois)</label>
       <p class="hint">Os anúncios importados chegam com o estoque automático desligado: ligue em cada anúncio quando o saldo do BOUT estiver certo.</p>
       <div id="ilR"></div></form>`, actions: '<button class="btn secondary" data-close>Fechar</button><button class="btn primary" form="ilF" id="ilS">Importar</button>' });
@@ -342,6 +372,7 @@ export default async function render({ root, query, app, route }) {
   const st = { tab: TABS.some(t => t[0] === query.get('aba')) ? query.get('aba') : 'pedidos', status: 'open', channel: '', q: '', page: 1, range: '30' };
   if (query.get('ok') === 'ml') toast('Conta do Mercado Livre conectada. Os pedidos já podem ser sincronizados.', { tone: 'success' });
   if (query.get('ok') === 'shopee') toast('Loja da Shopee conectada. Os pedidos já podem ser sincronizados.', { tone: 'success' });
+  if (query.get('ok') === 'amazon') toast('Conta da Amazon conectada. Os pedidos já podem ser sincronizados.', { tone: 'success' });
   if (query.get('erro')) toast(query.get('erro'), { tone: 'error' });
   root.innerHTML = `<div class="ph"><div><h2>${esc(app.label(route))}</h2><p>Pedidos de marketplaces e loja própria com o lucro real de cada venda.</p></div>
     <div class="actions">${S.can.manage ? `<button class="btn secondary" id="imp">${icon('upload')}Importar planilha</button><button class="btn primary" id="nO">${icon('plus')}Lançar pedido</button>` : ''}</div></div>
@@ -441,8 +472,8 @@ export default async function render({ root, query, app, route }) {
     const integ = c => {
       const I = c.integration, pf = PF[c.kind];
       if (!I.available) return '<p class="hint">Sincronização automática ainda não disponível para este canal: lance os pedidos à mão ou importe a planilha.</p>';
-      if (!I.configured) return `<p class="hint">Conexão automática com ${c.kind === 'shopee' ? 'a Shopee' : 'o Mercado Livre'} aguardando a ativação pela BOUT. Enquanto isso, lance os pedidos à mão ou importe a planilha.</p>`;
-      if (!I.connected) return `<p class="hint">Conecte ${c.kind === 'shopee' ? 'a sua loja' : 'a conta do vendedor'} para trazer os pedidos automaticamente (a cada hora e quando você pedir).</p>${S.can.settings && !c.archived_at ? `<button class="btn primary sm" data-ml="${c.id}">${icon('link')}Conectar com ${c.kind === 'shopee' ? 'a Shopee' : 'o Mercado Livre'}</button>` : ''}`;
+      if (!I.configured) return `<p class="hint">Conexão automática com ${pf.art} aguardando a ativação pela BOUT. Enquanto isso, lance os pedidos à mão ou importe a planilha.</p>`;
+      if (!I.connected) return `<p class="hint">Conecte ${pf.acct} para trazer os pedidos automaticamente (a cada hora e quando você pedir).</p>${S.can.settings && !c.archived_at ? `<button class="btn primary sm" data-ml="${c.id}">${icon('link')}Conectar com ${pf.art}</button>` : ''}`;
       return `<p class="hint">Conectado como <b>${esc(I.account)}</b>${I.last_sync_at ? ` · última sincronização ${fmtDateTime(I.last_sync_at)}` : ''}</p>${I.status === 'error' && I.last_error ? `<p class="hint dn">${esc(I.last_error)}</p>` : ''}
         <div style="display:flex;gap:8px;flex-wrap:wrap">${S.can.manage ? `<button class="btn secondary sm" data-sync="${c.id}">${icon('rotate-ccw')}Sincronizar agora</button><button class="btn secondary sm" data-iml="${c.id}">${icon('upload')}Importar anúncios</button><button class="btn secondary sm" data-pst="${c.id}">${icon('package')}Enviar estoque</button>` : ''}${pf.slug === 'ml' ? `<button class="btn secondary sm" data-qml="${c.id}">${icon('check')}Perguntas</button>` : ''}${S.can.settings ? `<button class="btn danger-ghost sm" data-unl="${c.id}">Desconectar</button>` : ''}</div>`;
     };
@@ -467,11 +498,11 @@ export default async function render({ root, query, app, route }) {
     if (t.dataset.ed) return openChannel(S.channels.find(c => c.id === t.dataset.ed), refresh);
     const sl = id => pfOf(id).slug;
     if (t.dataset.ml) { busy(t, true); try { location.href = (await post(`/commerce/channels/${t.dataset.ml}/${sl(t.dataset.ml)}/connect`, {})).url; } catch (x) { toastError(x); busy(t, false); } return; }
-    if (t.dataset.sync) { busy(t, true); try { const r = await post(`/commerce/channels/${t.dataset.sync}/${sl(t.dataset.sync)}/sync`, {}); toast(`${r.created} pedido(s) novo(s), ${r.updated} atualizado(s)${r.stock_pushed ? ` · estoque enviado em ${r.stock_pushed} anúncio(s)` : ''}`, { tone: 'success' }); if (r.stock_errors) toast(`${r.stock_errors} anúncio(s) não aceitaram o estoque: veja o erro no anúncio`, { tone: 'error' }); if (r.warnings) toast(`${r.warnings} pedido(s) com baixa no estoque pendente`, { tone: 'error' }); changed(); } catch (x) { toastError(x); } busy(t, false); return refresh(); }
+    if (t.dataset.sync) { busy(t, true); try { const r = await post(`/commerce/channels/${t.dataset.sync}/${sl(t.dataset.sync)}/sync`, {}); toast(`${r.created} pedido(s) novo(s), ${r.updated} atualizado(s)${r.stock_pushed ? ` · estoque enviado em ${r.stock_pushed} anúncio(s)` : ''}`, { tone: 'success' }); if (r.waiting) toast(`${r.waiting} pedido(s) novo(s) ficam para a próxima sincronização (limite de chamadas da Amazon)`); if (r.stock_errors) toast(`${r.stock_errors} anúncio(s) não aceitaram o estoque: veja o erro no anúncio`, { tone: 'error' }); if (r.warnings) toast(`${r.warnings} pedido(s) com baixa no estoque pendente`, { tone: 'error' }); changed(); } catch (x) { toastError(x); } busy(t, false); return refresh(); }
     if (t.dataset.iml) return openImportListings(S.channels.find(c => c.id === t.dataset.iml), show);
     if (t.dataset.qml) return openQuestions(S.channels.find(c => c.id === t.dataset.qml));
     if (t.dataset.pst) { busy(t, true); try { const r = await post(`/commerce/channels/${t.dataset.pst}/${sl(t.dataset.pst)}/push-stock`, {}); toast(r.pushed ? `Estoque enviado em ${r.pushed} anúncio(s)` : 'O estoque dos anúncios já estava em dia', { tone: 'success' }); if (r.errors) toast(`${r.errors} anúncio(s) recusaram: veja o erro no anúncio`, { tone: 'error' }); } catch (x) { toastError(x); } busy(t, false); return; }
-    if (t.dataset.unl) { const pf = pfOf(t.dataset.unl); if (!(await confirmDialog({ title: `Desconectar ${pf.slug === 'shopee' ? 'a Shopee' : 'o Mercado Livre'}?`, message: 'Os pedidos já trazidos continuam aqui. Novos pedidos deixam de chegar até você conectar de novo.', confirm: 'Desconectar', tone: 'danger' }))) return; try { await post(`/commerce/channels/${t.dataset.unl}/${pf.slug}/disconnect`, {}); toast(`${pf.label} desconectado`, { tone: 'success' }); refresh(); } catch (x) { toastError(x); } }
+    if (t.dataset.unl) { const pf = pfOf(t.dataset.unl); if (!(await confirmDialog({ title: `Desconectar ${pf.art}?`, message: 'Os pedidos já trazidos continuam aqui. Novos pedidos deixam de chegar até você conectar de novo.', confirm: 'Desconectar', tone: 'danger' }))) return; try { await post(`/commerce/channels/${t.dataset.unl}/${pf.slug}/disconnect`, {}); toast(`${pf.label} desconectado`, { tone: 'success' }); refresh(); } catch (x) { toastError(x); } }
   });
   root.addEventListener('keydown', e => { const tr = e.target.closest('tr.click'); if (tr && e.key === 'Enter') tr.click(); });
   let tm; root.addEventListener('input', e => { if (e.target.id !== 'qq') return; clearTimeout(tm); tm = setTimeout(() => { st.q = e.target.value.trim(); st.page = 1; const pos = e.target.selectionStart; show().then(() => { const i = $('#qq', root); if (i) { i.focus(); i.setSelectionRange(pos, pos); } }); }, 300); });

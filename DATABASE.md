@@ -336,3 +336,6 @@ Colunas novas em `cm_listings`: `permalink` (link do anúncio no canal), `ext_st
 
 ## BOUT Commerce · Shopee (migration 038)
 `cm_orders` recriada com `source` aceitando também `shopee` e `amazon` (mesmas colunas e índices; itens preservados). Coluna nova em `cm_listings`: `ext_variations` (0/1, anúncio com variações no canal: preço e estoque ajustados lá). A conexão usa `cm_channels` (`ext_user_id` = shop_id) e `cm_oauth_states`, como no Mercado Livre.
+
+## BOUT Commerce · Amazon (v0.36.0, sem migration)
+Usa as mesmas tabelas: `cm_channels` (`ext_user_id` = selling_partner_id), `cm_oauth_states`, `cm_orders` (`source` = `amazon`, já aceito pela 038) e `cm_listings` (`external_id` = SKU do vendedor, `permalink` = página do ASIN).

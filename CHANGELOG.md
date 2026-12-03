@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.36.0] · 03/12/2026 · Amazon direto do BOUT
+### Adicionado
+- **Conectar a conta de vendedor da Amazon** (Selling Partner API oficial, app da BOUT): cada empresa autoriza a própria conta da Amazon Brasil; a mesma conta não conecta em duas empresas. Desconectar a qualquer momento.
+- **Pedidos da Amazon** a cada hora e no botão "Sincronizar agora": a enviar, enviado e cancelado, com frete cobrado, desconto, baixa no estoque e comissão/tarifas reais do financeiro da Amazon depois do envio (antes disso, a comissão do canal). Pedido ainda sem pagamento confirmado entra quando a Amazon liberar. Até 25 pedidos novos por rodada (limite da Amazon); o resto vem na seguinte.
+- **Importar anúncios** da conta: liga pelo SKU do vendedor, cria no estoque os produtos que faltam e guarda o link do produto.
+- **Vender na Amazon**: busca no catálogo da Amazon pelo código de barras ou pelo nome e envia a oferta (preço, condição e saldo do estoque). Produto que ainda não existe na Amazon é cadastrado uma vez no Seller Central e depois importado.
+- **Atualizar na Amazon** (preço; pausar = estoque zero) e **estoque automático**. Anúncios com estoque na Amazon (FBA) recebem só o preço e o estoque automático se desliga neles.
+### Observação
+- A Amazon não oferece API de perguntas de compradores; os dados do comprador também não vêm (proteção de dados da Amazon).
 ## [0.35.0] · 03/12/2026 · Shopee direto do BOUT
 ### Adicionado
 - **Conectar a loja da Shopee** (Open Platform oficial, app parceiro da BOUT): cada empresa autoriza a própria loja; a mesma loja não conecta em duas empresas. Desconectar a qualquer momento.
