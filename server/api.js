@@ -630,7 +630,7 @@ on('POST', '/notifications/read', async (ctx, req) => {
 
 /* ================= dashboard ================= */
 const CARD_IDS = ['customers_total', 'customers_new', 'tasks_open', 'tasks_overdue', 'tasks_done', 'customers_chart', 'tasks_priority', 'tasks_upcoming', 'recommendations',
-  'revenue', 'net_profit', 'margin', 'cash_flow', 'sales', 'goals', 'conversion', 'payables', 'receivables', 'appointments', 'followups', 'kpis', 'stock_low', 'service_orders', 'projects', 'people', 'pet', 'restaurant', 'health', 'marketing', 'barber', 'consulting', 'documents'];
+  'revenue', 'net_profit', 'margin', 'cash_flow', 'sales', 'goals', 'conversion', 'payables', 'receivables', 'appointments', 'followups', 'kpis', 'stock_low', 'service_orders', 'projects', 'people', 'pet', 'restaurant', 'health', 'marketing', 'barber', 'consulting', 'documents', 'inbox'];
 
 function period(q) {
   const parse = v => (/^\d{4}-\d{2}-\d{2}$/.test(v || '') ? v : null);
@@ -691,6 +691,7 @@ on('GET', '/dashboard', (ctx, req) => {
   if (can(ctx, 'marketing.view')) out.data.marketing = require('./marketing').summary(ctx);
   if (can(ctx, 'documents.view')) out.data.documents = require('./documents').summary(ctx);
   if (can(ctx, 'consulting.view')) out.data.consulting = require('./consulting').summary(ctx);
+  if (can(ctx, 'inbox.view')) out.data.inbox = require('./inbox').summary(ctx);
   if (can(ctx, 'projects.view')) out.data.projects = require('./projects').dashboardData(ctx);
   if (can(ctx, 'operations.view')) out.data.operations = require('./operations').dashboardData(ctx);
   if (can(ctx, 'crm.view')) out.data.crm = require('./crm').dashboardData(ctx, P.from, P.to);
@@ -714,6 +715,8 @@ on('GET', '/dashboard', (ctx, req) => {
   if (dhl && dhl.returns_late) rec.push({ tone: 'warning', title: `${dhl.returns_late} retorno${dhl.returns_late > 1 ? 's' : ''} de paciente atrasado${dhl.returns_late > 1 ? 's' : ''}`, body: 'Entre em contato e agende.', link: '#/saude?aba=retornos' });
   const ddc = out.data.documents;
   if (ddc && ddc.late) rec.push({ tone: 'warning', title: `${ddc.late} documento${ddc.late > 1 ? 's' : ''} com prazo vencido`, body: 'Renove, assine ou cancele para manter os documentos em dia.', link: '#/documentos?prazo=late' });
+  const dib = out.data.inbox;
+  if (dib && dib.unassigned) rec.push({ tone: 'warning', title: `${dib.unassigned} atendimento${dib.unassigned > 1 ? 's' : ''} sem responsável`, body: 'Assuma ou distribua para o cliente não ficar sem resposta.', link: '#/atendimento?quem=unassigned' });
   const dcs = out.data.consulting;
   if (dcs && dcs.unread) rec.push({ tone: 'accent', title: `${dcs.unread} mensage${dcs.unread > 1 ? 'ns' : 'm'} da consultoria BOUT`, body: 'Os consultores responderam. Veja na central de consultoria.', link: '#/consultoria?aba=mensagens' });
   if (dcs && dcs.actions_late) rec.push({ tone: 'warning', title: `${dcs.actions_late} aç${dcs.actions_late > 1 ? 'ões' : 'ão'} do plano da consultoria atrasada${dcs.actions_late > 1 ? 's' : ''}`, body: 'Atualize o andamento ou combine novo prazo com o consultor.', link: '#/consultoria?aba=acoes' });
@@ -745,7 +748,7 @@ on('PUT', '/preferences/:key', async (ctx, req, P) => {
   const strArr = (v, max = 60) => (Array.isArray(v) ? v.filter(x => typeof x === 'string' && x.length <= 40).slice(0, max) : []);
   let val;
   if (key === 'nav') val = { favorites: strArr(b.favorites, 12), order: strArr(b.order), collapsed: !!b.collapsed };
-  else val = { cards: strArr(b.cards, 30).filter(c => CARD_IDS.includes(c)), preset: ['7d', '30d', '90d', 'month', 'last_month', 'year', 'custom'].includes(b.preset) ? b.preset : '30d' };
+  else val = { cards: strArr(b.cards, 40).filter(c => CARD_IDS.includes(c)), preset: ['7d', '30d', '90d', 'month', 'last_month', 'year', 'custom'].includes(b.preset) ? b.preset : '30d' };
   D.run(`INSERT INTO user_preferences (user_id, company_id, key, value_json, updated_at) VALUES (?,?,?,?,?)
     ON CONFLICT(user_id, company_id, key) DO UPDATE SET value_json=excluded.value_json, updated_at=excluded.updated_at`, ctx.user.id, ctx.company.id, key, JSON.stringify(val), D.now());
   return val;
@@ -794,6 +797,7 @@ require('./consulting').register(on);
 require('./documents').register(on);
 require('./reports').register(on);
 require('./automations').register(on);
+require('./inbox').register(on);
 
 /* ================= despacho ================= */
 async function handle(req, res, p) {

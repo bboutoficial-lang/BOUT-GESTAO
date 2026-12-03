@@ -50,6 +50,7 @@ Atualizado em 02/12/2026 (etapa 2 + ajuste do primeiro acesso).
 - [x] **BOUT Finance · caixas e bancos, contas a pagar e a receber** (03/12/2026): saldos por conta, movimentações com saldo, conciliação manual, lançamento de caixa, abas separadas de contas a pagar e a receber com forma de pagamento, emissão, vendedor, nº no banco, juros e multa informativos, ocorrência e anexos. v0.22.0
 - [x] **BOUT Reports** (03/12/2026): relatórios financeiros, comerciais, operacionais, marketing, por unidade e por profissional, comparação de períodos, personalizados salvos, PDF e Excel (.xlsx). v0.23.0
 - [x] **BOUT Automations** (03/12/2026): 8 gatilhos sobre dados reais (CRM, estoque, agenda, saúde, documentos, financeiro) com ação tarefa ou aviso, ativar/desativar/editar, execução a cada hora e manual, sem duplicidade, histórico e reprocessamento. v0.24.0
+- [x] **BOUT Inbox** (03/12/2026): central de atendimento com WhatsApp Business oficial (Cloud API, chaves da própria empresa criptografadas, webhook assinado, envio real, status de entrega, janela de 24 h), registro manual de atendimentos, responsáveis, rodízio, etiquetas, respostas rápidas, anotações internas, histórico e indicadores. v0.25.0
 - [x] Rotinas automáticas: conciliação, mensalidades, fim de assinatura, lembretes, avisos de tarefas, backup diário, limpeza; deploy automático e `/healthz`
 
 \* Dependem de `RESEND_API_KEY` e `MAIL_FROM`. Sem isso, a tela informa que o envio não está configurado e os convites geram link para copiar.
@@ -57,6 +58,7 @@ Atualizado em 02/12/2026 (etapa 2 + ajuste do primeiro acesso).
 ## Pendente / limitações conhecidas
 - [ ] BOUT IA: chave salva, falta saldo na Anthropic. Financeiro, agenda, CRM e estoque já entram na IA
 - [ ] BOUT Finance: conciliação bancária automática (OFX/extrato) e ligação com vendas/PDV ficam para quando esses módulos existirem
+- [ ] BOUT Inbox: para o WhatsApp funcionar, a empresa precisa criar o app na Meta e colar as chaves em Atendimento › Configurar (WA_VERIFY_TOKEN já existe no servidor). E-mail, Instagram/Messenger e mensagens de modelo (após 24 h): futuro
 - [ ] Provedor de e-mail não configurado (nada é enviado até configurar; a confirmação por e-mail da página de agendamento depende disso). Lembretes automáticos por WhatsApp dependem da API oficial do WhatsApp (hoje: botão que abre o WhatsApp com a mensagem pronta)
 - [ ] Pagamentos homologados no sandbox; falta repetir na conta de produção (antes: **não testados contra o Asaas real**) (o ambiente de desenvolvimento não acessa a internet). Homologar no sandbox antes de produção; conferir especialmente `billingType: UNDEFINED` em assinaturas
 - [ ] Domínio próprio, Search Console e envio do sitemap (dependem de ações do proprietário)

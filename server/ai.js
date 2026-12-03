@@ -274,6 +274,16 @@ const TOOLS = [
         reunioes: { realizadas: r.meetings.done, ausencias: r.meetings.no_show, horas: r.meetings.hours }, metas: r.goals, acoes: r.actions, entregas_no_periodo: r.deliverables,
         diagnostico: r.diagnostic && { titulo: r.diagnostic.title, publicado_em: r.diagnostic.published_at, notas: Object.fromEntries(Object.entries(r.diagnostic.scores).map(([k, v]) => [Cs.AREAS[k], v.score])) } };
     } },
+  { name: 'atendimento', perm: 'inbox.view',
+    description: 'Central de atendimento (BOUT Inbox): conversas abertas, aguardando cliente, sem responsável, não lidas e resolvidas hoje; no período: conversas, resolvidas, tempo médio de primeira resposta e de resolução (minutos), mensagens recebidas e respondidas, por atendente, por origem (WhatsApp, telefone, presencial…) e por etiqueta. Não inclui o texto das mensagens.',
+    input_schema: { type: 'object', properties: { de: { type: 'string', description: 'AAAA-MM-DD' }, ate: { type: 'string', description: 'AAAA-MM-DD' } } },
+    run(ctx, i) {
+      const Ib = require('./inbox'), t = Ib.today(), ate = /^\d{4}-\d{2}-\d{2}$/.test(i.ate || '') ? i.ate : t, de = /^\d{4}-\d{2}-\d{2}$/.test(i.de || '') ? i.de : ate.slice(0, 8) + '01';
+      const s = Ib.summary(ctx), r = Ib.report(ctx.company.id, de, ate);
+      return { agora: { abertas: s.open, aguardando_cliente: s.pending, sem_responsavel: s.unassigned, nao_lidas: s.unread, minhas: s.mine, resolvidas_hoje: s.resolved_today, canais_whatsapp_conectados: s.channels },
+        periodo: { de, ate, conversas: r.conversations, resolvidas: r.resolved, primeira_resposta_media_min: r.first_response_min, resolucao_media_min: r.resolution_min, mensagens: r.messages,
+          por_atendente: r.by_agent.map(a => ({ atendente: a.agent, conversas: a.conversations, resolvidas: a.resolved, primeira_resposta_media_min: a.frt })), por_origem: r.by_origin.map(o => ({ origem: o.label, conversas: o.conversations })), por_etiqueta: r.by_tag.map(x => ({ etiqueta: x.name, conversas: x.conversations })) } };
+    } },
   { name: 'vendas_pdv', perm: 'pdv.manage',
     description: 'Vendas no balcão (BOUT PDV), valores em centavos e quantidades em milésimos: total vendido, número de vendas, ticket médio, descontos, devoluções, vendas por forma de pagamento, por vendedor (com comissão), por dia e produtos mais vendidos no período (padrão: mês atual).',
     input_schema: { type: 'object', properties: { de: { type: 'string', description: 'AAAA-MM-DD' }, ate: { type: 'string', description: 'AAAA-MM-DD' } } },
@@ -292,7 +302,7 @@ const TOOLS = [
     input_schema: { type: 'object', properties: { expressao: { type: 'string', description: 'Ex.: (1500-900)/1500*100' } }, required: ['expressao'] },
     run(ctx, i) { return { expressao: i.expressao, resultado: calc(i.expressao) }; } },
 ];
-const MODULE_OF = { 'customers.view': 'customers', 'tasks.view': 'tasks', 'my_day.view': 'my_day', 'finance.view': 'finance', 'schedule.view': 'schedule', 'crm.view': 'crm', 'stock.view': 'stock', 'pdv.manage': 'pdv', 'operations.view': 'operations', 'projects.view': 'projects', 'people.view': 'people', 'pet.view': 'pet', 'barber.view': 'barber', 'restaurant.view': 'restaurant', 'health.finance': 'health', 'marketing.view': 'marketing', 'consulting.view': 'consulting', 'documents.view': 'documents' };
+const MODULE_OF = { 'customers.view': 'customers', 'tasks.view': 'tasks', 'my_day.view': 'my_day', 'finance.view': 'finance', 'schedule.view': 'schedule', 'crm.view': 'crm', 'stock.view': 'stock', 'pdv.manage': 'pdv', 'operations.view': 'operations', 'projects.view': 'projects', 'people.view': 'people', 'pet.view': 'pet', 'barber.view': 'barber', 'restaurant.view': 'restaurant', 'health.finance': 'health', 'marketing.view': 'marketing', 'consulting.view': 'consulting', 'documents.view': 'documents', 'inbox.view': 'inbox' };
 const toolsFor = ctx => TOOLS.filter(t => !t.perm || (can(ctx, t.perm) && ctx.modules.active.has(MODULE_OF[t.perm])));
 
 function systemPrompt(ctx, tools) {

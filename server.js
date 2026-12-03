@@ -476,6 +476,8 @@ http.createServer(async (req, res) => {
       if (p.startsWith('/api/public/cardapio')) return await require('./server/restaurant').publicApi(req, res, p);
       if (p.startsWith('/api/public/paciente/')) return await require('./server/health').publicApi(req, res, p);
       if (p.startsWith('/api/public/anamnese/')) return await require('./server/health-clinical').publicApi(req, res, p);
+      // BOUT Inbox: webhook oficial do WhatsApp Business (Cloud API), assinado com o app secret de cada canal
+      if (p === '/api/public/inbox/whatsapp') { try { return await require('./server/inbox').webhook(req, res); } catch (e) { return send(res, e.status || 500, { erro: e.status ? e.message : 'Erro interno' }); } }
       // Pagamentos: aviso do gateway (autenticado por token, sem sessão)
       if (p === '/api/billing/webhook' && req.method === 'POST') return await ONE_BILLING.webhook(req, res);
       // BOUT Business: autenticação e API (com proteção contra requisições de outros sites)

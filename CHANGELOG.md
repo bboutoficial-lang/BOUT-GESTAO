@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.25.0] · 03/12/2026 · BOUT Inbox
+### Adicionado
+- Módulo **BOUT Inbox** (`#/atendimento`, plano GROWTH). Migration `028_inbox`; permissões `inbox.view`, `inbox.reply` e `inbox.manage` (gestor tem as três; comercial e recepção respondem; marketing vê).
+- Central de atendimento: conversas com responsável, transferência e "Assumir", status (aguardando resposta, aguardando cliente, resolvida), etiquetas, respostas rápidas, anotações internas (o cliente não vê), histórico do contato e vínculo com o cadastro de clientes (automático pelo telefone ou e-mail).
+- **WhatsApp Business oficial** (Cloud API da Meta): a empresa conecta o próprio número colando a identificação do número, o token permanente e a chave secreta do app; o BOUT confere com a Meta antes de salvar e guarda as chaves criptografadas (nunca voltam para a tela). Webhook público `/api/public/inbox/whatsapp` (verificação com `WA_VERIFY_TOKEN`, assinatura conferida com a chave secreta de cada canal, sem duplicar reenvios), envio real de texto, status enviada/entregue/lida/falhou e respeito à janela de 24 h do WhatsApp (fora dela o envio é bloqueado com explicação; mensagens de modelo ainda não disponíveis).
+- Atendimentos por telefone, presencial ou e-mail são **registrados** na mesma central; a tela deixa claro que nada é enviado ao cliente.
+- Distribuição das conversas novas: manual ou rodízio entre os atendentes escolhidos; aviso no sino para o responsável (ou gestores).
+- Indicadores: aguardando resposta, aguardando cliente, sem responsável, resolvidas hoje; no período: conversas, resolvidas, tempo médio de primeira resposta e de resolução, mensagens, por atendente, por origem e por etiqueta.
+- Card "Atendimento" no Início, recomendação de conversas sem responsável, ação rápida "Registrar atendimento" e ferramenta `atendimento` na BOUT IA (sem o texto das mensagens).
+### Pendente
+- E-mail e outros canais (Instagram, Messenger): integração futura. Mensagens de modelo do WhatsApp (para escrever depois de 24 h) ainda não implementadas.
+
 ## [0.24.1] · 03/12/2026 · Início sem espaços vazios
 ### Alterado
 - Cartões do Início se encaixam sem buracos: os cartões grandes ocupam duas linhas e os indicadores pequenos preenchem os espaços ao lado (grade densa), mantendo o visual BOUT.

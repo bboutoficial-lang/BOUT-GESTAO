@@ -259,3 +259,13 @@ Todo texto clínico fica em colunas `*_enc` (AES-256-GCM, chave derivada de `APP
 |---|---|---|
 | `aut_rules` | `company_id` | Regra: gatilho, nome, ativa, parâmetro (JSON), ação (tarefa/aviso) e destino (JSON), última verificação |
 | `aut_runs` | `company_id` | Execução por item (único por regra e chave), assunto, link, resultado ou erro, tarefa criada, tentativas |
+
+## BOUT Inbox (migration 028)
+| Tabela | Escopo | Conteúdo |
+|---|---|---|
+| `ibx_channels` | `company_id` | Número do WhatsApp Business: nome, identificação do número (única entre empresas), conta, telefone exibido, token e chave secreta criptografados (AES-256-GCM, chave derivada de `APP_KEY`), status e último erro |
+| `ibx_conversations` | `company_id` | Conversa: canal (NULL = registro manual), origem, contato, telefone/e-mail, cliente, assunto, responsável, status, não lidas, última mensagem, última mensagem do cliente (janela de 24 h), primeira resposta, resolvida em |
+| `ibx_messages` | `company_id` | Mensagem recebida, resposta, anotação interna ou evento; id externo do WhatsApp (único por empresa), entrega (registrada, enviada, entregue, lida, falhou, recebida) e erro |
+| `ibx_tags` / `ibx_conversation_tags` | `company_id` | Etiquetas (nome, cor) e etiquetas de cada conversa |
+| `ibx_quick_replies` | `company_id` | Respostas rápidas: atalho e texto |
+| `ibx_settings` | `company_id` | Distribuição (manual ou rodízio), atendentes do rodízio e último atendente |
