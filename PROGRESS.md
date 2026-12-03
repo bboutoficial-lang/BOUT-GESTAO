@@ -60,6 +60,7 @@ Atualizado em 02/12/2026 (etapa 2 + ajuste do primeiro acesso).
 - [x] **White Label** (03/12/2026): marca própria nas páginas públicas, no menu e nos PDFs, sem "Powered by BOUT"; rodapé com contato; domínio próprio registrado para ativação manual. Painel BOUT troca o plano também de assinaturas recorrentes (sem aumentar a mensalidade). v0.32.0
 - [x] **CEP com endereço automático** (03/12/2026): endereço completo no cadastro de clientes (Clientes, Pet, Health), CEP preenche rua, bairro, cidade e UF (ViaCEP + BrasilAPI); CEP no pedido de entrega do Restaurant; variáveis de endereço nos Documentos. v0.33.0
 - [x] **Mercado Livre direto do BOUT** (03/12/2026): importar anúncios, publicar com fotos, atualizar preço/situação/estoque, estoque automático e perguntas. Aguarda `ML_CLIENT_ID`/`ML_CLIENT_SECRET` no Render. v0.34.0
+- [x] **Shopee direto do BOUT** (03/12/2026): conectar a loja, pedidos com taxas reais do repasse, importar anúncios, publicar com fotos, preço/situação/estoque e estoque automático. Aguarda `SHOPEE_PARTNER_ID`/`SHOPEE_PARTNER_KEY` no Render (app em open.shopee.com, redirect `https://boutbusiness.com.br/api/public/commerce/shopee/callback`).
 - [x] **Todos os módulos do catálogo prontos** (nenhum em desenvolvimento)
 - [x] Rotinas automáticas: conciliação, mensalidades, fim de assinatura, lembretes, avisos de tarefas, backup diário, limpeza; deploy automático e `/healthz`
 

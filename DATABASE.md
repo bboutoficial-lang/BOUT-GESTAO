@@ -333,3 +333,6 @@ Colunas novas em `customers`: `zip` (CEP, 8 números), `street`, `number`, `comp
 
 ## BOUT Commerce · Mercado Livre (migration 037)
 Colunas novas em `cm_listings`: `permalink` (link do anúncio no canal), `ext_status` (situação no canal), `sync_stock` (estoque automático, 0/1), `pushed_qty` (último estoque enviado), `last_push_at`, `last_push_error`. Índice `cm_listings_ext` (empresa, canal, código do anúncio).
+
+## BOUT Commerce · Shopee (migration 038)
+`cm_orders` recriada com `source` aceitando também `shopee` e `amazon` (mesmas colunas e índices; itens preservados). Coluna nova em `cm_listings`: `ext_variations` (0/1, anúncio com variações no canal: preço e estoque ajustados lá). A conexão usa `cm_channels` (`ext_user_id` = shop_id) e `cm_oauth_states`, como no Mercado Livre.
