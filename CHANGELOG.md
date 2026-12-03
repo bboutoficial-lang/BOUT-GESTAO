@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.17.0] · 02/12/2026 · BOUT Marketing
+### Adicionado
+- Módulo **BOUT Marketing** (`#/marketing`) liberado (plano GROWTH, como já estava no catálogo). Migration `020_marketing`; permissões `marketing.view`, `marketing.manage` e `marketing.spend` (função Marketing e gestor) e `marketing.approve` (gestor).
+- **Calendário editorial** em etapas (ideia → roteiro → em aprovação → aprovado → agendado → publicado) e em mês, com canal, formato, data, responsável, campanha, **roteiro** e **legenda**; atrasadas destacadas.
+- **Aprovação de publicações**: só quem tem `marketing.approve` aprova; "Pedir ajustes" exige comentário; conteúdo alterado depois de aprovado volta para aprovação; publicado guarda o link (só http/https) e não muda mais.
+- **Campanhas** por canal, objetivo, situação, período, orçamento e planejamento.
+- **Investimento em publicidade** lançado pela empresa (só datas passadas), opcionalmente como despesa no BOUT Finance; **resultados informados** (impressões, cliques, leads, vendas, receita) sempre com a fonte do número.
+- **Leads e vendas do CRM** ligados à campanha (novo campo "Campanha" no negócio; editar sem o campo mantém a campanha).
+- **Indicadores só com dados reais**: investimento, leads, CPL, vendas, CAC, receita, ROAS, ROI, conversão e CTR por campanha, canal e período; **LTV** médio por cliente a partir dos recebimentos do Finance e LTV ÷ CAC. Sem dado, o indicador fica vazio.
+- **Planejamento estratégico** (objetivos, público, mensagem, canais, orçamento e metas de leads, CPL e ROAS) comparado com o realizado no relatório; relatório para imprimir.
+- **Integrações**: Meta, Google Ads, TikTok Ads e LinkedIn listadas como "Não conectado" (sem simulação).
+- Card "Marketing" no Início, recomendações (aprovações pendentes e publicações atrasadas) e consulta `marketing` na BOUT IA.
+### Corrigido
+- Relatórios e indicadores de CRM, Estoque, OS, People, Início e BOUT IA agrupavam por data UTC: entre 21h e 24h (Brasília) registros do dia caíam no dia seguinte. Agora usam a data de Brasília.
+
 ## [0.16.1] · 02/12/2026 · "Criar conta" na tela de login
 ### Alterado
 - Cadastro público de empresas **aberto por padrão**: a tela de login mostra "Ainda não tem conta? Criar conta da empresa" (com captcha). Para fechar, `ALLOW_SIGNUP=0`.

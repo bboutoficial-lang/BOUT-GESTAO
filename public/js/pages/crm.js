@@ -45,6 +45,7 @@ export async function openDealForm(app, { id = null, pipeline_id, stage_id, onSa
         <label class="field"><span>E-mail</span><input class="input" type="email" name="lead_email" value="${esc(d.lead_email)}" maxlength="160"></label></div>
       <div class="full" id="wCust" ${d.customer_id ? '' : 'hidden'}><label class="field"><span>Cliente *</span><input class="input" name="customer_name" list="dDl" value="${esc(d.customer || '')}" placeholder="Digite para buscar" autocomplete="off"><datalist id="dDl"></datalist><input type="hidden" name="customer_id" value="${esc(d.customer_id || '')}"></label></div>
       <label class="field"><span>Origem</span><input class="input" name="source" list="srcDl" value="${esc(d.source)}" maxlength="60" placeholder="Ex.: Instagram"><datalist id="srcDl">${[...new Set([...S.sources, ...SOURCES])].map(s => `<option value="${esc(s)}">`).join('')}</datalist></label>
+      ${S.campaigns && S.campaigns.length ? `<label class="field"><span>Campanha (marketing)</span><select class="select" name="campaign_id">${opts([['', '—'], ...S.campaigns.map(c => [c.id, c.name])], d.campaign_id)}</select></label>` : ''}
       <label class="field"><span>Responsável</span><select class="select" name="owner_user_id" ${S.can.all ? '' : 'disabled'}>${opts(S.members.map(m => [m.id, m.name]), d.owner_user_id)}</select></label>
       <label class="field"><span>Comissão (%)</span><input class="input num" name="commission_pct" inputmode="decimal" value="${d.commission_bp === null || d.commission_bp === undefined ? '' : (d.commission_bp / 100).toLocaleString('pt-BR')}" placeholder="opcional"></label>
       ${!id ? `<label class="field"><span>Próximo follow-up</span><input class="input" type="date" name="followup_date" value="${localToday()}"></label>` : ''}
@@ -69,7 +70,7 @@ export async function openDealForm(app, { id = null, pipeline_id, stage_id, onSa
     if (who === 'lead' && !b.lead_name.trim()) return toast('Digite o nome do contato', { tone: 'error' });
     const com = b.commission_pct.trim() ? Number(b.commission_pct.replace(',', '.')) : null;
     if (com !== null && !(com >= 0 && com <= 100)) return toast('Comissão entre 0 e 100%', { tone: 'error' });
-    const body = { title: b.title, value_cents: v, expected_close: b.expected_close || null, source: b.source || null, owner_user_id: b.owner_user_id || d.owner_user_id, commission_pct: com, notes: b.notes || null,
+    const body = { title: b.title, value_cents: v, expected_close: b.expected_close || null, source: b.source || null, ...(b.campaign_id !== undefined ? { campaign_id: b.campaign_id || null } : {}), owner_user_id: b.owner_user_id || d.owner_user_id, commission_pct: com, notes: b.notes || null,
       ...(who === 'cust' ? { customer_id: b.customer_id } : { customer_id: null, lead_name: b.lead_name, lead_company: b.lead_company || null, lead_phone: b.lead_phone || null, lead_email: b.lead_email || null }) };
     if (!id) Object.assign(body, { pipeline_id: b.pipeline_id, stage_id: b.stage_id, followup_date: b.followup_date || null });
     busy(btn, true);

@@ -48,9 +48,9 @@ const MODULES = [
   { key: 'operations', name: 'BOUT Operations', icon: 'wrench', category: 'Operação', status: 'available', deps: ['customers'],
     description: 'Ordens de serviço com orçamento, aprovação do cliente, checklists, custos, fotos e anexos.',
     features: ['Ordens de serviço com número, responsável e prazo', 'Orçamento com serviços e produtos', 'Aprovação do cliente por link ou registro interno', 'Checklists, fotos e anexos', 'Custos internos e margem por OS', 'Histórico que não pode ser alterado', 'Baixa no estoque e conta a receber no financeiro'] },
-  { key: 'marketing', name: 'BOUT Marketing', icon: 'megaphone', category: 'Crescimento', status: 'planned',
-    description: 'Calendário editorial, campanhas e indicadores como CPL, CAC, ROI e ROAS.',
-    features: ['Calendário editorial', 'Campanhas', 'CPL, CAC, LTV, ROAS'] },
+  { key: 'marketing', name: 'BOUT Marketing', icon: 'megaphone', category: 'Crescimento', status: 'available', deps: ['customers'],
+    description: 'Calendário editorial com roteiro e aprovação, campanhas, investimento e indicadores como CPL, CAC, LTV, ROI e ROAS.',
+    features: ['Planejamento estratégico com metas', 'Calendário editorial com roteiros e legendas', 'Aprovação de publicações', 'Campanhas por canal e objetivo', 'Investimento em publicidade (com lançamento no Finance)', 'Leads e vendas do CRM ligados à campanha', 'CPL, CAC, LTV, ROI, ROAS, CTR e conversão só com dados reais', 'Relatórios por campanha e canal'] },
   { key: 'people', name: 'BOUT People', icon: 'id-card', category: 'Gestão', status: 'available',
     description: 'Colaboradores, cargos, organograma, metas, comissões, reuniões individuais, feedbacks e treinamentos.',
     features: ['Colaboradores com cargo, jornada e disponibilidade', 'Cargos com funções e responsabilidades', 'Organograma por gestor direto', 'Metas individuais e coletivas', 'Comissões e repasses pagos pelo financeiro', 'Reuniões individuais e feedbacks', 'Treinamentos com validade', 'Histórico de entregas e indicadores de desempenho'] },
@@ -147,6 +147,10 @@ const PERMISSIONS = [
   ['health.view', 'health', 'Ver pacientes, sessões e retornos (dados administrativos)'],
   ['health.manage', 'health', 'Cadastrar pacientes, registrar sessões e faltas, retornos e portal do paciente'],
   ['health.finance', 'health', 'Pacotes, cobranças, repasses e indicadores de receita da clínica'],
+  ['marketing.view', 'marketing', 'Ver calendário, campanhas e relatórios de marketing'],
+  ['marketing.manage', 'marketing', 'Planejar, criar campanhas, roteiros e publicações'],
+  ['marketing.approve', 'marketing', 'Aprovar ou pedir ajustes em publicações'],
+  ['marketing.spend', 'marketing', 'Lançar investimento e resultados das campanhas'],
 ];
 
 const PLANS = [
@@ -176,7 +180,7 @@ const ROLE_TEMPLATES = [
   { key: 'owner', name: 'Proprietário', description: 'Acesso total à empresa.', perms: ALL },
   { key: 'admin', name: 'Administrador', description: 'Administra configurações, equipe e módulos.', perms: ALL },
   { key: 'manager', name: 'Gestor', description: 'Acompanha a operação e a equipe.',
-    perms: ['dashboard.view', 'my_day.view', 'customers.view', 'customers.manage', 'tasks.view', 'tasks.view_all', 'tasks.manage', 'audit.view', 'ai.use', 'finance.view', 'schedule.view', 'schedule.view_all', 'schedule.manage', 'crm.view', 'crm.view_all', 'crm.manage', 'crm.settings', 'stock.view', 'stock.purchase', 'pdv.sell', 'pdv.manage', 'operations.view', 'operations.manage', 'operations.close', 'projects.view', 'projects.manage', 'people.view', 'people.manage', 'pet.view', 'pet.manage', 'pet.settings', 'restaurant.view', 'restaurant.order', 'restaurant.kitchen', 'restaurant.close', 'restaurant.settings', 'health.view', 'health.manage', 'health.finance'] },
+    perms: ['dashboard.view', 'my_day.view', 'customers.view', 'customers.manage', 'tasks.view', 'tasks.view_all', 'tasks.manage', 'audit.view', 'ai.use', 'finance.view', 'schedule.view', 'schedule.view_all', 'schedule.manage', 'crm.view', 'crm.view_all', 'crm.manage', 'crm.settings', 'stock.view', 'stock.purchase', 'pdv.sell', 'pdv.manage', 'operations.view', 'operations.manage', 'operations.close', 'projects.view', 'projects.manage', 'people.view', 'people.manage', 'pet.view', 'pet.manage', 'pet.settings', 'restaurant.view', 'restaurant.order', 'restaurant.kitchen', 'restaurant.close', 'restaurant.settings', 'health.view', 'health.manage', 'health.finance', 'marketing.view', 'marketing.manage', 'marketing.approve', 'marketing.spend'] },
   { key: 'sales', name: 'Comercial', description: 'Atende clientes e acompanha negociações.',
     perms: ['dashboard.view', 'my_day.view', 'customers.view', 'customers.manage', 'tasks.view', 'tasks.manage', 'ai.use', 'schedule.view', 'schedule.view_all', 'crm.view', 'crm.manage', 'pdv.sell', 'projects.view', 'projects.manage'] },
   { key: 'finance', name: 'Financeiro', description: 'Cuida de contas e recebimentos.',
@@ -188,7 +192,7 @@ const ROLE_TEMPLATES = [
   { key: 'stock', name: 'Estoquista', description: 'Movimenta estoque e recebe compras.',
     perms: ['my_day.view', 'tasks.view', 'stock.view', 'stock.manage', 'stock.purchase'] },
   { key: 'marketing', name: 'Marketing', description: 'Planeja conteúdos e campanhas.',
-    perms: ['dashboard.view', 'my_day.view', 'customers.view', 'tasks.view', 'tasks.manage', 'ai.use', 'crm.view', 'crm.view_all', 'projects.view', 'projects.manage'] },
+    perms: ['dashboard.view', 'my_day.view', 'customers.view', 'tasks.view', 'tasks.manage', 'ai.use', 'crm.view', 'crm.view_all', 'projects.view', 'projects.manage', 'marketing.view', 'marketing.manage', 'marketing.spend'] },
 ];
 
 // Modelos de segmento usados no onboarding

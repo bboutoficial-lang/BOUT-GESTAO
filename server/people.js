@@ -50,12 +50,12 @@ const goalRow = g => ({ ...g, pct: Math.round((g.current_value / g.target_value)
 function performance(ctx, e, from, to) {
   const cid = ctx.company.id, out = { from, to };
   if (e.user_id) {
-    const t = D.get(`SELECT sum(status='done' AND substr(completed_at,1,10) BETWEEN ? AND ?) done, sum(status='done' AND substr(completed_at,1,10) BETWEEN ? AND ? AND due_date IS NOT NULL AND substr(completed_at,1,10) <= due_date) on_time,
+    const t = D.get(`SELECT sum(status='done' AND date(completed_at,\'-3 hours\') BETWEEN ? AND ?) done, sum(status='done' AND date(completed_at,\'-3 hours\') BETWEEN ? AND ? AND due_date IS NOT NULL AND date(completed_at,\'-3 hours\') <= due_date) on_time,
       sum(status IN ('open','in_progress') AND due_date < ?) overdue, sum(status IN ('open','in_progress')) open FROM tasks WHERE company_id=? AND assignee_user_id=? AND archived_at IS NULL`, from, to, from, to, today(), cid, e.user_id);
     out.tasks = { done: t.done || 0, on_time: t.on_time || 0, overdue: t.overdue || 0, open: t.open || 0 };
-    out.deliveries = D.all("SELECT title, completed_at FROM tasks WHERE company_id=? AND assignee_user_id=? AND status='done' AND archived_at IS NULL AND substr(completed_at,1,10) BETWEEN ? AND ? ORDER BY completed_at DESC LIMIT 30", cid, e.user_id, from, to);
-    if (ctx.modules.active.has('pdv')) out.pdv = D.get("SELECT count(*) n, COALESCE(sum(total_cents),0) total FROM pdv_sales WHERE company_id=? AND seller_user_id=? AND status='completed' AND substr(created_at,1,10) BETWEEN ? AND ?", cid, e.user_id, from, to);
-    if (ctx.modules.active.has('operations')) out.service_orders = D.get("SELECT count(*) n FROM ops_orders WHERE company_id=? AND assigned_to=? AND status='delivered' AND substr(delivered_at,1,10) BETWEEN ? AND ?", cid, e.user_id, from, to).n;
+    out.deliveries = D.all("SELECT title, completed_at FROM tasks WHERE company_id=? AND assignee_user_id=? AND status='done' AND archived_at IS NULL AND date(completed_at,\'-3 hours\') BETWEEN ? AND ? ORDER BY completed_at DESC LIMIT 30", cid, e.user_id, from, to);
+    if (ctx.modules.active.has('pdv')) out.pdv = D.get("SELECT count(*) n, COALESCE(sum(total_cents),0) total FROM pdv_sales WHERE company_id=? AND seller_user_id=? AND status='completed' AND date(created_at,\'-3 hours\') BETWEEN ? AND ?", cid, e.user_id, from, to);
+    if (ctx.modules.active.has('operations')) out.service_orders = D.get("SELECT count(*) n FROM ops_orders WHERE company_id=? AND assigned_to=? AND status='delivered' AND date(delivered_at,'-3 hours') BETWEEN ? AND ?", cid, e.user_id, from, to).n;
   }
   out.goals = D.all('SELECT * FROM ppl_goals WHERE company_id=? AND employee_id=? AND archived_at IS NULL AND end_date >= ? AND start_date <= ? ORDER BY end_date', cid, e.id, from, to).map(goalRow);
   return out;

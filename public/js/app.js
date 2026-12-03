@@ -17,6 +17,7 @@ export const ROUTES = [
   { path: 'pet', title: 'Pet', icon: 'paw-print', module: 'pet', perm: 'pet.view', load: () => import('./pages/pet.js') },
   { path: 'restaurante', title: 'Restaurante', icon: 'utensils', module: 'restaurant', perm: 'restaurant.view', load: () => import('./pages/restaurante.js') },
   { path: 'saude', title: 'Clínica', icon: 'heart-pulse', module: 'health', perm: 'health.view', load: () => import('./pages/saude.js') },
+  { path: 'marketing', title: 'Marketing', icon: 'megaphone', module: 'marketing', perm: 'marketing.view', load: () => import('./pages/marketing.js') },
   { path: 'os', title: 'Ordens de serviço', icon: 'wrench', module: 'operations', perm: 'operations.view', load: () => import('./pages/os.js') },
   { path: 'estoque', title: 'Estoque', icon: 'package', module: 'stock', perm: 'stock.view', load: () => import('./pages/estoque.js') },
   { path: 'financeiro', title: 'Financeiro', icon: 'wallet', module: 'finance', perm: 'finance.view', load: () => import('./pages/financeiro.js') },
@@ -26,7 +27,7 @@ export const ROUTES = [
   { path: 'ajuda', title: 'Central de ajuda', icon: 'help-circle', fixed: true, load: () => import('./pages/ajuda.js') },
   { path: 'admin', title: 'Painel BOUT', icon: 'shield', admin: true, load: () => import('./pages/admin.js') },
 ];
-const MAIN_NAV = ['inicio', 'meu-dia', 'agenda', 'clientes', 'crm', 'tarefas', 'projetos', 'os', 'saude', 'pet', 'restaurante', 'pessoas', 'pdv', 'estoque', 'financeiro', 'ia'];
+const MAIN_NAV = ['inicio', 'meu-dia', 'agenda', 'clientes', 'crm', 'tarefas', 'projetos', 'marketing', 'os', 'saude', 'pet', 'restaurante', 'pessoas', 'pdv', 'estoque', 'financeiro', 'ia'];
 
 export const S = { boot: null };
 let root, cleanup = null, renderSeq = 0;

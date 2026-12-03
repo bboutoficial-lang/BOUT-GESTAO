@@ -590,7 +590,7 @@ on('GET', '/my-day', ctx => {
     today: t,
     overdue: q("t.status IN ('open','in_progress') AND t.due_date < ?"),
     dueToday: q("t.status IN ('open','in_progress') AND t.due_date = ?"),
-    doneToday: D.all("SELECT id, title FROM tasks WHERE company_id=? AND assignee_user_id=? AND status='done' AND substr(completed_at,1,10)=? ORDER BY completed_at DESC LIMIT 20", cid, uid, t),
+    doneToday: D.all("SELECT id, title FROM tasks WHERE company_id=? AND assignee_user_id=? AND status='done' AND date(completed_at,\'-3 hours\')=? ORDER BY completed_at DESC LIMIT 20", cid, uid, t),
     priority: D.all(`SELECT id, title, priority, due_date FROM tasks WHERE company_id=? AND assignee_user_id=? AND archived_at IS NULL AND status IN ('open','in_progress')
       AND priority IN ('high','urgent') AND (due_date IS NULL OR due_date > ?) ORDER BY due_date IS NULL, due_date LIMIT 10`, cid, uid, t),
     notes: D.all('SELECT id, body, done_at, created_at FROM user_notes WHERE company_id=? AND user_id=? ORDER BY done_at IS NOT NULL, created_at DESC LIMIT 50', cid, uid),
@@ -630,7 +630,7 @@ on('POST', '/notifications/read', async (ctx, req) => {
 
 /* ================= dashboard ================= */
 const CARD_IDS = ['customers_total', 'customers_new', 'tasks_open', 'tasks_overdue', 'tasks_done', 'customers_chart', 'tasks_priority', 'tasks_upcoming', 'recommendations',
-  'revenue', 'net_profit', 'margin', 'cash_flow', 'sales', 'goals', 'conversion', 'payables', 'receivables', 'appointments', 'followups', 'kpis', 'stock_low', 'service_orders', 'projects', 'people', 'pet', 'restaurant', 'health'];
+  'revenue', 'net_profit', 'margin', 'cash_flow', 'sales', 'goals', 'conversion', 'payables', 'receivables', 'appointments', 'followups', 'kpis', 'stock_low', 'service_orders', 'projects', 'people', 'pet', 'restaurant', 'health', 'marketing'];
 
 function period(q) {
   const parse = v => (/^\d{4}-\d{2}-\d{2}$/.test(v || '') ? v : null);
@@ -646,14 +646,14 @@ function period(q) {
 on('GET', '/dashboard', (ctx, req) => {
   need(ctx, 'dashboard.view');
   const q = new URL(req.url, 'http://x').searchParams, P = period(q), cid = ctx.company.id;
-  const inRange = (col, a, b) => `substr(${col},1,10) BETWEEN '${a}' AND '${b}'`; // datas validadas acima (AAAA-MM-DD)
+  const inRange = (col, a, b) => `date(${col},'-3 hours') BETWEEN '${a}' AND '${b}'`; // datas validadas acima (AAAA-MM-DD)
   const out = { period: P, data: {} };
   if (can(ctx, 'customers.view')) {
     const n = (a, b) => D.get(`SELECT count(*) n FROM customers WHERE company_id=? AND ${inRange('created_at', a, b)}`, cid).n;
     out.data.customers = { total: D.get('SELECT count(*) n FROM customers WHERE company_id=? AND archived_at IS NULL', cid).n, newInPeriod: n(P.from, P.to), newPrev: n(P.prevFrom, P.prevTo) };
     // série por semana (ou por dia em períodos curtos)
     const byDay = P.days <= 31;
-    const rows = D.all(`SELECT substr(created_at,1,10) d, count(*) n FROM customers WHERE company_id=? AND ${inRange('created_at', P.from, P.to)} GROUP BY d`, cid);
+    const rows = D.all(`SELECT date(created_at,'-3 hours') d, count(*) n FROM customers WHERE company_id=? AND ${inRange('created_at', P.from, P.to)} GROUP BY d`, cid);
     const map = new Map(rows.map(r => [r.d, r.n])); const series = [];
     for (let t = Date.parse(P.from); t <= Date.parse(P.to); t += (byDay ? 1 : 7) * 864e5) {
       let v = 0; for (let i = 0; i < (byDay ? 1 : 7); i++) { const d = new Date(t + i * 864e5).toISOString().slice(0, 10); if (d <= P.to) v += map.get(d) || 0; }
@@ -687,6 +687,7 @@ on('GET', '/dashboard', (ctx, req) => {
   if (can(ctx, 'pet.view')) out.data.pet = require('./pet').summary(ctx);
   if (can(ctx, 'restaurant.view')) out.data.restaurant = require('./restaurant').summary(ctx);
   if (can(ctx, 'health.view')) out.data.health = require('./health').summary(ctx);
+  if (can(ctx, 'marketing.view')) out.data.marketing = require('./marketing').summary(ctx);
   if (can(ctx, 'projects.view')) out.data.projects = require('./projects').dashboardData(ctx);
   if (can(ctx, 'operations.view')) out.data.operations = require('./operations').dashboardData(ctx);
   if (can(ctx, 'crm.view')) out.data.crm = require('./crm').dashboardData(ctx, P.from, P.to);
@@ -706,6 +707,9 @@ on('GET', '/dashboard', (ctx, req) => {
   const dhl = out.data.health;
   if (dhl && dhl.to_register) rec.push({ tone: 'warning', title: `${dhl.to_register} atendimento${dhl.to_register > 1 ? 's' : ''} da clínica sem registro`, body: 'Registre a sessão ou a falta para manter pacotes, repasses e indicadores corretos.', link: '#/saude?aba=registrar' });
   if (dhl && dhl.returns_late) rec.push({ tone: 'warning', title: `${dhl.returns_late} retorno${dhl.returns_late > 1 ? 's' : ''} de paciente atrasado${dhl.returns_late > 1 ? 's' : ''}`, body: 'Entre em contato e agende.', link: '#/saude?aba=retornos' });
+  const dmk = out.data.marketing;
+  if (dmk && dmk.review && can(ctx, 'marketing.approve')) rec.push({ tone: 'accent', title: `${dmk.review} publicaç${dmk.review > 1 ? 'ões' : 'ão'} esperando aprovação`, body: 'Aprove ou peça ajustes para não atrasar o calendário.', link: '#/marketing?aba=calendario' });
+  if (dmk && dmk.late) rec.push({ tone: 'warning', title: `${dmk.late} publicaç${dmk.late > 1 ? 'ões' : 'ão'} atrasada${dmk.late > 1 ? 's' : ''} no calendário`, body: 'A data passou e ainda não foi publicada.', link: '#/marketing?aba=calendario' });
   const dpj = out.data.projects;
   if (dpj && dpj.late_tasks) rec.push({ tone: 'warning', title: `${dpj.late_tasks} tarefa${dpj.late_tasks > 1 ? 's' : ''} de projeto atrasada${dpj.late_tasks > 1 ? 's' : ''}`, body: 'Reveja prazos ou responsáveis no Kanban.', link: '#/projetos' });
   const dop = out.data.operations;
@@ -773,6 +777,7 @@ require('./people').register(on);
 require('./pet').register(on);
 require('./restaurant').register(on);
 require('./health').register(on);
+require('./marketing').register(on);
 
 /* ================= despacho ================= */
 async function handle(req, res, p) {

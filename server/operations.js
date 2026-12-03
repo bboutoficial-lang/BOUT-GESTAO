@@ -115,15 +115,15 @@ function summary(ctx) {
 // Relatório do período: OS entregues, faturamento, custo, margem, tempo médio e por responsável
 function report(ctx, from, to) {
   const cid = ctx.company.id;
-  const rows = D.all("SELECT o.id, o.discount_cents, o.created_at, o.delivered_at, o.assigned_to, u.name AS assigned FROM ops_orders o LEFT JOIN users u ON u.id=o.assigned_to WHERE o.company_id=? AND o.status='delivered' AND substr(o.delivered_at,1,10) BETWEEN ? AND ?", cid, from, to);
+  const rows = D.all("SELECT o.id, o.discount_cents, o.created_at, o.delivered_at, o.assigned_to, u.name AS assigned FROM ops_orders o LEFT JOIN users u ON u.id=o.assigned_to WHERE o.company_id=? AND o.status='delivered' AND date(o.delivered_at,'-3 hours') BETWEEN ? AND ?", cid, from, to);
   const by = new Map(); let rev = 0, cost = 0, days = 0;
   for (const r of rows) {
     const t = totals(r.id, r.discount_cents); rev += t.total_cents; cost += t.cost_cents; days += (Date.parse(r.delivered_at) - Date.parse(r.created_at)) / 864e5;
     const k = r.assigned || 'Sem responsável', x = by.get(k) || { name: k, orders: 0, revenue_cents: 0 }; x.orders++; x.revenue_cents += t.total_cents; by.set(k, x);
   }
-  const created = D.get('SELECT count(*) n FROM ops_orders WHERE company_id=? AND substr(created_at,1,10) BETWEEN ? AND ?', cid, from, to).n;
-  const approved = D.get("SELECT count(*) n FROM ops_orders WHERE company_id=? AND approved_at IS NOT NULL AND substr(created_at,1,10) BETWEEN ? AND ?", cid, from, to).n;
-  const rejected = D.get("SELECT count(*) n FROM ops_orders WHERE company_id=? AND status='rejected' AND substr(created_at,1,10) BETWEEN ? AND ?", cid, from, to).n;
+  const created = D.get('SELECT count(*) n FROM ops_orders WHERE company_id=? AND date(created_at,\'-3 hours\') BETWEEN ? AND ?', cid, from, to).n;
+  const approved = D.get("SELECT count(*) n FROM ops_orders WHERE company_id=? AND approved_at IS NOT NULL AND date(created_at,'-3 hours') BETWEEN ? AND ?", cid, from, to).n;
+  const rejected = D.get("SELECT count(*) n FROM ops_orders WHERE company_id=? AND status='rejected' AND date(created_at,\'-3 hours\') BETWEEN ? AND ?", cid, from, to).n;
   return { from, to, delivered: rows.length, revenue_cents: rev, cost_cents: cost, margin_cents: rev - cost, avg_ticket_cents: rows.length ? Math.round(rev / rows.length) : 0,
     avg_days: rows.length ? Math.round((days / rows.length) * 10) / 10 : null, created, approved, rejected, approval_rate_pct: approved + rejected ? Math.round((approved / (approved + rejected)) * 100) : null,
     by_assignee: [...by.values()].sort((a, b) => b.revenue_cents - a.revenue_cents) };

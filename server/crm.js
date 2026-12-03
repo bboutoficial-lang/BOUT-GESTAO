@@ -57,18 +57,19 @@ function readDeal(ctx, b, old) {
   if (customer_id && !D.get('SELECT 1 FROM customers WHERE id=? AND company_id=?', customer_id, cid)) fail(400, 'Cliente inválido');
   const o = { pipeline_id, stage_id, title: V.str(b.title, { name: 'Título', required: true, max: 160 }), value_cents: money(b.value_cents, 'Valor'),
     customer_id, lead_name: customer_id ? null : V.str(b.lead_name, { name: 'Nome do lead', max: 120 }), lead_company: V.str(b.lead_company, { name: 'Empresa', max: 120 }),
-    lead_phone: V.str(b.lead_phone, { name: 'Telefone', max: 30 }), lead_email: b.lead_email ? V.email(b.lead_email, false) : null, source: V.str(b.source, { name: 'Origem', max: 60 }),
+    lead_phone: V.str(b.lead_phone, { name: 'Telefone', max: 30 }), lead_email: b.lead_email ? V.email(b.lead_email, false) : null, source: V.str(b.source, { name: 'Origem', max: 60 }), campaign_id: b.campaign_id === undefined ? (old ? old.campaign_id || null : null) : (b.campaign_id || null),
     owner_user_id: b.owner_user_id || ctx.user.id, expected_close: V.date(b.expected_close, 'Previsão de fechamento'),
     commission_bp: b.commission_pct === undefined || b.commission_pct === null || b.commission_pct === '' ? (old ? old.commission_bp : null) : Math.round(Number(b.commission_pct) * 100),
     notes: V.str(b.notes, { name: 'Observações', max: 4000 }), unit_id: b.unit_id || null };
   if (!o.customer_id && !o.lead_name) fail(400, 'Informe o cliente ou o nome do lead');
+  if (o.campaign_id && (!old || o.campaign_id !== old.campaign_id) && !D.get('SELECT 1 FROM mkt_campaigns WHERE id=? AND company_id=? AND archived_at IS NULL', o.campaign_id, cid)) fail(400, 'Campanha inválida');
   if (o.commission_bp !== null && !(o.commission_bp >= 0 && o.commission_bp <= 10000)) fail(400, 'Comissão entre 0% e 100%');
   if (!isMember(cid, o.owner_user_id)) fail(400, 'Responsável inválido');
   if (!can(ctx, 'crm.view_all') && o.owner_user_id !== ctx.user.id) fail(403, 'Você só pode criar negociações para você');
   if (o.unit_id && !D.get('SELECT 1 FROM units WHERE id=? AND company_id=?', o.unit_id, cid)) fail(400, 'Unidade inválida');
   return { o, st };
 }
-const DEAL_COLS = ['pipeline_id', 'stage_id', 'title', 'value_cents', 'customer_id', 'lead_name', 'lead_company', 'lead_phone', 'lead_email', 'source', 'owner_user_id', 'expected_close', 'commission_bp', 'notes', 'unit_id'];
+const DEAL_COLS = ['pipeline_id', 'stage_id', 'title', 'value_cents', 'customer_id', 'lead_name', 'lead_company', 'lead_phone', 'lead_email', 'source', 'campaign_id', 'owner_user_id', 'expected_close', 'commission_bp', 'notes', 'unit_id'];
 const DEAL_SELECT = `SELECT d.*, c.name AS customer, c.phone AS customer_phone, c.email AS customer_email, u.name AS owner, s.name AS stage, s.kind AS stage_kind, s.probability
   FROM crm_deals d LEFT JOIN customers c ON c.id=d.customer_id LEFT JOIN users u ON u.id=d.owner_user_id JOIN crm_stages s ON s.id=d.stage_id`;
 
@@ -124,6 +125,7 @@ function register(on) {
       stages: D.all('SELECT * FROM crm_stages WHERE company_id=? AND archived_at IS NULL ORDER BY pipeline_id, sort', cid),
       members: D.all("SELECT u.id, u.name FROM memberships m JOIN users u ON u.id=m.user_id WHERE m.company_id=? AND m.status='active' ORDER BY u.name", cid),
       sources: D.all("SELECT DISTINCT source FROM crm_deals WHERE company_id=? AND source IS NOT NULL ORDER BY source LIMIT 50", cid).map(r => r.source),
+      campaigns: ctx.modules.active.has('marketing') ? D.all("SELECT id, name FROM mkt_campaigns WHERE company_id=? AND archived_at IS NULL AND status IN ('planned','active','paused') ORDER BY name COLLATE NOCASE", cid) : [],
       lost_reasons: D.all("SELECT lost_reason r, count(*) n FROM crm_deals WHERE company_id=? AND lost_reason IS NOT NULL GROUP BY lost_reason ORDER BY n DESC LIMIT 20", cid).map(r => r.r),
       goals: D.all('SELECT g.*, u.name AS user FROM crm_goals g LEFT JOIN users u ON u.id=g.user_id WHERE g.company_id=? AND g.month=?', cid, m),
       can: { all: can(ctx, 'crm.view_all'), manage: can(ctx, 'crm.manage'), settings: can(ctx, 'crm.settings'), finance: can(ctx, 'finance.manage') && ctx.modules.active.has('finance') } };
@@ -398,12 +400,12 @@ function register(on) {
 function report(ctx, from, to) {
   const cid = ctx.company.id, s = scope(ctx);
   const base = `FROM crm_deals d LEFT JOIN users u ON u.id=d.owner_user_id WHERE d.company_id=? AND d.archived_at IS NULL${s.sql}`, a = [cid, ...s.args];
-  const won = D.get(`SELECT count(*) n, COALESCE(sum(d.value_cents),0) v, COALESCE(avg(julianday(d.won_at)-julianday(substr(d.created_at,1,10))),0) days ${base} AND d.status='won' AND d.won_at BETWEEN ? AND ?`, ...a, from, to);
+  const won = D.get(`SELECT count(*) n, COALESCE(sum(d.value_cents),0) v, COALESCE(avg(julianday(d.won_at)-julianday(date(d.created_at,'-3 hours'))),0) days ${base} AND d.status='won' AND d.won_at BETWEEN ? AND ?`, ...a, from, to);
   const lost = D.get(`SELECT count(*) n, COALESCE(sum(d.value_cents),0) v ${base} AND d.status='lost' AND d.lost_at BETWEEN ? AND ?`, ...a, from, to);
-  const created = D.get(`SELECT count(*) n ${base} AND substr(d.created_at,1,10) BETWEEN ? AND ?`, ...a, from, to).n;
+  const created = D.get(`SELECT count(*) n ${base} AND date(d.created_at,'-3 hours') BETWEEN ? AND ?`, ...a, from, to).n;
   const pct = (x, y) => (y ? Math.round((x / y) * 1000) / 10 : null);
   const bySource = D.all(`SELECT COALESCE(d.source,'Sem origem') source, count(*) leads, sum(d.status='won') won, sum(d.status='lost') lost, COALESCE(sum(CASE WHEN d.status='won' THEN d.value_cents END),0) won_cents
-    ${base} AND substr(d.created_at,1,10) BETWEEN ? AND ? GROUP BY 1 ORDER BY leads DESC`, ...a, from, to).map(r => ({ ...r, conversion_pct: pct(r.won, r.won + r.lost) }));
+    ${base} AND date(d.created_at,'-3 hours') BETWEEN ? AND ? GROUP BY 1 ORDER BY leads DESC`, ...a, from, to).map(r => ({ ...r, conversion_pct: pct(r.won, r.won + r.lost) }));
   const month = to.slice(0, 7);
   const byOwner = D.all(`SELECT d.owner_user_id AS user_id, u.name AS owner, count(*) n, COALESCE(sum(d.value_cents),0) won_cents,
       COALESCE(sum(d.value_cents * COALESCE(d.commission_bp,0) / 10000),0) commission_cents

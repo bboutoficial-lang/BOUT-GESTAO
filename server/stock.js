@@ -71,7 +71,7 @@ function productRows(cid, { unit = null, q = '', category = null, archived = fal
 function analytics(cid, from, to) {
   const days = Math.max(1, Math.round((Date.parse(to) - Date.parse(from)) / 864e5) + 1);
   const outs = D.all(`SELECT m.product_id, -sum(m.qty_m) out_m, -sum(m.qty_m * COALESCE(m.unit_value_cents, p.avg_cost_cents)) / 1000 AS value_cents
-    FROM stk_moves m JOIN stk_products p ON p.id=m.product_id WHERE m.company_id=? AND m.kind IN ('sale','out','loss') AND substr(m.created_at,1,10) BETWEEN ? AND ? GROUP BY m.product_id`, cid, from, to);
+    FROM stk_moves m JOIN stk_products p ON p.id=m.product_id WHERE m.company_id=? AND m.kind IN ('sale','out','loss') AND date(m.created_at,'-3 hours') BETWEEN ? AND ? GROUP BY m.product_id`, cid, from, to);
   const prods = productRows(cid, { limit: 100000 }).rows;
   const byId = new Map(outs.map(o => [o.product_id, o]));
   const totalValue = outs.reduce((a, o) => a + Math.max(0, o.value_cents), 0);
@@ -83,7 +83,7 @@ function analytics(cid, from, to) {
   // Estoque médio aproximado: (saldo no início + saldo atual) / 2, reconstruído pelo histórico
   const turnover = prods.map(p => {
     const o = byId.get(p.id), out_m = o ? o.out_m : 0;
-    const since = D.get('SELECT COALESCE(sum(qty_m),0) d FROM stk_moves WHERE company_id=? AND product_id=? AND substr(created_at,1,10) >= ?', cid, p.id, from).d;
+    const since = D.get('SELECT COALESCE(sum(qty_m),0) d FROM stk_moves WHERE company_id=? AND product_id=? AND date(created_at,\'-3 hours\') >= ?', cid, p.id, from).d;
     const start = p.qty_m - since, avg = (start + p.qty_m) / 2;
     const daily = out_m / days;
     return { product_id: p.id, name: p.name, sku: p.sku, unit: p.unit, qty_m: p.qty_m, out_m, turnover: avg > 0 ? Math.round((out_m / avg) * 100) / 100 : null, coverage_days: daily > 0 ? Math.floor(p.available_m / daily) : null };
@@ -159,7 +159,7 @@ function register(on) {
     return { ...p, incoming_m: D.get(`SELECT ${incomingSql.replace(/p\.id/g, '?')} v`, p.id).v,
       balances: D.all('SELECT b.unit_id, u.name AS unit_name, b.qty_m, b.reserved_m FROM stk_balances b JOIN units u ON u.id=b.unit_id WHERE b.product_id=? ORDER BY u.is_primary DESC, u.name', p.id),
       moves: D.all('SELECT m.*, u.name AS unit_name, us.name AS user FROM stk_moves m JOIN units u ON u.id=m.unit_id LEFT JOIN users us ON us.id=m.created_by WHERE m.company_id=? AND m.product_id=? ORDER BY m.created_at DESC LIMIT 60', cid, p.id),
-      cost_history: D.all("SELECT substr(created_at,1,10) AS date, unit_value_cents, qty_m, kind FROM stk_moves WHERE company_id=? AND product_id=? AND qty_m > 0 AND unit_value_cents IS NOT NULL AND kind IN ('in','purchase') ORDER BY created_at DESC LIMIT 20", cid, p.id) };
+      cost_history: D.all("SELECT date(created_at,'-3 hours') AS date, unit_value_cents, qty_m, kind FROM stk_moves WHERE company_id=? AND product_id=? AND qty_m > 0 AND unit_value_cents IS NOT NULL AND kind IN ('in','purchase') ORDER BY created_at DESC LIMIT 20", cid, p.id) };
   });
   on('GET', '/stock/lookup', (ctx, req) => {
     need(ctx, 'stock.view');
@@ -208,8 +208,8 @@ function register(on) {
     const k = q.get('kind'); if (k) { where += ' AND m.kind=?'; a.push(k); }
     const u = q.get('unit'); if (u) { where += ' AND m.unit_id=?'; a.push(u); }
     const p = q.get('product'); if (p) { where += ' AND m.product_id=?'; a.push(p); }
-    if (isDate(q.get('from'))) { where += ' AND substr(m.created_at,1,10) >= ?'; a.push(q.get('from')); }
-    if (isDate(q.get('to'))) { where += ' AND substr(m.created_at,1,10) <= ?'; a.push(q.get('to')); }
+    if (isDate(q.get('from'))) { where += ' AND date(m.created_at,\'-3 hours\') >= ?'; a.push(q.get('from')); }
+    if (isDate(q.get('to'))) { where += ' AND date(m.created_at,\'-3 hours\') <= ?'; a.push(q.get('to')); }
     const page = Math.max(1, parseInt(q.get('page'), 10) || 1);
     const total = D.get(`SELECT count(*) n FROM stk_moves m WHERE ${where}`, ...a).n;
     return { total, page, pages: Math.max(1, Math.ceil(total / 50)), rows: D.all(`SELECT m.*, p.name AS product, p.sku, p.unit, un.name AS unit_name, us.name AS user FROM stk_moves m JOIN stk_products p ON p.id=m.product_id JOIN units un ON un.id=m.unit_id LEFT JOIN users us ON us.id=m.created_by WHERE ${where} ORDER BY m.created_at DESC LIMIT 50 OFFSET ?`, ...a, (page - 1) * 50) };

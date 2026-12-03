@@ -84,7 +84,7 @@ const TOOLS = [
       const where = 'company_id=? AND archived_at IS NULL' + (t ? ' AND (name LIKE ? OR email LIKE ? OR phone LIKE ? OR document LIKE ?)' : '');
       const a = t ? [cid, `%${t}%`, `%${t}%`, `%${t}%`, `%${t}%`] : [cid];
       return { total: D.get(`SELECT count(*) n FROM customers WHERE ${where}`, ...a).n,
-        clientes: D.all(`SELECT name AS nome, email, phone AS telefone, substr(created_at,1,10) AS cadastrado_em FROM customers WHERE ${where} ORDER BY created_at DESC LIMIT ?`, ...a, lim) };
+        clientes: D.all(`SELECT name AS nome, email, phone AS telefone, date(created_at,'-3 hours') AS cadastrado_em FROM customers WHERE ${where} ORDER BY created_at DESC LIMIT ?`, ...a, lim) };
     } },
   { name: 'listar_tarefas', perm: 'tasks.view',
     description: 'Lista tarefas. filtro: "abertas", "atrasadas", "hoje" (vencem hoje), "semana" (próximos 7 dias), "minhas" (abertas e atribuídas a quem pergunta) ou "concluidas" (concluídas no mês).',
@@ -113,7 +113,7 @@ const TOOLS = [
       const cid = ctx.company.id, uid = ctx.user.id, t = today();
       const q = cond => D.all(`SELECT title AS titulo, priority AS prioridade, due_date AS prazo FROM tasks WHERE company_id=? AND assignee_user_id=? AND archived_at IS NULL AND ${cond} LIMIT 20`, cid, uid, t);
       return { hoje: t, atrasadas: q("status IN ('open','in_progress') AND due_date < ?"), vencem_hoje: q("status IN ('open','in_progress') AND due_date = ?"),
-        concluidas_hoje: D.get("SELECT count(*) n FROM tasks WHERE company_id=? AND assignee_user_id=? AND status='done' AND substr(completed_at,1,10)=?", cid, uid, t).n,
+        concluidas_hoje: D.get("SELECT count(*) n FROM tasks WHERE company_id=? AND assignee_user_id=? AND status='done' AND date(completed_at,\'-3 hours\')=?", cid, uid, t).n,
         anotacoes_pendentes: D.all('SELECT body AS texto FROM user_notes WHERE company_id=? AND user_id=? AND done_at IS NULL ORDER BY created_at DESC LIMIT 10', cid, uid).map(r => r.texto) };
     } },
   { name: 'financeiro', perm: 'finance.view',
@@ -236,6 +236,17 @@ const TOOLS = [
         total: { ocupacao_pct: r.total.occupancy_pct, ausencia_pct: r.total.absence_pct, sessoes: r.total.attended, faltas: r.total.no_show, receita_centavos: r.total.revenue_cents, repasse_centavos: r.total.repasse_cents },
         pacientes_cadastrados: s.patients, retornos_atrasados: s.returns_late, atendimentos_sem_registro: s.to_register };
     } },
+  { name: 'marketing', perm: 'marketing.view',
+    description: 'Marketing (BOUT Marketing), valores em centavos: indicadores do período (padrão mês atual) por campanha e totais, calculados só com dados registrados (investimento, resultados informados e negócios do CRM ligados à campanha): investimento, leads, vendas, receita, CPL, CAC, ROAS, ROI (%), conversão (%), CTR (%), LTV médio por cliente (Finance); e publicações do calendário (próximos 14 dias, em aprovação e atrasadas). Indicador null = sem dados registrados, nunca estime.',
+    input_schema: { type: 'object', properties: { de: { type: 'string', description: 'AAAA-MM-DD' }, ate: { type: 'string', description: 'AAAA-MM-DD' } } },
+    run(ctx, i) {
+      const Mk = require('./marketing'), cid = ctx.company.id, t = Mk.today(), ate = /^\d{4}-\d{2}-\d{2}$/.test(i.ate || '') ? i.ate : t, de = /^\d{4}-\d{2}-\d{2}$/.test(i.de || '') ? i.de : ate.slice(0, 8) + '01';
+      const M = Mk.campaignMetrics(ctx, de, ate), camps = D.all('SELECT id, name, channel, status FROM mkt_campaigns WHERE company_id=? AND archived_at IS NULL', cid).map(c => ({ campanha: c.name, canal: Mk.CHANNELS[c.channel], situacao: c.status, ...M(c.id) }));
+      const lim = new Date(Date.parse(t + 'T00:00:00Z') + 14 * 864e5).toISOString().slice(0, 10);
+      const posts = D.all("SELECT title AS titulo, channel, status, planned_at AS quando FROM mkt_posts WHERE company_id=? AND archived_at IS NULL AND status NOT IN ('published','canceled') AND (status='review' OR substr(planned_at,1,10) <= ?) ORDER BY planned_at LIMIT 40", cid, lim)
+        .map(p => ({ ...p, canal: Mk.CHANNELS[p.channel], situacao: Mk.PSTATUS[p.status], channel: undefined, status: undefined }));
+      return { de, ate, total: Mk.sumAll(camps), campanhas: camps.filter(c => c.spend_cents || c.leads || c.sales || c.revenue_cents || c.situacao === 'active'), ltv: Mk.ltv(ctx), publicacoes: posts };
+    } },
   { name: 'vendas_pdv', perm: 'pdv.manage',
     description: 'Vendas no balcão (BOUT PDV), valores em centavos e quantidades em milésimos: total vendido, número de vendas, ticket médio, descontos, devoluções, vendas por forma de pagamento, por vendedor (com comissão), por dia e produtos mais vendidos no período (padrão: mês atual).',
     input_schema: { type: 'object', properties: { de: { type: 'string', description: 'AAAA-MM-DD' }, ate: { type: 'string', description: 'AAAA-MM-DD' } } },
@@ -254,7 +265,7 @@ const TOOLS = [
     input_schema: { type: 'object', properties: { expressao: { type: 'string', description: 'Ex.: (1500-900)/1500*100' } }, required: ['expressao'] },
     run(ctx, i) { return { expressao: i.expressao, resultado: calc(i.expressao) }; } },
 ];
-const MODULE_OF = { 'customers.view': 'customers', 'tasks.view': 'tasks', 'my_day.view': 'my_day', 'finance.view': 'finance', 'schedule.view': 'schedule', 'crm.view': 'crm', 'stock.view': 'stock', 'pdv.manage': 'pdv', 'operations.view': 'operations', 'projects.view': 'projects', 'people.view': 'people', 'pet.view': 'pet', 'restaurant.view': 'restaurant', 'health.finance': 'health' };
+const MODULE_OF = { 'customers.view': 'customers', 'tasks.view': 'tasks', 'my_day.view': 'my_day', 'finance.view': 'finance', 'schedule.view': 'schedule', 'crm.view': 'crm', 'stock.view': 'stock', 'pdv.manage': 'pdv', 'operations.view': 'operations', 'projects.view': 'projects', 'people.view': 'people', 'pet.view': 'pet', 'restaurant.view': 'restaurant', 'health.finance': 'health', 'marketing.view': 'marketing' };
 const toolsFor = ctx => TOOLS.filter(t => !t.perm || (can(ctx, t.perm) && ctx.modules.active.has(MODULE_OF[t.perm])));
 
 function systemPrompt(ctx, tools) {

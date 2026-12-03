@@ -188,3 +188,13 @@ Gatilhos `sch_appt_conflict_ins/upd` impedem, no próprio banco, dois agendament
 - `pet_pets.photo_data`, `pet_visits.track_token` (link do tutor) e `source` (`staff` ou `online`).
 - `pet_visit_photos` (`company_id`, atendimento, foto, `archived_at`).
 - `pet_settings` (`company_id` PK): agendamento online ligado, endereço (`slug` único), intervalo, atendimentos simultâneos, antecedência mínima, horários por dia da semana (JSON) e aviso.
+
+## BOUT Marketing (migration 020)
+| Tabela | Escopo | Conteúdo |
+|---|---|---|
+| `mkt_plans` | `company_id` | Planejamento estratégico do período: objetivos, público, posicionamento, canais, orçamento e metas (leads, CPL, ROAS em centésimos de %) |
+| `mkt_campaigns` | `company_id` | Campanhas (nome único), canal, objetivo, situação, período, orçamento, planejamento |
+| `mkt_spend` | `company_id` | Investimento realizado por data, `fin_entry_id` quando lançado no Finance |
+| `mkt_results` | `company_id` | Resultados informados por data com a fonte |
+| `mkt_posts` | `company_id` | Calendário editorial: título, canal, formato, data, roteiro, legenda, situação, aprovação, link publicado |
+- `crm_deals.campaign_id`: atribuição de negócios do CRM a campanhas.
