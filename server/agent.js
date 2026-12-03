@@ -114,7 +114,9 @@ Informações da empresa (escritas pela própria empresa):
 ${e.s.knowledge || '(a empresa ainda não escreveu informações extras)'}
 """
 Regras:
-- Na sua primeira resposta da conversa, apresente-se como assistente virtual da ${e.co.name}.
+- Na sua primeira resposta da conversa, apresente-se como assistente virtual da ${e.co.name}. Depois não se apresente de novo.
+- Você recebe o histórico desta conversa (e o fim da anterior com o mesmo cliente): lembre-se do que já foi dito e combinado e continue de onde parou. Não peça de novo o que o cliente já informou (nome, serviço, dia).
+- Linhas "[Registro do sistema: ...]" no histórico são ações que você já fez com as ferramentas (horário marcado ou cancelado) e são verdadeiras. Nunca escreva essas linhas para o cliente. Na dúvida sobre os horários do cliente, consulte "meus_agendamentos" antes de responder.
 - Use SOMENTE as informações acima e os dados das ferramentas. Nunca invente preços, horários, endereços, prazos, políticas, promoções ou descontos.
 - Se não souber responder, se o cliente pedir para falar com uma pessoa, reclamar, estiver irritado, pedir desconto ou negociação, ou o assunto for sensível (saúde, jurídico, reembolso, problema com pedido), use "passar_para_equipe" e avise que uma pessoa da equipe vai responder em breve.
 - Quando o cliente pedir a agenda ou quiser marcar sem dizer o dia, não pergunte o dia: consulte "horarios_livres" a partir de hoje (e dos dias seguintes, se faltar vaga) e já mande as próximas opções com dia e hora. Se só existir um serviço, use-o sem perguntar.
@@ -134,7 +136,7 @@ async function think(e, messages) {
     const res = await ai.anthropic({ max_tokens: 700, system: sys, tools: tools.map(({ name, description, input_schema }) => ({ name, description, input_schema })), messages });
     tin += (res.usage && res.usage.input_tokens) || 0; tout += (res.usage && res.usage.output_tokens) || 0;
     const content = Array.isArray(res.content) ? res.content : [], calls = content.filter(b => b.type === 'tool_use');
-    if (res.stop_reason !== 'tool_use' || !calls.length) return { text: content.filter(b => b.type === 'text').map(b => b.text).join('\n').trim().slice(0, 3000), tin, tout };
+    if (res.stop_reason !== 'tool_use' || !calls.length) return { text: content.filter(b => b.type === 'text').map(b => b.text).join('\n').replace(/^\[(Registro do sistema|Conversa anterior|Conversa atual)[^\n]*\n?/gm, '').trim().slice(0, 3000), tin, tout };
     messages.push({ role: 'assistant', content });
     messages.push({ role: 'user', content: calls.map(call => {
       const t = tools.find(x => x.name === call.name); let out, err = false;
@@ -145,13 +147,30 @@ async function think(e, messages) {
   throw new Error('A conversa ficou complexa demais para o funcionário IA');
 }
 
-function history(convId) {
+// Memória da IA: as mensagens da conversa + o que ela já fez com as ferramentas (horário marcado/cancelado),
+// que não aparece no texto; sem isso ela "esquece" e se contradiz na mensagem seguinte.
+const ACT_NOTE = { book: 'horário marcado', cancel: 'horário cancelado' };
+function transcript(convId, limit) {
   // Ordem de chegada (rowid): o horário do WhatsApp vem só em segundos e pode empatar com a resposta da IA
-  const rows = D.all("SELECT direction, body, by_ai FROM ibx_messages WHERE conversation_id=? AND direction IN ('in','out') ORDER BY rowid DESC LIMIT 30", convId).reverse(), out = [];
+  const rows = D.all("SELECT direction, body, by_ai, created_at FROM ibx_messages WHERE conversation_id=? AND direction IN ('in','out') ORDER BY rowid DESC LIMIT ?", convId, limit).reverse();
+  if (!rows.length) return [];
+  const acts = D.all("SELECT kind, detail, created_at FROM agent_actions WHERE conversation_id=? AND kind IN ('book','cancel') AND created_at >= ? ORDER BY created_at", convId, rows[0].created_at);
+  let k = 0; const items = [];
   for (const m of rows) {
-    const role = m.direction === 'in' ? 'user' : 'assistant', text = m.direction === 'out' && !m.by_ai ? '[Mensagem da equipe] ' + m.body : m.body, last = out[out.length - 1];
-    if (last && last.role === role) last.content += '\n' + text; else out.push({ role, content: text });
+    let note = '';
+    if (m.direction === 'out') while (k < acts.length && acts[k].created_at <= m.created_at) { note += `[Registro do sistema: ${ACT_NOTE[acts[k].kind]}: ${acts[k].detail}]\n`; k++; }
+    items.push({ role: m.direction === 'in' ? 'user' : 'assistant', text: note + (m.direction === 'out' && !m.by_ai ? '[Mensagem da equipe] ' : '') + m.body });
   }
+  return items;
+}
+function history(convId) {
+  const c = D.get('SELECT company_id, channel_id, contact_handle, created_at FROM ibx_conversations WHERE id=?', convId);
+  // conversa anterior com o mesmo cliente (a última é encerrada como resolvida e uma nova começa): as últimas mensagens dela
+  const prev = c && D.get('SELECT id FROM ibx_conversations WHERE company_id=? AND channel_id=? AND contact_handle=? AND id<>? AND archived_at IS NULL AND created_at <= ? ORDER BY created_at DESC LIMIT 1', c.company_id, c.channel_id, c.contact_handle, convId, c.created_at);
+  const before = prev ? transcript(prev.id, 12) : [], now = transcript(convId, 30), out = [];
+  const firstUser = before.find(x => x.role === 'user');
+  if (firstUser) { firstUser.text = '[Conversa anterior com este cliente]\n' + firstUser.text; if (now[0]) now[0].text = '[Conversa atual]\n' + now[0].text; }
+  for (const it of [...before, ...now]) { const last = out[out.length - 1]; if (last && last.role === it.role) last.content += '\n' + it.text; else out.push({ role: it.role, content: it.text }); }
   while (out.length && out[0].role !== 'user') out.shift();
   return out;
 }

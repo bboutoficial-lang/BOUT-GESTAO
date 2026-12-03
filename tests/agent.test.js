@@ -99,6 +99,19 @@ test('cliente pede horário: a IA marca na agenda, manda o resumo, resolve e gas
   assert.ok((await own.get('/notifications')).data.some(n => n.title.includes('funcionário IA')), 'profissional avisado');
 });
 
+test('memória: na mensagem seguinte a IA recebe a conversa anterior e o registro do horário que ela marcou', async () => {
+  const n = AI.calls.length;
+  await hook('5511977776666', 'wamid.A2', 'obrigada!', 'Ana');
+  await waitFor(() => AI.calls.length > n);
+  const sent = JSON.stringify(AI.calls[AI.calls.length - 1].messages);
+  assert.ok(sent.includes('Conversa anterior com este cliente'), 'fim da conversa anterior');
+  assert.ok(sent.includes('quero marcar um corte'), 'lembra o pedido');
+  assert.ok(sent.includes('[Registro do sistema: horário marcado: Ana Souza'), 'sabe que marcou');
+  assert.ok(sent.includes('obrigada!'));
+  assert.match(AI.calls[AI.calls.length - 1].system, /Registro do sistema/);
+  await waitFor(async () => { const x = await convOf('5511977776666'); return x && aiMsgs(x).length >= 1 && x; });
+});
+
 test('cliente pede uma pessoa: IA passa para a equipe, fica quieta e volta quando devolvem', async () => {
   await hook('5511955554444', 'wamid.B1', 'quero falar com uma pessoa', 'Bruno');
   let d = await waitFor(async () => { const x = await convOf('5511955554444'); return x && x.conversation.ai_paused === 1 && x; });

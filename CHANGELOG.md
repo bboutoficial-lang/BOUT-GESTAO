@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.41.5] · 03/12/2026 · Funcionário IA com memória da conversa
+### Corrigido
+- O Funcionário IA "esquecia" o que tinha feito: o histórico só levava os textos, então na mensagem seguinte ele não sabia que já tinha marcado ou cancelado um horário e se contradizia. Agora cada resposta leva também os registros das ações (horário marcado/cancelado) no ponto da conversa em que aconteceram.
+- Quando a conversa anterior foi encerrada e o cliente escreve de novo, a IA recebe o fim da conversa anterior com o mesmo cliente e continua de onde parou.
+- Regras novas: não se apresentar de novo, não pedir de novo o que o cliente já informou e consultar os agendamentos do cliente na dúvida. Marcadores internos nunca vão para o cliente.
 ## [0.41.4] · 03/12/2026 · Funcionário IA passa a agenda direto
 ### Alterado
 - Quando o cliente pede a agenda ou quer marcar sem dizer o dia, o Funcionário IA já consulta os horários livres a partir de hoje e manda as próximas opções (dia e hora), sem perguntar o dia antes. Com um único serviço, usa esse serviço direto.
