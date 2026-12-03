@@ -196,7 +196,7 @@ const TOOLS = [
       return { colaboradores: emps, metas, treinamentos_vencidos: s.trainings_expired, ...(can(ctx, 'people.pay') ? { comissoes_pendentes_centavos: s.commissions_pending_cents } : {}) };
     } },
   { name: 'barbearia', perm: 'barber.view',
-    description: 'Barbearia (BOUT Barber): fila e comandas de uma data (padrão hoje) com cliente, barbeiro, situação e total em centavos; com permissão financeira, indicadores do período (faturamento, ticket médio, gorjetas, espera média, ranking por barbeiro, serviços mais vendidos e clube de assinatura); clientes que não voltam há mais de 30 dias.',
+    description: 'Barbearia (BOUT Barber): fila e comandas de uma data (padrão hoje) com cliente, barbeiro, situação e total em centavos; com permissão financeira, indicadores do período (faturamento, ticket médio, espera média, ranking por barbeiro, serviços mais vendidos e clube de assinatura); clientes que não voltam há mais de 30 dias.',
     input_schema: { type: 'object', properties: { data: { type: 'string', description: 'AAAA-MM-DD' }, de: { type: 'string', description: 'AAAA-MM-DD' }, ate: { type: 'string', description: 'AAAA-MM-DD' } } },
     run(ctx, i) {
       const cid = ctx.company.id, B = require('./barber'), day = /^\d{4}-\d{2}-\d{2}$/.test(i.data || '') ? i.data : B.today();

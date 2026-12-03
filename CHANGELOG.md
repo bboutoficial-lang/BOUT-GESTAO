@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.19.1] · 02/12/2026 · BOUT Barber na visão do barbeiro
+### Alterado
+- **Visão do barbeiro**: o barbeiro logado (usuário ligado ao profissional na Agenda) abre em "Meus atendimentos": vê os horários dele, quem está aguardando (dele ou sem barbeiro definido) e quem está atendendo agora; "Iniciar atendimento" já usa ele mesmo; "Todos os barbeiros" mostra a barbearia inteira.
+- Textos do ponto de vista de quem atende: "Novo atendimento", "Cliente chegou", "Aguardando", "Atendendo agora", "Finalizar e receber".
+- O barbeiro pode cadastrar rapidamente (nome e WhatsApp) quem chega sem horário.
+### Removido
+- **Gorjeta** na barbearia (comanda, comissões e indicadores), a pedido do proprietário.
+
 ## [0.19.0] · 02/12/2026 · BOUT Barber
 ### Adicionado
 - Módulo **BOUT Barber** (`#/barbearia`, plano GROWTH, categoria Segmentos). Migration `022_barber`; permissões `barber.view`, `barber.operate` (recepção e profissional), `barber.settings` e `barber.finance` (gestor; financeiro com `barber.finance`).

@@ -330,7 +330,7 @@ function quickActions() {
   if (moduleActive('pdv') && can('pdv.sell')) L.push({ k: 'sale', t: 'Nova venda (PDV)', ic: 'scan-barcode', run: () => { location.hash = '#/pdv'; } });
   if (moduleActive('projects') && can('projects.manage')) L.push({ k: 'project', t: 'Novo projeto', ic: 'folder-kanban', run: async () => (await import('./pages/projetos.js')).openProjectForm(API, null, () => { location.hash = '#/projetos'; }) });
   if (moduleActive('people') && can('people.manage')) L.push({ k: 'employee', t: 'Cadastrar colaborador', ic: 'id-card', run: async () => (await import('./pages/pessoas.js')).openEmployee(API, null, () => { location.hash = '#/pessoas'; }) });
-  if (moduleActive('barber') && can('barber.operate')) L.push({ k: 'brb', t: 'Cliente na fila da barbearia', ic: 'scissors', run: () => { location.hash = '#/barbearia?novo=1'; } });
+  if (moduleActive('barber') && can('barber.operate')) L.push({ k: 'brb', t: 'Novo atendimento na barbearia', ic: 'scissors', run: () => { location.hash = '#/barbearia?novo=1'; } });
   if (moduleActive('pet') && can('pet.manage')) L.push({ k: 'pet', t: 'Novo atendimento pet', ic: 'paw-print', run: () => { location.hash = '#/pet?novo=1'; } });
   if (moduleActive('restaurant') && can('restaurant.order')) L.push({ k: 'rst', t: 'Nova comanda', ic: 'utensils', run: () => { location.hash = '#/restaurante?nova=1'; } });
   if (moduleActive('operations') && can('operations.manage')) L.push({ k: 'os', t: 'Nova ordem de serviço', ic: 'wrench', run: async () => (await import('./pages/os.js')).openNewOrder(API) });

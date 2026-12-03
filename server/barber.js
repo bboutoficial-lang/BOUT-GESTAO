@@ -1,6 +1,6 @@
 'use strict';
-// BOUT Barber (barbearias): fila do dia (quem chega sem horário e agendamentos que chegaram), comanda com serviços da agenda,
-// produtos do BOUT Stock, desconto, gorjeta e pagamento dividido (recebimento no BOUT Finance), barbeiros da agenda com
+// BOUT Barber (barbearias): atendimentos do dia na visão do barbeiro (quem chega sem horário e agendamentos que chegaram),
+// comanda com serviços da agenda, produtos do BOUT Stock, desconto e pagamento dividido (recebimento no BOUT Finance), barbeiros da agenda com
 // comissão em serviços e produtos, comissões e gorjetas pagas pelo Finance, clube de assinatura (planos mensais com usos
 // inclusos e cobrança mensal gerada no Finance), clientes que não voltam e indicadores. Nada é cobrado automaticamente.
 const D = require('./db');
@@ -51,7 +51,7 @@ function findOrCreateCustomer(ctx, b) {
   const cid = ctx.company.id;
   if (b.customer_id) { const c = D.get('SELECT id, name FROM customers WHERE id=? AND company_id=?', b.customer_id, cid); if (!c) fail(400, 'Cliente inválido'); return c; }
   const n = b.new_customer || {}; const name = V.str(n.name, { name: 'Nome do cliente', required: true, max: 120 }), phone = V.str(n.phone, { name: 'Telefone', max: 30 });
-  need(ctx, 'customers.manage');
+  // cadastro rápido (nome e WhatsApp) liberado para quem opera a barbearia: o barbeiro atende quem chega sem horário
   if (phone) { const digits = phone.replace(/\D/g, ''); const ex = digits.length >= 8 && D.all('SELECT id, name, phone FROM customers WHERE company_id=? AND phone IS NOT NULL', cid).find(c => c.phone.replace(/\D/g, '').endsWith(digits.slice(-8))); if (ex) return ex; }
   const id = D.uuid(), t = D.now();
   D.run('INSERT INTO customers (id, company_id, name, phone, created_by, created_at, updated_at) VALUES (?,?,?,?,?,?,?)', id, cid, name, phone, ctx.user.id, t, t);
@@ -71,11 +71,12 @@ function register(on) {
   on('GET', '/barber/setup', ctx => {
     need(ctx, 'barber.view'); const cid = ctx.company.id; syncBarbers(ctx);
     const stock = ctx.modules.active.has('stock');
-    return { today: today(), month: month(), statuses: STATUS, methods: METHODS, barbers: barbers(cid),
+    const me = D.get('SELECT b.id FROM brb_barbers b JOIN sch_resources r ON r.id=b.resource_id WHERE b.company_id=? AND r.user_id=? AND b.archived_at IS NULL AND r.archived_at IS NULL', cid, ctx.user.id);
+    return { today: today(), me_barber_id: me ? me.id : null, month: month(), statuses: STATUS, methods: METHODS, barbers: barbers(cid),
       services: D.all('SELECT id, name, price_cents, duration_min FROM sch_services WHERE company_id=? AND archived_at IS NULL ORDER BY name COLLATE NOCASE', cid),
       products: stock ? D.all('SELECT id, name, price_cents FROM stk_products WHERE company_id=? AND archived_at IS NULL ORDER BY name COLLATE NOCASE LIMIT 500', cid) : [],
       plans: D.all('SELECT * FROM brb_plans WHERE company_id=? ORDER BY archived_at IS NOT NULL, name COLLATE NOCASE', cid).map(p => ({ ...p, service_ids: planServices(p), service_ids_json: undefined })),
-      can: { operate: can(ctx, 'barber.operate'), settings: can(ctx, 'barber.settings'), finance: can(ctx, 'barber.finance'), customers: can(ctx, 'customers.manage'), fin_module: ctx.modules.active.has('finance'), stock, schedule: ctx.modules.active.has('schedule') } };
+      can: { operate: can(ctx, 'barber.operate'), settings: can(ctx, 'barber.settings'), finance: can(ctx, 'barber.finance'), customers: can(ctx, 'barber.operate'), fin_module: ctx.modules.active.has('finance'), stock, schedule: ctx.modules.active.has('schedule') } };
   });
 
   /* ----- barbeiros ----- */
@@ -175,7 +176,7 @@ function register(on) {
       for (const it of items) if (it.kind === 'service' && svc.has(it.service_id) && left > 0) { covered.add(it.id); left -= it.qty; }
     }
     const subtotal = items.reduce((a, it) => a + (covered.has(it.id) ? 0 : it.total_cents), 0);
-    const discount = int(b.discount_cents, 'Desconto', { def: 0 }), tip = int(b.tip_cents, 'Gorjeta', { def: 0 });
+    const discount = int(b.discount_cents, 'Desconto', { def: 0 }), tip = 0;   // gorjeta não é usada na barbearia (pedido do proprietário)
     if (discount > subtotal) fail(400, 'O desconto não pode ser maior que o valor dos itens');
     return { items, sub, covered, subtotal, discount, tip, total: subtotal - discount + tip, uses_left: sub ? (sub.uses_per_month === null ? null : Math.max(0, left)) : null };
   };
@@ -308,7 +309,7 @@ function register(on) {
         const cat = D.get("SELECT id FROM fin_categories WHERE company_id=? AND kind='expense' AND (name LIKE 'Comiss%' OR name LIKE 'Pessoal%') AND archived_at IS NULL ORDER BY name LIKE 'Comiss%' DESC LIMIT 1", cid);
         fe = D.uuid(); const t = D.now();
         D.run('INSERT INTO fin_entries (id, company_id, kind, description, amount_cents, due_date, competence_date, paid_date, account_id, category_id, document, notes, created_by, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
-          fe, cid, 'expense', `Comissão e gorjetas · ${br.name} · até ${fmtD(until)}`.slice(0, 200), amount, today(), until, today(), acc, cat ? cat.id : null, 'Barber', `Gerado pelo BOUT Barber · ${items.length} item(ns), ${tips.length} gorjeta(s)`, ctx.user.id, t, t);
+          fe, cid, 'expense', `Comissão · ${br.name} · até ${fmtD(until)}`.slice(0, 200), amount, today(), until, today(), acc, cat ? cat.id : null, 'Barber', `Gerado pelo BOUT Barber · ${items.length} item(ns)`, ctx.user.id, t, t);
       }
       D.run('INSERT INTO brb_payouts (id, company_id, barber_id, until_date, items, amount_cents, fin_entry_id, created_by, created_at) VALUES (?,?,?,?,?,?,?,?,?)', id, cid, br.id, until, items.length + tips.length, amount, fe, ctx.user.id, D.now());
       for (const x of items) D.run('UPDATE brb_ticket_items SET payout_id=? WHERE id=?', id, x.id);

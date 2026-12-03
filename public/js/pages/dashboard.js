@@ -137,7 +137,7 @@ export default async function render({ root, app }) {
       }
       case 'barber': {
         const K = D.barber;
-        return kpi(c, `<span class="num">${K.waiting}</span>`, `<span>na fila · ${K.in_service} em atendimento · ${K.closed_today} atendido(s) hoje${K.revenue_today_cents ? ` · ${(K.revenue_today_cents / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}` : ''}${K.club_active ? ` · ${K.club_active} no clube` : ''}</span>`);
+        return kpi(c, `<span class="num">${K.waiting}</span>`, `<span>aguardando · ${K.in_service} em atendimento · ${K.closed_today} atendido(s) hoje${K.revenue_today_cents ? ` · ${(K.revenue_today_cents / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}` : ''}${K.club_active ? ` · ${K.club_active} no clube` : ''}</span>`);
       }
       case 'restaurant': {
         const K = D.restaurant;
