@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.41.4] · 03/12/2026 · Funcionário IA passa a agenda direto
+### Alterado
+- Quando o cliente pede a agenda ou quer marcar sem dizer o dia, o Funcionário IA já consulta os horários livres a partir de hoje e manda as próximas opções (dia e hora), sem perguntar o dia antes. Com um único serviço, usa esse serviço direto.
 ## [0.41.3] · 03/12/2026 · WhatsApp: trocar de número sem colar as chaves
 ### Adicionado
 - Atendimento › Configurar › **Editar** canal: dá para trocar a identificação do número e da conta (ex.: do número de teste da Meta para o número oficial) deixando o token e a chave secreta em branco; o BOUT reaproveita as chaves já salvas, confere o novo número com a Meta e liga o recebimento de mensagens na conta. Número já usado em outro canal é recusado.

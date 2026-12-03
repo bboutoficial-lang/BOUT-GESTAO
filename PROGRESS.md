@@ -71,6 +71,7 @@ Atualizado em 02/12/2026 (etapa 2 + ajuste do primeiro acesso).
 - [x] **Política de Privacidade** (03/12/2026): página pública /privacidade (LGPD) com instruções de exclusão de dados, usada no app da Meta.
 - [x] **WhatsApp: recebimento ligado** (03/12/2026): conectar/testar o canal assina a conta (WABA) no app da Meta para as mensagens chegarem ao BOUT.
 - [x] **WhatsApp: trocar de número** (03/12/2026): editar o canal troca o número mantendo as chaves salvas.
+- [x] **IA passa a agenda** (03/12/2026): pedido de agenda recebe direto os próximos horários livres.
 - [x] Rotinas automáticas: conciliação, mensalidades, fim de assinatura, lembretes, avisos de tarefas, backup diário, limpeza; deploy automático e `/healthz`
 
 \* Dependem de `RESEND_API_KEY` e `MAIL_FROM`. Sem isso, a tela informa que o envio não está configurado e os convites geram link para copiar.

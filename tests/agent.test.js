@@ -95,6 +95,7 @@ test('cliente pede horário: a IA marca na agenda, manda o resumo, resolve e gas
   assert.ok(JSON.stringify(ap).includes(`${AI.day}T10:00`), 'horário está na agenda');
   const sys = AI.calls[AI.calls.length - 1];
   assert.match(sys.system, /Bia/); assert.match(sys.system, /Rua A, 100/); assert.ok(sys.tools.some(t => t.name === 'marcar_horario'));
+  assert.match(sys.system, /pedir a agenda[^\n]*não pergunte o dia/, 'pedido de agenda: já manda os próximos horários livres');
   assert.ok((await own.get('/notifications')).data.some(n => n.title.includes('funcionário IA')), 'profissional avisado');
 });
 
