@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.42.1] · 03/12/2026 · Agenda sem cartão cortado
+### Corrigido
+- Agenda (dia e semana): agendamento de 30 minutos aparecia cortado (só metade do nome e do serviço). A hora ficou mais alta na grade, o horário, o cliente e o serviço cabem inteiros, e atendimentos mais curtos mostram uma linha só (o texto completo aparece ao passar o mouse).
+- Agendamento fora do horário de funcionamento (ex.: marcado antes de mudar o expediente) agora aparece inteiro na grade, em vez de ficar espremido no topo.
 ## [0.42.0] · 03/12/2026 · Funcionário IA remarca, cancela e sabe na hora o que muda no app e no site
 ### Adicionado
 - **Remarcar pelo WhatsApp**: o cliente escolhe qual horário (opções), o novo horário (opções) e confirma; a troca é feita numa operação só (se o novo horário não estiver livre, o antigo continua marcado). O profissional é avisado no sino e a ação aparece em "O que ele fez".
