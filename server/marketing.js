@@ -54,6 +54,23 @@ function ltv(ctx) {
   return r.n ? { ltv_cents: Math.round(r.v / r.n), customers: r.n } : null;
 }
 
+// Resumo do CRM para a IA: só números agregados e descrições do que é vendido (sem nome, telefone ou e-mail de cliente)
+function crmInsights(ctx) {
+  const cid = ctx.company.id, since = new Date(Date.now() + TZ - 90 * 864e5).toISOString().slice(0, 10);
+  const base = "company_id=? AND archived_at IS NULL AND date(created_at,'-3 hours') >= ?";
+  const t = D.get(`SELECT count(*) total, sum(status='won') won, sum(status='lost') lost, sum(status='open') open, avg(CASE WHEN status='won' THEN value_cents END) avg_won FROM crm_deals WHERE ${base}`, cid, since);
+  const brl = c => (c == null ? null : 'R$ ' + (Math.round(c) / 100).toLocaleString('pt-BR', { minimumFractionDigits: 2 }));
+  return {
+    negocios_90d: { total: t.total || 0, ganhos: t.won || 0, perdidos: t.lost || 0, em_aberto: t.open || 0, ticket_medio_ganho: brl(t.avg_won) },
+    por_origem: D.all(`SELECT COALESCE(NULLIF(trim(source),''),'não informada') origem, count(*) leads, sum(status='won') ganhos FROM crm_deals WHERE ${base} GROUP BY 1 ORDER BY leads DESC LIMIT 8`, cid, since),
+    mais_vendidos: D.all(`SELECT i.description item, sum(i.quantity) qtd FROM crm_proposal_items i JOIN crm_proposals p ON p.id=i.proposal_id
+      WHERE p.company_id=? AND p.status='accepted' AND p.archived_at IS NULL AND date(p.created_at,'-3 hours') >= ? GROUP BY lower(i.description) ORDER BY qtd DESC LIMIT 8`, cid, since),
+    negocios_ganhos: D.all(`SELECT title negocio FROM crm_deals WHERE ${base} AND status='won' ORDER BY value_cents DESC LIMIT 8`, cid, since).map(r => r.negocio),
+    motivos_de_perda: D.all(`SELECT lost_reason motivo, count(*) n FROM crm_deals WHERE ${base} AND status='lost' AND lost_reason IS NOT NULL AND trim(lost_reason)<>'' GROUP BY lower(lost_reason) ORDER BY n DESC LIMIT 6`, cid, since),
+    em_aberto_por_etapa: D.all(`SELECT s.name etapa, count(*) n FROM crm_deals d JOIN crm_stages s ON s.id=d.stage_id WHERE d.company_id=? AND d.archived_at IS NULL AND d.status='open' GROUP BY s.id ORDER BY s.sort LIMIT 10`, cid),
+  };
+}
+
 function register(on) {
   on('GET', '/marketing/setup', ctx => {
     need(ctx, 'marketing.view'); const cid = ctx.company.id;
@@ -62,7 +79,8 @@ function register(on) {
       plans: D.all('SELECT id, title, period_start, period_end FROM mkt_plans WHERE company_id=? AND archived_at IS NULL ORDER BY period_start DESC', cid),
       users: D.all("SELECT u.id, u.name FROM memberships m JOIN users u ON u.id=m.user_id WHERE m.company_id=? AND m.status='active' ORDER BY u.name COLLATE NOCASE", cid),
       accounts: ctx.modules.active.has('finance') ? D.all('SELECT id, name FROM fin_accounts WHERE company_id=? AND archived_at IS NULL ORDER BY name', cid) : [],
-      can: { manage: can(ctx, 'marketing.manage'), approve: can(ctx, 'marketing.approve'), spend: can(ctx, 'marketing.spend'), finance: ctx.modules.active.has('finance'), crm: ctx.modules.active.has('crm') } };
+      can: { manage: can(ctx, 'marketing.manage'), approve: can(ctx, 'marketing.approve'), spend: can(ctx, 'marketing.spend'), finance: ctx.modules.active.has('finance'), crm: ctx.modules.active.has('crm') },
+      ai: (() => { const ai = require('./ai'); return ai.configured() ? { ready: true, left: ai.credits(cid).left } : { ready: false, left: 0 }; })() };
   });
 
   /* ----- planejamento estratégico ----- */
@@ -215,6 +233,19 @@ function register(on) {
       p.status === 'review' ? note : p.review_note, to === 'approved' ? ctx.user.id : (to === 'draft' || to === 'idea' ? null : p.approved_by), to === 'approved' ? D.now() : (to === 'draft' || to === 'idea' ? null : p.approved_at),
       url || null, to === 'published' ? D.now() : p.published_at, D.now(), p.id);
     LOG(ctx, req, 'status_' + to, 'mkt_post', p.id, { status: [p.status, to], ...(note ? { comentario: note } : {}) }); return { ok: true };
+  });
+
+  /* ----- ideias e roteiros de vídeo com IA, a partir do que o CRM mostra ----- */
+  on('POST', '/marketing/ideas', async (ctx, req) => {
+    need(ctx, 'marketing.manage');
+    if (!ctx.modules.active.has('crm')) fail(400, 'Ligue o BOUT CRM: as ideias são criadas a partir das suas vendas, origens dos clientes e motivos de perda.');
+    const b = await readJson(req);
+    const o = { focus: V.str(b.focus, { name: 'Foco', max: 300 }), channel: b.channel ? CHANNELS[V.oneOf(b.channel, Object.keys(CHANNELS), 'Canal')] : null,
+      format: b.format ? FORMATS[V.oneOf(b.format, Object.keys(FORMATS), 'Formato')] : null, count: int(b.count, 'Quantidade', { min: 1, max: 5, def: 3 }) };
+    const ins = crmInsights(ctx);
+    const r = await require('./ai').contentIdeas(ctx, ins, o);
+    LOG(ctx, req, 'ai_ideas', 'mkt_post', null, { ideias: r.ideas.length });
+    return { ...r, based_on: { deals: ins.negocios_90d.total, won: ins.negocios_90d.ganhos, sources: ins.por_origem.length, lost_reasons: ins.motivos_de_perda.length } };
   });
 
   /* ----- relatório ----- */

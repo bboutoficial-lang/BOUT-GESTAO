@@ -128,7 +128,8 @@ async function saveNav(p) { S.boot.prefs.nav = p; try { await put('/preferences/
 
 function orderedNav() {
   const p = navPrefs();
-  const items = MAIN_NAV.map(routeBy).filter(routeOk);
+  // Tarefas ficam dentro do Meu Dia (aba "Tarefas"); só aparecem no menu se o Meu Dia estiver desligado
+  const items = MAIN_NAV.map(routeBy).filter(routeOk).filter(r => r.path !== 'tarefas' || !routeOk(routeBy('meu-dia')));
   const idx = k => { const i = p.order.indexOf(k); return i < 0 ? 99 + MAIN_NAV.indexOf(k) : i; };
   return items.sort((a, b) => idx(a.path) - idx(b.path));
 }
@@ -248,6 +249,8 @@ export async function route() {
   if (!$('#shell')) renderShell();
   let r = routeBy(path);
   if (!r) return navigate(defaultRoute());
+  // Tarefas moram dentro do Meu Dia: links antigos (#/tarefas?id=...) abrem a aba Tarefas de lá
+  if (path === 'tarefas' && routeOk(r) && routeOk(routeBy('meu-dia'))) { query.set('aba', 'tarefas'); location.replace('#/meu-dia?' + query.toString()); return; }
   const page = $('#page');
   if (!routeOk(r)) {
     page.innerHTML = `<div class="page">${empty('lock', 'Página indisponível', r.module && S.boot.blocked ? 'O acesso está pausado até o pagamento da mensalidade em atraso.' : r.module && !moduleActive(r.module) ? 'Este módulo não está ativo na sua empresa.' : 'Você não tem permissão para acessar esta página.', `<a class="btn secondary" href="#/${defaultRoute()}">Voltar ao início</a>`)}</div>`;

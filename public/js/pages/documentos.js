@@ -128,13 +128,110 @@ export async function openDoc(id, onDone) {
   });
 }
 
+/* ---------- sala de arquivo: escanear, enviar, editar e relatório ---------- */
+const localToday = () => new Date(Date.now() - 3 * 36e5).toISOString().slice(0, 10);
+function period(k) {
+  const t = localToday(), y = t.slice(0, 4), m = Number(t.slice(5, 7)), last = new Date(Date.UTC(Number(y), m - 1, 0)).toISOString().slice(0, 10);
+  if (k === 'month') return { from: t.slice(0, 8) + '01', to: t };
+  if (k === 'last') return { from: last.slice(0, 8) + '01', to: last };
+  if (k === 'year') return { from: y + '-01-01', to: t };
+  if (k === 'custom') return {};
+  return { from: '', to: '' };
+}
+// Abre a câmera do celular (scan) ou o seletor de arquivos
+function pickFile(scan, cb) {
+  const i = document.createElement('input'); i.type = 'file';
+  i.accept = scan ? 'image/*,application/pdf' : '.pdf,.jpg,.jpeg,.png,.webp,.doc,.docx,.xls,.xlsx,.txt';
+  if (scan) i.setAttribute('capture', 'environment');
+  i.onchange = () => { if (i.files[0]) cb(i.files[0]); }; i.click();
+}
+// Foto: reduz para caber em 3 MB e ficar legível (lado maior até 2000 px, JPEG). PDF e outros: lê como está.
+function prepFile(file) {
+  if (!/^image\/(jpeg|png|webp)$/.test(file.type) || file.size < 900 * 1024) return readFile(file).then(r => ({ ...r, name: file.name }));
+  return new Promise((res, rej) => {
+    const fr = new FileReader(); fr.onerror = () => rej(new Error('Não foi possível ler a foto'));
+    fr.onload = () => { const img = new Image(); img.onerror = () => rej(new Error('Formato de foto não suportado. Envie JPG ou PNG'));
+      img.onload = () => { const k = Math.min(1, 2000 / Math.max(img.width, img.height)), c = document.createElement('canvas'); c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+        c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); let q = 0.85, url = c.toDataURL('image/jpeg', q);
+        while (url.length * 0.75 > 2.9 * 1024 * 1024 && q > 0.4) { q -= 0.15; url = c.toDataURL('image/jpeg', q); }
+        res({ data: url.split(',')[1], mime: 'image/jpeg', name: file.name.replace(/\.\w+$/, '') + '.jpg' }); };
+      img.src = String(fr.result); };
+    fr.readAsDataURL(file);
+  });
+}
+const canScan = mime => /^(image\/(png|jpeg|webp|gif)|application\/pdf)$/.test(mime);
+// Formulário único: novo arquivo (enviado ou escaneado) ou edição dos dados de um arquivo guardado
+async function fileForm({ S, file, row, scan, onDone }) {
+  let F = null;
+  if (file) { try { F = await prepFile(file); } catch (x) { return toastError(x); } }
+  const v = row || { category: 'company', doc_date: localToday() };
+  const m = modal({ title: row ? 'Dados do arquivo' : scan ? 'Documento escaneado' : 'Enviar arquivo', size: 'lg', body: `<div class="stack">
+    ${F && F.mime.startsWith('image/') ? `<img src="data:${F.mime};base64,${F.data}" alt="Prévia do documento" style="max-height:220px;max-width:100%;object-fit:contain;border-radius:var(--radius);border:1px solid var(--border);align-self:center">` : ''}
+    <div id="scSt"></div>
+    <form id="uF" class="form-grid" novalidate>
+      <label class="field full"><span>Título</span><input class="input" name="title" maxlength="160" value="${esc(v.title || '')}" placeholder="Ex.: Nota fiscal de serviço, Alvará de funcionamento"></label>
+      <label class="field"><span>Categoria</span><select class="select" name="category">${opts(Object.entries(S.kinds), v.category)}</select></label>
+      <label class="field"><span>Data do documento *</span><input class="input" type="date" name="doc_date" value="${esc(v.doc_date || v.date || '')}"></label>
+      <label class="field"><span>Emitente / outra parte</span><input class="input" name="party" maxlength="160" value="${esc(v.party || '')}"></label>
+      <label class="field"><span>Número</span><input class="input" name="ref_number" maxlength="60" value="${esc(v.ref_number || '')}"></label>
+      <label class="field"><span>Valor</span><input class="input" name="value" inputmode="decimal" placeholder="R$ 0,00" value="${esc(moneyVal(v.amount_cents))}"></label>
+      <label class="field"><span>Vencimento / validade</span><input class="input" type="date" name="due_date" value="${esc(v.due_date || '')}"></label>
+      <label class="field full"><span>Resumo</span><textarea class="textarea" name="summary" rows="3" maxlength="1000">${esc(v.summary || '')}</textarea></label>
+      <label class="field full"><span>Nome do arquivo</span><input class="input" name="name" maxlength="160" value="${esc(row ? row.name : F ? F.name.slice(0, 160) : '')}"></label>
+      ${row ? '' : '<label class="check full"><input type="checkbox" name="restricted"> Restrito: só eu e quem tem permissão para documentos restritos veem</label>'}
+    </form></div>`,
+    actions: `${F && canScan(F.mime) && !scan ? `<button class="btn secondary" id="scGo">${icon('sparkles')}Ler automaticamente</button>` : ''}<span class="grow"></span><button class="btn secondary" data-close>Voltar</button><button class="btn primary" data-ok>${row ? 'Salvar' : 'Guardar no arquivo'}</button>` });
+  const g = $('#uF', m.el), stEl = $('#scSt', m.el); let scanned = false;
+  async function read() {
+    if (!S.scan || !S.scan.ready) { stEl.innerHTML = `<div class="callout">${icon('info')}<div>A leitura automática usa a BOUT IA, que ainda não está ligada neste servidor. Preencha os dados abaixo.</div></div>`; return; }
+    stEl.innerHTML = `<div class="callout">${icon('sparkles')}<div>Lendo o documento… isso leva alguns segundos.</div></div>`; g.inert = true;
+    try {
+      const r = await post('/documents-scan', { mime: F.mime, data: F.data }), x = r.fields; scanned = true;
+      const set = (k, val) => { if (val !== null && val !== undefined && val !== '') g[k].value = val; };
+      set('title', x.title); set('category', x.category); set('doc_date', x.doc_date); set('party', x.party); set('ref_number', x.ref_number); set('due_date', x.due_date); set('summary', x.summary);
+      if (x.amount_cents != null) g.value.value = moneyVal(x.amount_cents);
+      if (x.title) g.name.value = `${x.title}${x.doc_date ? ' ' + x.doc_date : ''}`.replace(/[\\/:*?"<>|]+/g, ' ').slice(0, 150) + (F.mime === 'application/pdf' ? '.pdf' : '.jpg');
+      if (S.scan) S.scan.left = r.credits.left;
+      stEl.innerHTML = `<div class="callout">${icon('check')}<div>Pronto! Confira os dados e guarde. <span class="hint">${r.credits.left} leitura${r.credits.left === 1 ? '' : 's'}/pergunta${r.credits.left === 1 ? '' : 's'} da BOUT IA restante${r.credits.left === 1 ? '' : 's'} no mês.</span></div></div>`;
+    } catch (x) { stEl.innerHTML = `<div class="callout">${icon('info')}<div>${esc(x.message || 'Não foi possível ler o documento')} Você pode preencher à mão.</div></div>`; }
+    finally { g.inert = false; }
+  }
+  const go = $('#scGo', m.el); if (go) go.onclick = () => { go.remove(); read(); };
+  if (scan && F) { if (canScan(F.mime)) read(); else stEl.innerHTML = `<div class="callout">${icon('info')}<div>Este tipo de arquivo não pode ser lido automaticamente. Preencha os dados.</div></div>`; }
+  $('[data-ok]', m.el).onclick = async ev => {
+    const btn = ev.currentTarget, val = parseMoney(g.value.value); if (Number.isNaN(val)) return toastError(new Error('Valor inválido'));
+    if (!g.doc_date.value) return toastError(new Error('Informe a data do documento: é por ela que o arquivo é organizado'));
+    const b = { name: g.name.value.trim() || (F && F.name) || 'documento', title: g.title.value, category: g.category.value, doc_date: g.doc_date.value, party: g.party.value, ref_number: g.ref_number.value,
+      amount_cents: val, due_date: g.due_date.value || null, summary: g.summary.value };
+    busy(btn, true);
+    try {
+      if (row) await put('/documents-files/' + row.id, b);
+      else await post('/documents-files', { ...b, mime: F.mime, data: F.data, restricted: g.restricted.checked, scanned });
+      m.close(); toast(row ? 'Dados salvos' : 'Guardado no arquivo', { tone: 'success' }); onDone && onDone();
+    } catch (x) { toastError(x); } finally { busy(btn, false); }
+  };
+}
+// Relatório do período: lista para imprimir ou salvar em PDF
+function printArchive(r, st, S) {
+  const w = window.open('', '_blank'); if (!w) return toastError(new Error('Permita pop-ups para gerar o relatório'));
+  const per = st.from || st.to ? `${st.from ? fmtDateFull(st.from) : 'início'} a ${st.to ? fmtDateFull(st.to) : 'hoje'}` : 'Todas as datas';
+  w.document.write(`<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>Relatório de documentos · ${esc(per)}</title><style>body{font:13px/1.5 system-ui,sans-serif;color:#111;margin:32px}h1{font-size:18px;margin:8px 0 2px}.muted{color:#666;font-size:12px}
+    table{width:100%;border-collapse:collapse;margin-top:16px}th,td{text-align:left;padding:6px 8px;border-bottom:1px solid #ddd;vertical-align:top}th{font-size:11px;text-transform:uppercase;color:#666}.r{text-align:right}footer{margin-top:28px;color:#888;font-size:11px}@media print{body{margin:0}}</style></head><body>
+    ${printLogo()}<h1>Relatório de documentos</h1><div class="muted">Período: ${esc(per)}${st.cat ? ` · Categoria: ${esc(S.kinds[st.cat])}` : ''}${st.fq ? ` · Busca: "${esc(st.fq)}"` : ''} · Gerado em ${fmtDateFull(localToday())}</div>
+    <table><thead><tr><th>Data</th><th>Documento</th><th>Categoria</th><th>Emitente / parte</th><th>Nº</th><th>Vencimento</th><th class="r">Valor</th></tr></thead><tbody>
+    ${r.rows.map(f => `<tr><td>${fmtDateFull(f.date)}</td><td><b>${esc(f.title || f.name)}</b>${f.summary ? `<div class="muted">${esc(f.summary)}</div>` : ''}</td><td>${esc(f.category_label)}</td><td>${esc(f.party || '—')}</td><td>${esc(f.ref_number || '—')}</td><td>${f.due_date ? fmtDateFull(f.due_date) : '—'}</td><td class="r">${f.amount_cents != null ? brl(f.amount_cents) : '—'}</td></tr>`).join('')}
+    </tbody><tfoot><tr><th colspan="6">${r.total.count} documento(s)</th><th class="r">${brl(r.total.amount_cents)}</th></tr></tfoot></table>
+    <footer>${printFooter()}</footer></body></html>`);
+  w.document.close(); w.focus(); setTimeout(() => w.print(), 300);
+}
+
 /* ---------- página ---------- */
 export default async function render({ root, query, app, route }) {
   let S; try { S = await setup(); } catch (e) { root.innerHTML = errorBox(e, false); return; }
-  const TABS = [['documentos', 'Documentos', 'file-text'], ['modelos', 'Modelos', 'copy'], ['arquivos', 'Arquivos', 'upload']];
-  const st = { tab: TABS.some(t => t[0] === query.get('aba')) ? query.get('aba') : 'documentos', kind: '', status: '', due: ['soon', 'late'].includes(query.get('prazo')) ? query.get('prazo') : '', q: '', cat: '' };
-  root.innerHTML = `<div class="ph"><div><h2>${esc(app.label(route))}</h2><p>Contratos, propostas, orçamentos, comprovantes e arquivos, com versões, prazos e PDF.</p></div>
-    <div class="actions">${S.can.manage ? `<button class="btn primary" id="nD">${icon('plus')}Novo documento</button>` : ''}</div></div>
+  const TABS = [['documentos', 'Documentos', 'file-text'], ['arquivos', 'Arquivo', 'folder'], ['modelos', 'Modelos', 'copy']];
+  const st = { tab: TABS.some(t => t[0] === query.get('aba')) ? query.get('aba') : 'documentos', kind: '', status: '', due: ['soon', 'late'].includes(query.get('prazo')) ? query.get('prazo') : '', q: '', cat: '', per: '', from: '', to: '', fq: '' };
+  root.innerHTML = `<div class="ph"><div><h2>${esc(app.label(route))}</h2><p>Escaneie notas, boletos e contratos, guarde tudo por data e crie documentos com versões, prazos e PDF.</p></div>
+    <div class="actions">${S.can.manage ? `<button class="btn secondary" id="nScanTop">${icon('camera')}Escanear</button><button class="btn primary" id="nD">${icon('plus')}Novo documento</button>` : ''}</div></div>
     <div class="seg fin-tabs" style="margin-bottom:18px">${TABS.map(([k, t, ic]) => `<button data-tab="${k}">${icon(ic)}${t}</button>`).join('')}</div><div id="dcB">${skeleton(6)}</div>`;
   const box = $('#dcB', root);
   async function show() {
@@ -187,27 +284,38 @@ export default async function render({ root, query, app, route }) {
     const ar = $('#tAr', d.el); if (ar) ar.onclick = async () => { if (!await confirmDialog({ title: 'Arquivar modelo', message: 'O modelo sai da lista. Os documentos já criados com ele não mudam.', confirm: 'Arquivar' })) return; try { await put('/documents-templates/' + t.id, { archive: true }); d.close(); show(); } catch (x) { toastError(x); } };
   }
 
+  // Sala de arquivo: cada arquivo tem data; filtra por período, categoria e texto; relatório do período em PDF
   async function arquivos() {
-    const r = await get('/documents-files' + (st.cat ? '?category=' + st.cat : ''));
-    box.innerHTML = `<div class="toolbar" style="flex-wrap:wrap;gap:8px"><select class="select" style="width:auto" id="fC" aria-label="Categoria">${opts([['', 'Todas as categorias'], ...Object.entries(S.kinds)], st.cat)}</select><span class="grow"></span>
-      ${S.can.manage ? `<button class="btn primary" id="nF">${icon('upload')}Enviar arquivo</button>` : ''}</div>
-      ${r.rows.length ? `<div class="table-wrap"><table class="t"><thead><tr><th>Arquivo</th><th class="hm">Categoria</th><th class="hm">Documento</th><th>Vencimento</th><th class="hm">Enviado</th><th></th></tr></thead><tbody>
-        ${r.rows.map(f => `<tr><td><b style="font-weight:550">${esc(f.name)}</b>${f.restricted ? ` ${badge('Restrito', 'accent')}` : ''}<div class="hint">${Math.ceil(f.size / 1024)} KB · ${esc(f.author || '—')}</div></td><td class="hm">${esc(f.category_label)}</td>
-          <td class="hm">${f.doc_number ? `<a href="javascript:void 0" data-od="${f.document_id}">nº ${f.doc_number}</a>` : '—'}</td><td>${f.due_date ? (f.late ? badge(`Vencido ${fmtDateFull(f.due_date)}`, 'destructive') : `<span class="hint">${fmtDateFull(f.due_date)}</span>`) : '<span class="hint">—</span>'}</td>
-          <td class="hm hint">${fmtDateFull(f.created_at.slice(0, 10))}</td><td class="r" style="white-space:nowrap"><button class="btn secondary sm" data-dl="${f.id}">Baixar</button>${S.can.manage ? `<button class="btn ghost sm" data-fa="${f.id}" aria-label="Arquivar">${icon('archive')}</button>` : ''}</td></tr>`).join('')}</tbody></table></div>`
-      : empty('upload', 'Nenhum arquivo', 'Guarde contratos assinados, comprovantes, alvarás e outros documentos da empresa (até 3 MB cada).')}`;
+    const p = new URLSearchParams(); if (st.cat) p.set('category', st.cat); if (st.from) p.set('from', st.from); if (st.to) p.set('to', st.to); if (st.fq) p.set('q', st.fq);
+    const r = await get('/documents-files?' + p), filtered = st.cat || st.from || st.to || st.fq;
+    box.innerHTML = `<div class="toolbar" style="flex-wrap:wrap;gap:8px"><input class="input" id="fFQ" type="search" placeholder="Buscar por nome, emitente, nº ou resumo" value="${esc(st.fq)}" style="max-width:260px;width:auto;flex:1 1 200px" aria-label="Buscar arquivos">
+      <select class="select" style="width:auto" id="fC" aria-label="Categoria">${opts([['', 'Todas as categorias'], ...Object.entries(S.kinds)], st.cat)}</select>
+      <select class="select" style="width:auto" id="fP" aria-label="Período">${opts([['', 'Qualquer data'], ['month', 'Este mês'], ['last', 'Mês passado'], ['year', 'Este ano'], ['custom', 'Escolher datas']], st.per)}</select>
+      <span id="fDt" class="row" style="gap:6px;${st.per === 'custom' ? '' : 'display:none'}"><input class="input" type="date" id="fFr" value="${esc(st.from)}" aria-label="De" style="width:auto"><span class="hint">até</span><input class="input" type="date" id="fTo" value="${esc(st.to)}" aria-label="Até" style="width:auto"></span>
+      <span class="grow"></span><button class="btn secondary" id="fRep" ${r.rows.length ? '' : 'disabled'}>${icon('print')}Relatório</button>
+      ${S.can.manage ? `<button class="btn secondary" id="nF">${icon('upload')}Enviar arquivo</button>` : ''}</div>
+      ${r.rows.length ? `<div class="table-wrap"><table class="t"><thead><tr><th>Data</th><th>Documento</th><th class="hm">Categoria</th><th class="hm r">Valor</th><th>Vencimento</th><th></th></tr></thead><tbody>
+        ${r.rows.map(f => `<tr><td class="num" style="white-space:nowrap">${fmtDateFull(f.date)}</td><td><b style="font-weight:550">${esc(f.title || f.name)}</b>${f.restricted ? ` ${badge('Restrito', 'accent')}` : ''}${f.scanned ? ` <span class="hint" title="Dados lidos automaticamente">${icon('sparkles')}</span>` : ''}
+          <div class="hint">${[f.party, f.ref_number ? 'nº ' + f.ref_number : '', f.title ? f.name : '', f.doc_number ? `documento nº ${f.doc_number}` : ''].filter(Boolean).map(esc).join(' · ') || `${Math.ceil(f.size / 1024)} KB · ${esc(f.author || '—')}`}</div></td>
+          <td class="hm">${esc(f.category_label)}</td><td class="hm num r">${f.amount_cents != null ? brl(f.amount_cents) : '<span class="hint">—</span>'}</td>
+          <td>${f.due_date ? (f.late ? badge(`Vencido ${fmtDateFull(f.due_date)}`, 'destructive') : `<span class="hint">${fmtDateFull(f.due_date)}</span>`) : '<span class="hint">—</span>'}</td>
+          <td class="r" style="white-space:nowrap"><button class="btn secondary sm" data-dl="${f.id}">Baixar</button>${S.can.manage ? `<button class="btn ghost sm" data-fe="${f.id}" aria-label="Editar dados">${icon('edit')}</button><button class="btn ghost sm" data-fa="${f.id}" aria-label="Arquivar">${icon('archive')}</button>` : ''}</td></tr>`).join('')}</tbody></table></div>
+        <p class="hint" style="margin:10px 2px 0">${r.total.count} arquivo${r.total.count > 1 ? 's' : ''}${r.total.amount_cents ? ` · total ${brl(r.total.amount_cents)}` : ''}${filtered ? ' com esses filtros' : ''}</p>`
+      : empty('folder', filtered ? 'Nenhum arquivo com esses filtros' : 'Sua sala de arquivo está vazia', 'Tire foto de notas, boletos, contratos e alvarás: o sistema lê e organiza por data para você puxar relatórios de qualquer período.',
+        S.can.manage && !filtered ? `<button class="btn primary" id="nScan2">${icon('camera')}Escanear documento</button>` : '')}`;
+    let tm; $('#fFQ', box).oninput = e => { clearTimeout(tm); tm = setTimeout(() => { st.fq = e.target.value.trim(); arquivos().then(() => { const i = $('#fFQ', box); i.focus(); i.selectionStart = i.value.length; }); }, 350); };
     $('#fC', box).onchange = e => { st.cat = e.target.value; arquivos(); };
+    $('#fP', box).onchange = e => { st.per = e.target.value; Object.assign(st, period(st.per)); if (st.per === 'custom') { $('#fDt', box).style.display = ''; return; } arquivos(); };
+    $('#fFr', box).onchange = e => { st.from = e.target.value; arquivos(); };
+    $('#fTo', box).onchange = e => { st.to = e.target.value; arquivos(); };
+    $('#fRep', box).onclick = () => printArchive(r, st, S);
     $$('[data-dl]', box).forEach(b => b.onclick = () => download(b.dataset.dl));
-    $$('[data-od]', box).forEach(a => a.onclick = () => openDoc(a.dataset.od, arquivos));
+    $$('[data-fe]', box).forEach(b => b.onclick = () => fileForm({ S, row: r.rows.find(x => x.id === b.dataset.fe), onDone: arquivos }));
     $$('[data-fa]', box).forEach(b => b.onclick = async () => { if (!await confirmDialog({ title: 'Arquivar arquivo', message: 'Sai da lista. Fica guardado no histórico.', confirm: 'Arquivar' })) return; try { await post(`/documents-files/${b.dataset.fa}/archive`, {}); arquivos(); } catch (x) { toastError(x); } });
-    const nF = $('#nF', box); if (nF) nF.onclick = () => {
-      const m = modal({ title: 'Enviar arquivo', body: `<form id="uF" class="form-grid" novalidate><label class="field full"><span>Arquivo * (PDF, foto, Word, Excel ou texto, até 3 MB)</span><input class="input" type="file" name="file" accept=".pdf,.jpg,.jpeg,.png,.webp,.doc,.docx,.xls,.xlsx,.txt"></label>
-        <label class="field"><span>Categoria</span><select class="select" name="category">${opts(Object.entries(S.kinds), 'company')}</select></label><label class="field"><span>Vencimento (opcional)</span><input class="input" type="date" name="due_date"></label>
-        <label class="check full"><input type="checkbox" name="restricted"> Restrito</label></form>`, actions: '<button class="btn secondary" data-close>Voltar</button><button class="btn primary" data-ok>Enviar</button>' });
-      $('[data-ok]', m.el).onclick = async ev => { const btn = ev.currentTarget, g = $('#uF', m.el), file = g.file.files[0]; if (!file) return toastError(new Error('Escolha um arquivo'));
-        busy(btn, true); try { const { data, mime } = await readFile(file); await post('/documents-files', { name: file.name.slice(0, 160), mime, data, category: g.category.value, due_date: g.due_date.value || null, restricted: g.restricted.checked }); m.close(); toast('Arquivo enviado'); arquivos(); } catch (x) { toastError(x); } finally { busy(btn, false); } };
-    };
+    const nF = $('#nF', box); if (nF) nF.onclick = () => pickFile(false, file => fileForm({ S, file, onDone: arquivos }));
+    [$('#nScan', box), $('#nScan2', box)].forEach(b => { if (b) b.onclick = () => pickFile(true, file => fileForm({ S, file, scan: true, onDone: arquivos })); });
   }
+  const nS = $('#nScanTop', root); if (nS) nS.onclick = () => { st.tab = 'arquivos'; show(); pickFile(true, file => fileForm({ S, file, scan: true, onDone: show })); };
 
   if (query.get('novo') === '1' && S.can.manage) newDoc(show);
   if (query.get('id')) openDoc(query.get('id'), show);

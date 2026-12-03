@@ -8,6 +8,7 @@ const SECTIONS = [
   ['unidades', 'Unidades', 'map-pin', null],
   ['equipe', 'Equipe e convites', 'users', 'team.manage'],
   ['funcoes', 'Funções e permissões', 'shield', 'roles.manage'],
+  ['integracoes', 'Integrações', 'link', null],
   ['automacoes', 'Automações', 'workflow', 'automations.view'],
   ['seguranca', 'Senha e segurança', 'lock', null],
   ['plano', 'Plano e pagamentos', 'wallet', 'billing.manage'],
@@ -26,11 +27,61 @@ export default async function render({ root, rest, app }) {
     if (cur === 'aparencia') return await (await import('./aparencia.js')).default(ctx);
     if (cur === 'plano') return await (await import('./plano.js')).default(ctx);
     if (cur === 'automacoes') return await (await import('./automacoes.js')).default({ root: box, app, route: { path: 'automacoes', title: 'Automações', module: 'automations' } });
-    return await ({ empresa, unidades, equipe, funcoes, seguranca, auditoria })[cur](ctx);
+    return await ({ empresa, unidades, equipe, funcoes, seguranca, auditoria, integracoes })[cur](ctx);
   } catch (e) { box.innerHTML = errorBox(e, false); }
 }
 
 const head = (t, p) => `<div class="sec-h"><h3>${t}</h3>${p ? `<p>${p}</p>` : ''}</div>`;
+
+/* ---------- integrações: conexão direta pelo login oficial de cada serviço ---------- */
+const PFS = [['mercadolivre', 'ml', 'Mercado Livre', 'ml_configured', 'shopping-bag'], ['shopee', 'shopee', 'Shopee', 'shopee_configured', 'shopping-bag'], ['amazon', 'amazon', 'Amazon', 'amazon_configured', 'shopping-bag']];
+async function integracoes({ box, app }) {
+  const { can, moduleActive } = app;
+  const C = moduleActive('commerce') && can('commerce.view') ? await get('/commerce/setup') : null;
+  const I = moduleActive('inbox') && can('inbox.view') ? await get('/inbox/setup').catch(() => null) : null;
+  const row = (ic, name, desc, status, actions = '') => `<div class="row" style="gap:12px;align-items:center;padding:12px 0;border-bottom:1px solid var(--border);flex-wrap:wrap">${icon(ic)}
+    <span class="grow" style="min-width:200px"><b style="font-weight:600">${name}</b><small class="hint" style="display:block">${desc}</small></span>${status}${actions}</div>`;
+  const off = mod => `${badge(mod + ' desligado', 'neutral')}<a class="btn secondary sm" href="#/modulos">Ligar em Módulos</a>`;
+  const shop = ([kind, slug, label, conf, ic]) => {
+    if (!C) return row(ic, label, 'Pedidos, anúncios e estoque sincronizados com o BOUT.', off('Vendas online'));
+    if (!C[conf]) return row(ic, label, 'Pedidos, anúncios e estoque sincronizados com o BOUT.', badge('Aguardando liberação da BOUT', 'neutral'));
+    const chs = C.channels.filter(c => c.kind === kind && !c.archived_at), ch = chs.find(c => c.integration.connected) || chs[0];
+    if (ch && ch.integration.connected) return row(ic, label, `Conta ${esc(ch.integration.account || '')}${ch.integration.last_sync_at ? ` · sincronizado ${fmtRel(ch.integration.last_sync_at)}` : ''}${ch.integration.last_error ? ` · <span class="dn">${esc(ch.integration.last_error)}</span>` : ''}`,
+      badge('Conectado', 'success'), `${can('commerce.manage') ? `<button class="btn secondary sm" data-isync="${ch.id}|${slug}">Sincronizar agora</button>` : ''}${can('commerce.settings') ? `<button class="btn ghost sm" data-ioff="${ch.id}|${slug}|${label}">Desconectar</button>` : ''}`);
+    return row(ic, label, 'Clique em Conectar: o site abre, você entra na sua conta e autoriza. Volta pronto.', badge('Não conectado', 'warning'),
+      can('commerce.settings') ? `<button class="btn primary sm" data-ion="${kind}|${slug}|${label}|${ch ? ch.id : ''}">Conectar</button>` : '');
+  };
+  const wa = () => {
+    if (!I) return row('message-circle', 'WhatsApp Business', 'Conversas do WhatsApp no Atendimento do BOUT.', off('Atendimento'));
+    const ch = (I.channels || []).find(c => c.status === 'active');
+    return row('message-circle', 'WhatsApp Business', ch ? `Número ${esc(ch.display_phone || ch.name || '')}` : 'Conversas do WhatsApp no Atendimento do BOUT.', ch ? badge('Conectado', 'success') : badge('Não conectado', 'warning'),
+      `<a class="btn ${ch ? 'secondary' : 'primary'} sm" href="#/atendimento?aba=configurar">${ch ? 'Gerenciar' : 'Conectar'}</a>`);
+  };
+  const soon = (ic, name, desc) => row(ic, name, desc, badge('Em desenvolvimento', 'neutral'));
+  box.innerHTML = `<div class="sec">${head('Integrações', 'Ligue o BOUT direto às suas contas. Você autoriza no próprio site do serviço; nenhuma senha passa pelo BOUT.')}
+    <div class="card"><h3 style="font-size:15px;margin:0 0 2px">Lojas e marketplaces</h3>${PFS.map(shop).join('')}</div>
+    <div class="card" style="margin-top:16px"><h3 style="font-size:15px;margin:0 0 2px">Mensagens</h3>${wa()}</div>
+    <div class="card" style="margin-top:16px"><h3 style="font-size:15px;margin:0 0 2px">Próximas conexões diretas</h3>
+      ${soon('megaphone', 'Instagram e Facebook', 'Publicar as campanhas do Marketing direto nas redes e ver os resultados.')}
+      ${soon('utensils', 'iFood', 'Pedidos do iFood entrando no BOUT com baixa no estoque e no financeiro.')}
+      ${soon('utensils', '99Food', 'Pedidos da 99Food entrando no BOUT.')}</div></div>`;
+  box.onclick = async e => {
+    const t = e.target.closest('[data-ion],[data-isync],[data-ioff]'); if (!t) return;
+    if (t.dataset.ion) {
+      const [kind, slug, label, chId] = t.dataset.ion.split('|'); busy(t, true);
+      try { const id = chId || (await post('/commerce/channels', { kind, name: label })).id; location.href = (await post(`/commerce/channels/${id}/${slug}/connect`, {})).url; }
+      catch (x) { toastError(x); busy(t, false); }
+    } else if (t.dataset.isync) {
+      const [id, slug] = t.dataset.isync.split('|'); busy(t, true);
+      try { const r = await post(`/commerce/channels/${id}/${slug}/sync`, {}); toast(`${r.created} pedido(s) novo(s), ${r.updated} atualizado(s)`, { tone: 'success' }); integracoes({ box, app }); }
+      catch (x) { toastError(x); busy(t, false); }
+    } else {
+      const [id, slug, label] = t.dataset.ioff.split('|');
+      if (!await confirmDialog({ title: `Desconectar ${label}?`, message: 'Os pedidos já trazidos continuam no BOUT. Novos pedidos deixam de chegar até você conectar de novo.', confirm: 'Desconectar', tone: 'danger' })) return;
+      try { await post(`/commerce/channels/${id}/${slug}/disconnect`, {}); toast(`${label} desconectado`, { tone: 'success' }); integracoes({ box, app }); } catch (x) { toastError(x); }
+    }
+  };
+}
 
 /* ---------- empresa ---------- */
 async function empresa({ box, app }) {

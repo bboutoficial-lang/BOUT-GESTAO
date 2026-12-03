@@ -29,7 +29,8 @@ function limitOf(companyId) {
   if (!p) return 0;
   return p.ai_monthly_limit != null ? p.ai_monthly_limit : p.id === 'enterprise' ? FALLBACK_LIMIT : 0;
 }
-const usedOf = companyId => D.get('SELECT count(*) n FROM ai_messages WHERE company_id=? AND counted=1 AND created_at >= ?', companyId, monthStartUtc()).n;
+const usedOf = companyId => D.get('SELECT count(*) n FROM ai_messages WHERE company_id=? AND counted=1 AND created_at >= ?', companyId, monthStartUtc()).n
+  + D.get('SELECT count(*) n FROM ai_usage WHERE company_id=? AND created_at >= ?', companyId, monthStartUtc()).n;
 const credits = companyId => { const limit = limitOf(companyId), used = usedOf(companyId); return { limit, used, left: Math.max(0, limit - used), renews: nextMonthLabel() }; };
 
 /* ---------- calculadora segura (sem eval) ---------- */
@@ -391,6 +392,86 @@ async function answer(ctx, history, question) {
   fail(502, 'A pergunta ficou complexa demais. Tente dividir em partes (nenhum crédito foi usado).');
 }
 
+/* ---------- leitura de documento (foto ou PDF) ---------- */
+// Lê o arquivo e devolve os campos para o formulário. Gasta 1 crédito só quando a leitura dá certo.
+const SCAN_TOOL = { name: 'dados_do_documento', description: 'Registra os dados lidos do documento. Deixe vazio o que não estiver escrito nele.',
+  input_schema: { type: 'object', properties: {
+    titulo: { type: 'string', description: 'Tipo e assunto curto, ex.: "Nota fiscal de serviço", "Contrato de locação", "Boleto de energia"' },
+    categoria: { type: 'string', enum: ['contract', 'proposal', 'quote', 'receipt', 'company', 'other'], description: 'contract=contrato; proposal=proposta; quote=orçamento; receipt=comprovante, recibo, nota fiscal, boleto pago; company=documento da empresa (alvará, contrato social, certidão); other=outro' },
+    data_documento: { type: 'string', description: 'Data de emissão ou assinatura, AAAA-MM-DD' },
+    vencimento: { type: 'string', description: 'Data de vencimento/validade, AAAA-MM-DD' },
+    emitente: { type: 'string', description: 'Quem emitiu ou a outra parte (nome da empresa ou pessoa)' },
+    numero: { type: 'string', description: 'Número do documento (nota, contrato, boleto)' },
+    valor_centavos: { type: 'integer', description: 'Valor total em centavos (R$ 1.234,56 = 123456)' },
+    resumo: { type: 'string', description: 'Resumo objetivo em até 3 frases, em português' } }, required: ['titulo', 'categoria'] } };
+const SCAN_MIMES = /^(image\/(png|jpeg|webp|gif)|application\/pdf)$/;
+const isoDate = s => (typeof s === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(s) && !isNaN(Date.parse(s)) ? s : null);
+// Usos da IA fora do chat (leitura de documento, ideias de conteúdo): 1 crédito por resultado entregue.
+function checkCredits(ctx, what) {
+  const cr = credits(ctx.company.id);
+  if (cr.left <= 0) fail(402, cr.limit ? `Os créditos da BOUT IA deste mês acabaram (${cr.limit}). Eles renovam em ${cr.renews}.` : `Seu plano não inclui créditos da BOUT IA para ${what}.`);
+}
+function spendCredit(ctx, feature, res) {
+  D.tx(() => {
+    if (usedOf(ctx.company.id) >= limitOf(ctx.company.id)) fail(402, 'Os créditos da BOUT IA deste mês acabaram.');
+    D.run('INSERT INTO ai_usage (id, company_id, user_id, feature, tokens_in, tokens_out, created_at) VALUES (?,?,?,?,?,?,?)', D.uuid(), ctx.company.id, ctx.user.id, feature,
+      (res.usage && res.usage.input_tokens) || 0, (res.usage && res.usage.output_tokens) || 0, D.now());
+  });
+}
+const toolInput = res => { const u = (Array.isArray(res.content) ? res.content : []).find(b => b.type === 'tool_use'); return u && u.input && typeof u.input === 'object' ? u.input : null; };
+
+async function scanDocument(ctx, mime, data) {
+  if (!configured()) fail(503, 'A leitura automática usa a BOUT IA, que ainda não foi configurada neste servidor. Preencha os dados à mão.');
+  if (!SCAN_MIMES.test(mime)) fail(400, 'Para ler automaticamente, envie uma foto (JPG, PNG, WEBP) ou um PDF');
+  rateLimit('scan:' + ctx.user.id, 10, 6e4);
+  checkCredits(ctx, 'a leitura automática');
+  const file = mime === 'application/pdf' ? { type: 'document', source: { type: 'base64', media_type: mime, data } } : { type: 'image', source: { type: 'base64', media_type: mime, data } };
+  const res = await anthropic({ max_tokens: 800, tools: [SCAN_TOOL], tool_choice: { type: 'tool', name: SCAN_TOOL.name },
+    system: `Você lê documentos de empresas brasileiras (notas fiscais, boletos, contratos, recibos, alvarás, certidões). Hoje é ${today()}. Copie só o que está escrito no documento; não invente dados. Se a imagem não for um documento ou estiver ilegível, use titulo "Ilegível".`,
+    messages: [{ role: 'user', content: [file, { type: 'text', text: 'Leia este documento e registre os dados.' }] }] });
+  const i = toolInput(res);
+  if (!i) fail(502, 'Não foi possível ler o documento. Nenhum crédito foi usado.');
+  const s = (v, n) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, n) : null);
+  if (/^ileg[ií]vel$/i.test(String(i.titulo || '').trim())) fail(422, 'Não deu para ler o documento. Tire outra foto com boa luz, de frente e sem cortar as bordas. Nenhum crédito foi usado.');
+  const v = Number(i.valor_centavos);
+  const out = { title: s(i.titulo, 160), category: ['contract', 'proposal', 'quote', 'receipt', 'company', 'other'].includes(i.categoria) ? i.categoria : 'other',
+    doc_date: isoDate(i.data_documento), due_date: isoDate(i.vencimento), party: s(i.emitente, 160), ref_number: s(i.numero, 60),
+    amount_cents: Number.isInteger(v) && v >= 0 && v < 1e13 ? v : null, summary: s(i.resumo, 1000) };
+  spendCredit(ctx, 'doc_scan', res);
+  return { fields: out, credits: credits(ctx.company.id) };
+}
+
+/* ---------- ideias e roteiros de vídeo a partir do CRM (BOUT Marketing) ---------- */
+const IDEAS_TOOL = { name: 'ideias_de_conteudo', description: 'Registra as ideias de conteúdo com roteiro pronto para gravar.',
+  input_schema: { type: 'object', properties: { ideias: { type: 'array', minItems: 1, maxItems: 5, items: { type: 'object', properties: {
+    titulo: { type: 'string', description: 'Nome curto da ideia' },
+    formato: { type: 'string', enum: ['reels', 'video', 'story', 'carousel', 'post'] },
+    canal: { type: 'string', enum: ['instagram', 'tiktok', 'youtube', 'facebook', 'linkedin', 'whatsapp'] },
+    por_que: { type: 'string', description: 'Qual dado do CRM motivou a ideia (1 frase)' },
+    gancho: { type: 'string', description: 'Frase dos primeiros 3 segundos' },
+    roteiro: { type: 'string', description: 'Roteiro por cenas, com o que mostrar e o que falar, e duração aproximada' },
+    legenda: { type: 'string', description: 'Legenda com chamada para ação' } }, required: ['titulo', 'formato', 'canal', 'por_que', 'gancho', 'roteiro', 'legenda'] } } }, required: ['ideias'] } };
+async function contentIdeas(ctx, insights, opts) {
+  if (!configured()) fail(503, 'As ideias com IA usam a BOUT IA, que ainda não foi configurada neste servidor.');
+  rateLimit('ideas:' + ctx.user.id, 6, 6e4);
+  checkCredits(ctx, 'ideias de conteúdo');
+  const res = await anthropic({ max_tokens: 4000, tools: [IDEAS_TOOL], tool_choice: { type: 'tool', name: IDEAS_TOOL.name },
+    system: `Você é estrategista de conteúdo para pequenas empresas brasileiras. Crie ideias de vídeo curtas, práticas e fáceis de gravar com celular, em português do Brasil.
+Baseie cada ideia nos dados reais do CRM da empresa (o que mais vende, de onde vêm os clientes, por que negócios são perdidos, dúvidas e objeções). Não invente números, depoimentos ou resultados; se faltar dado, faça ideias que ajudem a vender o que a empresa já vende.
+Cada roteiro: gancho forte, 3 a 6 cenas com o que mostrar e o que falar, e chamada para ação. Hoje é ${today()}.`,
+    messages: [{ role: 'user', content: `Empresa: ${ctx.company.name}${ctx.company.segment ? ` (segmento: ${ctx.company.segment})` : ''}.
+Dados do CRM (últimos 90 dias):\n${JSON.stringify(insights)}\n
+Quero ${opts.count} ideias${opts.focus ? ` com foco em: ${opts.focus}` : ''}${opts.channel ? `, para ${opts.channel}` : ''}${opts.format ? `, no formato ${opts.format}` : ''}.` }] });
+  const i = toolInput(res), list = i && Array.isArray(i.ideias) ? i.ideias : [];
+  const s = (v, n) => (typeof v === 'string' ? v.trim().slice(0, n) : '');
+  const ideas = list.slice(0, 5).map(x => ({ title: s(x.titulo, 160), format: ['reels', 'video', 'story', 'carousel', 'post'].includes(x.formato) ? x.formato : 'reels',
+    channel: ['instagram', 'tiktok', 'youtube', 'facebook', 'linkedin', 'whatsapp'].includes(x.canal) ? x.canal : 'instagram', why: s(x.por_que, 400), hook: s(x.gancho, 300),
+    script: s(x.roteiro, 6000), caption: s(x.legenda, 2000) })).filter(x => x.title && x.script);
+  if (!ideas.length) fail(502, 'A BOUT IA não conseguiu criar as ideias agora. Nenhum crédito foi usado.');
+  spendCredit(ctx, 'mkt_ideas', res);
+  return { ideas, credits: credits(ctx.company.id) };
+}
+
 /* ---------- rotas ---------- */
 function register(on) {
   const convOf = (ctx, id) => { const c = D.get('SELECT * FROM ai_conversations WHERE id=? AND company_id=? AND user_id=? AND archived_at IS NULL', id, ctx.company.id, ctx.user.id); if (!c) fail(404, 'Conversa não encontrada'); return c; };
@@ -451,4 +532,4 @@ function register(on) {
   });
 }
 
-module.exports = { register, credits, calc, configured };
+module.exports = { register, credits, calc, configured, scanDocument, contentIdeas };

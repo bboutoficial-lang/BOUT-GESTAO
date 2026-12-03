@@ -81,8 +81,8 @@ input[type=checkbox],input[type=radio]{accent-color:var(--foreground)}
 .switch input:focus-visible+i{outline:2px solid var(--ring);outline-offset:2px}
 .switch input:disabled+i{opacity:.45;cursor:not-allowed}
 .seg{display:inline-flex;padding:3px;border-radius:10px;background:var(--muted);gap:2px;flex-wrap:wrap}
-.seg button{height:30px;padding:0 12px;border:0;border-radius:8px;background:transparent;color:var(--muted-foreground);font-weight:550;font-size:13px;display:inline-flex;align-items:center;gap:6px}
-.seg button.on{background:var(--card);color:var(--card-foreground);box-shadow:var(--shadow-sm)}
+.seg button,.seg a{height:30px;padding:0 12px;border:0;border-radius:8px;background:transparent;color:var(--muted-foreground);font-weight:550;font-size:13px;display:inline-flex;align-items:center;gap:6px;text-decoration:none}
+.seg button.on,.seg a.on{background:var(--card);color:var(--card-foreground);box-shadow:var(--shadow-sm)}
 .seg .i{width:15px;height:15px}
 
 /* ---------- cards ---------- */

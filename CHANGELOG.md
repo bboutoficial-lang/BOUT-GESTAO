@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.39.0] · 03/12/2026 · Meu Dia com Tarefas e anotações na Agenda; Documentos com scanner e arquivo por data; Ideias com IA no Marketing
+### Adicionado
+- **Meu Dia · anotação rápida com dia e hora**: escreva "ligar para o João amanhã 14h" e o sistema entende a data e a hora (hoje, amanhã, dia da semana, 15/12, 14h, 14:30). Vira lembrete no sino na hora marcada e, se quiser, **bloqueia o horário na Agenda** (BOUT Schedule). Remarcar ou apagar libera o horário.
+- **Meu Dia · Minha agenda de hoje**: atendimentos da pessoa e anotações com horário, em ordem.
+- **Tarefas dentro do Meu Dia** (aba Tarefas). Saiu do menu lateral quando o Meu Dia está ativo; links antigos abrem a aba nova.
+- **Documentos · Escanear**: tire foto (ou envie PDF) e a BOUT IA lê título, categoria, data, vencimento, emitente, número, valor e resumo; a pessoa confere e guarda. 1 crédito da BOUT IA por leitura que deu certo; erro não gasta. Foto é reduzida no navegador para caber em 3 MB.
+- **Documentos · Arquivo (sala de arquivo virtual)**: cada arquivo tem a data do documento; filtros por período (este mês, mês passado, este ano, datas), categoria e busca (nome, emitente, nº, resumo); total de valores; editar dados; **relatório do período** para imprimir/salvar em PDF.
+- **Marketing · Ideias com IA**: a BOUT IA lê o CRM dos últimos 90 dias (o que mais vende, origens dos clientes, motivos de perda, etapas paradas) e cria ideias e **roteiros de vídeo** com gancho, cenas e legenda, com foco, canal e formato opcionais. Cada ideia vai para o calendário como roteiro em um clique. Só dados agregados vão para a IA, sem nome, telefone ou e-mail de cliente. 1 crédito por geração.
+- **Configurações › Integrações**: conexões diretas com Mercado Livre, Shopee e Amazon (autorização no site do serviço), WhatsApp e a lista do que vem depois (Instagram/Facebook, iFood, 99Food).
+### Alterado
+- **Marca própria** mais fácil de entender: "Vale a pena para você?" com base nas páginas públicas que a empresa usa, lista do que já está pronto e 3 passos (tirar a BOUT do que o cliente vê, marca nos PDFs, domínio próprio opcional), com prévias.
+- Créditos da BOUT IA contam também os usos fora do chat (leitura de documento e ideias do Marketing).
 ## [0.38.0] · 03/12/2026 · Jurídico e contábil com profissional parceiro; Automações em Configurações
 ### Alterado
 - **Jurídico e contábil**: o advogado ou o contador parceiro atende fora do BOUT. Dentro do BOUT ficam só a **agenda de reuniões** (com o link que o profissional envia, como Google Meet, Zoom ou Teams) e os **relatórios** (resumo e link do arquivo).

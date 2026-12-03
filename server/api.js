@@ -45,6 +45,7 @@ on('GET', '/bootstrap', ctx => {
   if (ctx.company && can(ctx, 'live.view')) base.liveNow = require('./live').liveNow(ctx.company.id);
   if (!ctx.company) return base;
   if (can(ctx, 'tasks.view')) overdueNotifications(ctx);
+  if (can(ctx, 'my_day.view')) dueReminders(ctx);
   const c = ctx.company;
   const mods = D.all('SELECT key, name, icon, status, always_on FROM modules ORDER BY sort');
   const plan = D.get('SELECT p.id, p.name, s.status FROM subscriptions s JOIN plans p ON p.id=s.plan_id WHERE s.company_id=?', c.id);
@@ -585,7 +586,7 @@ on('POST', '/tasks/:id/archive', (ctx, req, P) => {
 on('GET', '/my-day', ctx => {
   need(ctx, 'my_day.view');
   const t = today(), cid = ctx.company.id, uid = ctx.user.id;
-  overdueNotifications(ctx);
+  overdueNotifications(ctx); dueReminders(ctx);
   const q = cond => D.all(`SELECT t.id, t.title, t.priority, t.due_date, t.status, c.name AS customer FROM tasks t LEFT JOIN customers c ON c.id=t.customer_id
     WHERE t.company_id=? AND t.assignee_user_id=? AND t.archived_at IS NULL AND ${cond} ORDER BY CASE t.priority WHEN 'urgent' THEN 0 WHEN 'high' THEN 1 WHEN 'medium' THEN 2 ELSE 3 END, t.title LIMIT 50`, cid, uid, t);
   return {
@@ -595,31 +596,84 @@ on('GET', '/my-day', ctx => {
     doneToday: D.all("SELECT id, title FROM tasks WHERE company_id=? AND assignee_user_id=? AND status='done' AND date(completed_at,\'-3 hours\')=? ORDER BY completed_at DESC LIMIT 20", cid, uid, t),
     priority: D.all(`SELECT id, title, priority, due_date FROM tasks WHERE company_id=? AND assignee_user_id=? AND archived_at IS NULL AND status IN ('open','in_progress')
       AND priority IN ('high','urgent') AND (due_date IS NULL OR due_date > ?) ORDER BY due_date IS NULL, due_date LIMIT 10`, cid, uid, t),
-    notes: D.all('SELECT id, body, done_at, created_at FROM user_notes WHERE company_id=? AND user_id=? ORDER BY done_at IS NOT NULL, created_at DESC LIMIT 50', cid, uid),
+    notes: D.all('SELECT id, body, done_at, created_at, remind_at, block_id FROM user_notes WHERE company_id=? AND user_id=? ORDER BY done_at IS NOT NULL, remind_at IS NULL, remind_at, created_at DESC LIMIT 80', cid, uid),
+    agenda: myAgenda(ctx, t),
+    can_block: !!agendaResource(ctx),
     notifications: D.all('SELECT id, kind, title, body, link, created_at FROM notifications WHERE company_id=? AND user_id=? AND read_at IS NULL ORDER BY created_at DESC LIMIT 10', cid, uid),
   };
 });
+// Agenda do dia da pessoa: atendimentos dela (BOUT Schedule) e as anotações com horário
+const localNowMin = () => new Date(Date.now() - 3 * 36e5).toISOString().slice(0, 16);
+function agendaResource(ctx) {
+  if (!ctx.modules.active.has('schedule') || !can(ctx, 'schedule.view')) return null;
+  require('./schedule').ensureSetup(ctx);   // Agenda recém-ligada já vem com o profissional da pessoa
+  return D.get("SELECT id FROM sch_resources WHERE company_id=? AND kind='professional' AND user_id=? AND archived_at IS NULL", ctx.company.id, ctx.user.id);
+}
+function myAgenda(ctx, day) {
+  const cid = ctx.company.id, uid = ctx.user.id, out = [];
+  if (ctx.modules.active.has('schedule') && can(ctx, 'schedule.view'))
+    for (const a of D.all(`SELECT a.id, a.title, a.starts_at, a.ends_at, a.status, c.name customer FROM sch_appointments a JOIN sch_resources r ON r.id=a.resource_id LEFT JOIN customers c ON c.id=a.customer_id
+      WHERE a.company_id=? AND r.user_id=? AND substr(a.starts_at,1,10)=? AND a.status NOT IN ('canceled') ORDER BY a.starts_at LIMIT 50`, cid, uid, day))
+      out.push({ kind: 'appointment', id: a.id, title: a.title + (a.customer ? ' · ' + a.customer : ''), starts_at: a.starts_at, ends_at: a.ends_at, status: a.status });
+  for (const n of D.all('SELECT id, body, remind_at, done_at, block_id FROM user_notes WHERE company_id=? AND user_id=? AND substr(remind_at,1,10)=? ORDER BY remind_at', cid, uid, day))
+    out.push({ kind: 'note', id: n.id, title: n.body, starts_at: n.remind_at, done: !!n.done_at, blocked: !!n.block_id });
+  return out.sort((a, b) => a.starts_at.localeCompare(b.starts_at));
+}
+// Lembretes das anotações com horário: avisa no sino quando chega a hora (uma vez)
+function dueReminders(ctx) {
+  if (!ctx.company || !ctx.user) return;
+  const rows = D.all('SELECT id, body, remind_at FROM user_notes WHERE company_id=? AND user_id=? AND remind_at IS NOT NULL AND remind_at <= ? AND notified_at IS NULL AND done_at IS NULL LIMIT 20', ctx.company.id, ctx.user.id, localNowMin());
+  for (const n of rows) {
+    D.run('INSERT OR IGNORE INTO notifications (id, company_id, user_id, kind, title, body, link, dedupe_key, created_at) VALUES (?,?,?,?,?,?,?,?,?)', D.uuid(), ctx.company.id, ctx.user.id, 'note', `Lembrete · ${n.remind_at.slice(11, 16)}`, n.body.slice(0, 300), '#/meu-dia', 'note:' + n.id, D.now());
+    D.run('UPDATE user_notes SET notified_at=? WHERE id=?', D.now(), n.id);
+  }
+}
+const readRemind = v => {
+  if (v === undefined || v === null || v === '') return null;
+  const s = String(v); if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(s) || isNaN(Date.parse(s + ':00Z'))) fail(400, 'Data e hora do lembrete inválidas');
+  return s;
+};
+const addMinLocal = (s, m) => new Date(Date.parse(s + ':00Z') + m * 6e4).toISOString().slice(0, 16);
+function blockAgenda(ctx, body, at, minutes) {
+  const r = agendaResource(ctx); if (!r) fail(400, 'Para marcar na Agenda, o BOUT Schedule precisa estar ativo e você precisa ser um profissional da agenda');
+  const id = D.uuid();
+  D.run("INSERT INTO sch_blocks (id, company_id, resource_id, kind, starts_at, ends_at, reason, created_by, created_at) VALUES (?,?,?,'block',?,?,?,?,?)", id, ctx.company.id, r.id, at, addMinLocal(at, minutes), body.slice(0, 200), ctx.user.id, D.now());
+  return id;
+}
+const unblock = (ctx, bid) => { if (bid) D.run('UPDATE sch_blocks SET archived_at=? WHERE id=? AND company_id=? AND archived_at IS NULL', D.now(), bid, ctx.company.id); };
 on('POST', '/notes', async (ctx, req) => {
   need(ctx, 'my_day.view');
-  const b = await readJson(req), id = D.uuid();
-  D.run('INSERT INTO user_notes (id, company_id, user_id, body, created_at) VALUES (?,?,?,?,?)', id, ctx.company.id, ctx.user.id, V.str(b.body, { name: 'Anotação', required: true, max: 1000 }), D.now());
+  const b = await readJson(req), id = D.uuid(), body = V.str(b.body, { name: 'Anotação', required: true, max: 1000 }), at = readRemind(b.remind_at);
+  const minutes = b.duration_min === undefined || b.duration_min === '' ? 30 : Number(b.duration_min);
+  if (!Number.isInteger(minutes) || minutes < 5 || minutes > 720) fail(400, 'Duração entre 5 minutos e 12 horas');
+  if (b.agenda && !at) fail(400, 'Escolha o dia e a hora para marcar na Agenda');
+  D.tx(() => {
+    const blockId = b.agenda ? blockAgenda(ctx, body, at, minutes) : null;
+    D.run('INSERT INTO user_notes (id, company_id, user_id, body, remind_at, block_id, created_at) VALUES (?,?,?,?,?,?,?)', id, ctx.company.id, ctx.user.id, body, at, blockId, D.now());
+  });
   return { id };
 });
 on('PUT', '/notes/:id', async (ctx, req, P) => {
   need(ctx, 'my_day.view');
-  const b = await readJson(req);
-  const r = D.run('UPDATE user_notes SET done_at=? WHERE id=? AND company_id=? AND user_id=?', b.done ? D.now() : null, P.id, ctx.company.id, ctx.user.id);
-  if (!r.changes) fail(404, 'Anotação não encontrada');
+  const b = await readJson(req), n = D.get('SELECT * FROM user_notes WHERE id=? AND company_id=? AND user_id=?', P.id, ctx.company.id, ctx.user.id);
+  if (!n) fail(404, 'Anotação não encontrada');
+  if (b.remind_at !== undefined) {
+    const at = readRemind(b.remind_at);
+    D.tx(() => { unblock(ctx, n.block_id); D.run('UPDATE user_notes SET remind_at=?, notified_at=NULL, block_id=NULL WHERE id=?', at, n.id); });
+    return { ok: true };
+  }
+  D.run('UPDATE user_notes SET done_at=? WHERE id=?', b.done ? D.now() : null, n.id);
   return { ok: true };
 });
 on('DELETE', '/notes/:id', (ctx, req, P) => {
   need(ctx, 'my_day.view');
-  const r = D.run('DELETE FROM user_notes WHERE id=? AND company_id=? AND user_id=?', P.id, ctx.company.id, ctx.user.id);
-  if (!r.changes) fail(404, 'Anotação não encontrada');
+  const n = D.get('SELECT * FROM user_notes WHERE id=? AND company_id=? AND user_id=?', P.id, ctx.company.id, ctx.user.id);
+  if (!n) fail(404, 'Anotação não encontrada');
+  D.tx(() => { unblock(ctx, n.block_id); D.run('DELETE FROM user_notes WHERE id=?', n.id); });
   return { ok: true };
 });
 on('GET', '/notifications', ctx => {
-  need(ctx);
+  need(ctx); if (can(ctx, 'my_day.view')) dueReminders(ctx);
   return D.all('SELECT id, kind, title, body, link, read_at, created_at FROM notifications WHERE company_id=? AND user_id=? ORDER BY created_at DESC LIMIT 40', ctx.company.id, ctx.user.id);
 });
 on('POST', '/notifications/read', async (ctx, req) => {

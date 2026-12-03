@@ -148,8 +148,8 @@ export async function openCampaign(app, id, onDone) {
 /* ---------- página ---------- */
 export default async function render({ root, query, app, route }) {
   let S; try { S = await setup(true); } catch (e) { root.innerHTML = errorBox(e, false); return; }
-  const TABS = [['calendario', 'Calendário', 'calendar'], ['campanhas', 'Campanhas', 'megaphone'], ['planejamento', 'Planejamento', 'target'], ['relatorios', 'Relatórios', 'bar-chart'], ['integracoes', 'Integrações', 'link']];
-  const st = { tab: TABS.some(t => t[0] === query.get('aba')) ? query.get('aba') : 'calendario', view: 'board', month: monthStart(localToday()), from: monthStart(localToday()), to: localToday() };
+  const TABS = [['calendario', 'Calendário', 'calendar'], ['ideias', 'Ideias com IA', 'sparkles'], ['campanhas', 'Campanhas', 'megaphone'], ['planejamento', 'Planejamento', 'target'], ['relatorios', 'Relatórios', 'bar-chart'], ['integracoes', 'Integrações', 'link']];
+  const st = { tab: TABS.some(t => t[0] === query.get('aba')) ? query.get('aba') : 'calendario', view: 'board', month: monthStart(localToday()), from: monthStart(localToday()), to: localToday(), ideas: null, based: null, form: { focus: '', channel: '', format: '', count: '3' } };
   root.innerHTML = `<div class="ph"><div><h2>${esc(app.label(route))}</h2><p>Calendário editorial, campanhas, investimento e resultados com números reais.</p></div>
     <div class="actions">${S.can.manage ? `<button class="btn secondary" id="nC">${icon('plus')}Nova campanha</button><button class="btn primary" id="nP">${icon('plus')}Nova publicação</button>` : ''}</div></div>
     <div class="seg fin-tabs" style="margin-bottom:18px">${TABS.map(([k, t, ic]) => `<button data-tab="${k}">${icon(ic)}${t}</button>`).join('')}</div><div id="mkB">${skeleton(6)}</div>`;
@@ -157,7 +157,7 @@ export default async function render({ root, query, app, route }) {
   async function show() {
     $$('[data-tab]', root).forEach(b => b.classList.toggle('on', b.dataset.tab === st.tab));
     history.replaceState(null, '', `#/${route.path}?aba=${st.tab}`);
-    try { S = await setup(true); await ({ calendario, campanhas, planejamento, relatorios, integracoes })[st.tab](); } catch (e) { box.innerHTML = errorBox(e); const r = $('[data-retry]', box); if (r) r.onclick = show; }
+    try { S = await setup(true); await ({ calendario, ideias, campanhas, planejamento, relatorios, integracoes })[st.tab](); } catch (e) { box.innerHTML = errorBox(e); const r = $('[data-retry]', box); if (r) r.onclick = show; }
   }
   async function calendario() {
     const from = st.month, to = monthEnd(st.month), r = await get(`/marketing/posts?from=${from}&to=${to}`), now = new Date(Date.now() - new Date().getTimezoneOffset() * 6e4).toISOString().slice(0, 16);
@@ -182,6 +182,50 @@ export default async function render({ root, query, app, route }) {
     $$('[data-v]', box).forEach(b => b.onclick = () => { st.view = b.dataset.v; calendario(); });
     $$('[data-p]', box).forEach(el => { const go = () => openPost(app, el.dataset.p, calendario); el.onclick = go; el.onkeydown = e => { if (e.key === 'Enter') go(); }; });
     const n2 = $('#nP2', box); if (n2) n2.onclick = () => openPost(app, null, calendario);
+  }
+  // Ideias e roteiros de vídeo criados pela BOUT IA a partir do CRM (o que vende, de onde vêm os clientes, por que se perde)
+  async function ideias() {
+    const F = st.form, blocked = !S.ai.ready ? 'A BOUT IA ainda não foi configurada neste servidor.' : !S.can.crm ? 'Ligue o BOUT CRM em Módulos: as ideias saem das suas vendas, origens de clientes e motivos de perda.' : !S.can.manage ? 'Você não tem permissão para criar conteúdo.' : '';
+    box.innerHTML = `<section class="card" style="margin-bottom:16px"><div class="card-h">${icon('sparkles')}<h3>Ideias e roteiros de vídeo para o seu negócio</h3>${S.ai.ready ? `<span class="hint" style="margin-left:auto">${S.ai.left} crédito${S.ai.left === 1 ? '' : 's'} da IA no mês · 1 por geração</span>` : ''}</div>
+      <p class="hint" style="margin:0 0 12px">A IA olha o seu CRM dos últimos 90 dias (o que mais vende, de onde vêm os clientes, por que negócios se perdem e onde eles param) e cria vídeos que respondem a isso, com gancho, cenas e legenda. Nenhum dado pessoal de cliente é enviado.</p>
+      ${blocked ? `<div class="callout">${icon('info')}<div>${esc(blocked)}</div></div>` : `<form id="iF" class="form-grid" novalidate>
+        <label class="field full"><span>Foco (opcional)</span><input class="input" name="focus" maxlength="300" value="${esc(F.focus)}" placeholder="Ex.: vender mais o plano mensal, responder a objeção de preço, lançar o novo serviço"></label>
+        <label class="field"><span>Canal</span><select class="select" name="channel">${opts([['', 'A IA escolhe'], ...['instagram', 'tiktok', 'youtube', 'facebook', 'linkedin', 'whatsapp'].map(k => [k, S.channels[k]])], F.channel)}</select></label>
+        <label class="field"><span>Formato</span><select class="select" name="format">${opts([['', 'A IA escolhe'], ...['reels', 'video', 'story', 'carousel'].map(k => [k, S.formats[k]])], F.format)}</select></label>
+        <label class="field"><span>Quantas ideias</span><select class="select" name="count">${opts([['3', '3 ideias'], ['5', '5 ideias'], ['1', '1 ideia']], F.count)}</select></label>
+        <div class="field" style="justify-content:flex-end"><button class="btn primary" id="iGo">${icon('sparkles')}Gerar ideias</button></div></form>`}</section>
+      <div id="iOut">${st.ideas ? ideasHtml() : ''}</div>`;
+    const f = $('#iF', box); if (!f) return;
+    f.oninput = f.onchange = () => Object.assign(st.form, { focus: f.focus.value, channel: f.channel.value, format: f.format.value, count: f.count.value });
+    f.onsubmit = e => e.preventDefault();
+    $('#iGo', box).onclick = async ev => {
+      ev.preventDefault(); const btn = ev.currentTarget; busy(btn, true);
+      $('#iOut', box).innerHTML = `<div class="callout">${icon('sparkles')}<div>Lendo o seu CRM e escrevendo os roteiros… leva alguns segundos.</div></div>`;
+      try {
+        const r = await post('/marketing/ideas', { focus: F.focus, channel: F.channel || null, format: F.format || null, count: Number(F.count) });
+        st.ideas = r.ideas; st.based = r.based_on; S.ai.left = r.credits.left; ideias();
+      } catch (x) { $('#iOut', box).innerHTML = ''; toastError(x); } finally { busy(btn, false); }
+    };
+    bindIdeas();
+  }
+  const ideasHtml = () => `${st.based ? `<p class="hint" style="margin:0 0 10px">Baseado em ${st.based.deals} negócio${st.based.deals === 1 ? '' : 's'} do CRM (${st.based.won} ganho${st.based.won === 1 ? '' : 's'})${st.based.deals ? '' : ': cadastre negócios no CRM para ideias mais certeiras'}.</p>` : ''}
+    <div class="stack">${st.ideas.map((x, i) => `<section class="card"><div class="card-h"><h3>${esc(x.title)}</h3><span class="row" style="gap:6px;margin-left:auto">${badge(S.channels[x.channel] || x.channel, 'accent')}${badge(S.formats[x.format] || x.format, 'neutral')}</span></div>
+      ${x.why ? `<p class="hint" style="margin:0 0 8px">${icon('bar-chart')} ${esc(x.why)}</p>` : ''}
+      ${x.hook ? `<p style="margin:0 0 8px"><b>Gancho:</b> ${esc(x.hook)}</p>` : ''}
+      <pre style="white-space:pre-wrap;font:inherit;margin:0 0 8px">${esc(x.script)}</pre>
+      ${x.caption ? `<p class="hint" style="margin:0 0 10px;white-space:pre-wrap"><b>Legenda:</b> ${esc(x.caption)}</p>` : ''}
+      <div class="row" style="gap:6px">${x.saved ? badge('No calendário', 'success') : `<button class="btn primary sm" data-isave="${i}">${icon('calendar')}Salvar no calendário</button>`}<button class="btn secondary sm" data-icopy="${i}">${icon('copy')}Copiar roteiro</button></div></section>`).join('')}</div>`;
+  function bindIdeas() {
+    $$('[data-icopy]', box).forEach(b => b.onclick = async () => { const x = st.ideas[b.dataset.icopy];
+      try { await navigator.clipboard.writeText(`${x.title}\n\nGancho: ${x.hook}\n\n${x.script}\n\nLegenda: ${x.caption}`); toast('Roteiro copiado'); } catch (_) { toastError(new Error('Não foi possível copiar')); } });
+    $$('[data-isave]', box).forEach(b => b.onclick = async () => {
+      const x = st.ideas[b.dataset.isave]; busy(b, true);
+      try {
+        const r = await post('/marketing/posts', { title: x.title, channel: x.channel, format: x.format, script: `${x.hook ? `GANCHO: ${x.hook}\n\n` : ''}${x.script}${x.why ? `\n\nPOR QUÊ: ${x.why}` : ''}`.slice(0, 8000), caption: x.caption });
+        await post(`/marketing/posts/${r.id}/status`, { status: 'draft' });
+        x.saved = true; toast('Salvo no calendário como roteiro', { tone: 'success' }); changed(); $('#iOut', box).innerHTML = ideasHtml(); bindIdeas();
+      } catch (e) { toastError(e); busy(b, false); }
+    });
   }
   async function campanhas() {
     const r = await get('/marketing/campaigns');

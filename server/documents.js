@@ -61,7 +61,8 @@ function register(on) {
     return { today: today(), kinds: KINDS, statuses: STATUS, next: NEXT, vars: VARS,
       templates: D.all('SELECT id, name, kind FROM doc_templates WHERE company_id=? AND archived_at IS NULL ORDER BY name COLLATE NOCASE', cid),
       customers: ctx.modules.active.has('customers') ? D.all('SELECT id, name FROM customers WHERE company_id=? AND archived_at IS NULL ORDER BY name COLLATE NOCASE LIMIT 2000', cid) : [],
-      can: { manage: can(ctx, 'documents.manage'), restricted: seesRestricted(ctx) }, esign: { connected: false } };
+      can: { manage: can(ctx, 'documents.manage'), restricted: seesRestricted(ctx) }, esign: { connected: false },
+      scan: (() => { const ai = require('./ai'); return ai.configured() ? { ready: true, left: ai.credits(cid).left } : { ready: false, left: 0 }; })() };
   });
 
   /* ----- documentos ----- */
@@ -178,27 +179,58 @@ function register(on) {
     LOG(ctx, req, 'update', 'document_template', t.id); return { ok: true };
   });
 
-  /* ----- arquivos ----- */
+  /* ----- arquivos: sala de arquivo virtual (data do documento, dados lidos, relatório por período) ----- */
+  const FDATE = "COALESCE(f.doc_date, date(f.created_at,'-3 hours'))";
+  const readFileMeta = b => ({ category: V.oneOf(b.category, Object.keys(KINDS), 'Categoria', 'other'), title: V.str(b.title, { name: 'Título', max: 160 }), party: V.str(b.party, { name: 'Emitente / outra parte', max: 160 }),
+    ref_number: V.str(b.ref_number, { name: 'Número', max: 60 }), amount_cents: int(b.amount_cents, 'Valor'), summary: V.str(b.summary, { name: 'Resumo', max: 1000 }),
+    doc_date: V.date(b.doc_date, 'Data do documento'), due_date: V.date(b.due_date, 'Vencimento') });
+  const readData = b => {
+    const data = String(b.data || '').replace(/^data:[^,]*,/, '');
+    if (!/^[A-Za-z0-9+/]+={0,2}$/.test(data)) fail(400, 'Arquivo inválido');
+    const size = Buffer.byteLength(data, 'base64'); if (!size) fail(400, 'Arquivo vazio'); if (size > MAX_FILE) fail(413, 'Arquivo maior que 3 MB');
+    return { data, size };
+  };
   on('GET', '/documents-files', (ctx, req) => {
     need(ctx, 'documents.view'); const q = qs(req), w = ['f.company_id=?', 'f.archived_at IS NULL'], a = [ctx.company.id], cat = q.get('category');
+    const from = V.date(q.get('from') || null, 'Data inicial'), to = V.date(q.get('to') || null, 'Data final'), term = (q.get('q') || '').trim().slice(0, 80);
+    if (from && to && to < from) fail(400, 'A data final é antes da inicial');
     if (cat && KINDS[cat]) { w.push('f.category=?'); a.push(cat); }
-    return { rows: D.all(`SELECT f.id, f.name, f.category, f.mime, f.size, f.due_date, f.restricted, f.document_id, f.created_at, d.number AS doc_number, d.title AS doc_title, u.name AS author FROM doc_files f
-      LEFT JOIN doc_documents d ON d.id=f.document_id LEFT JOIN users u ON u.id=f.created_by WHERE ${w.join(' AND ')}${visSql(ctx, 'f')} ORDER BY f.created_at DESC LIMIT 500`, ...a, ...visArgs(ctx))
-      .map(f => ({ ...f, category_label: KINDS[f.category], late: !!f.due_date && f.due_date < today() })) };
+    if (from) { w.push(`${FDATE} >= ?`); a.push(from); }
+    if (to) { w.push(`${FDATE} <= ?`); a.push(to); }
+    if (term) { w.push('(f.name LIKE ? OR f.title LIKE ? OR f.party LIKE ? OR f.ref_number LIKE ? OR f.summary LIKE ?)'); a.push(...Array(5).fill(`%${term}%`)); }
+    const rows = D.all(`SELECT f.id, f.name, f.category, f.mime, f.size, f.due_date, f.restricted, f.document_id, f.created_at, f.doc_date, f.title, f.party, f.ref_number, f.amount_cents, f.summary, f.scanned, ${FDATE} AS date,
+      d.number AS doc_number, d.title AS doc_title, u.name AS author FROM doc_files f
+      LEFT JOIN doc_documents d ON d.id=f.document_id LEFT JOIN users u ON u.id=f.created_by WHERE ${w.join(' AND ')}${visSql(ctx, 'f')} ORDER BY ${FDATE} DESC, f.created_at DESC LIMIT 1000`, ...a, ...visArgs(ctx))
+      .map(f => ({ ...f, category_label: KINDS[f.category], late: !!f.due_date && f.due_date < today() }));
+    return { rows, total: { count: rows.length, amount_cents: rows.reduce((s, f) => s + (f.amount_cents || 0), 0) } };
   });
   on('POST', '/documents-files', async (ctx, req) => {
     need(ctx, 'documents.manage'); const b = await readJson(req, 4.5e6);
     const name = V.str(b.name, { name: 'Nome do arquivo', required: true, max: 160 }), mime = String(b.mime || '');
     if (!MIMES.test(mime)) fail(400, 'Tipo de arquivo não aceito. Envie PDF, foto (JPG, PNG, WEBP), Word, Excel ou texto');
-    const data = String(b.data || '').replace(/^data:[^,]*,/, '');
-    if (!/^[A-Za-z0-9+/]+={0,2}$/.test(data)) fail(400, 'Arquivo inválido');
-    const size = Buffer.byteLength(data, 'base64'); if (!size) fail(400, 'Arquivo vazio'); if (size > MAX_FILE) fail(413, 'Arquivo maior que 3 MB');
+    const { data, size } = readData(b), m = readFileMeta(b);
     const docId = V.str(b.document_id, { max: 60 }); let restricted = restrictedOk(ctx, b.restricted);
     if (docId) { const d = getDoc(ctx, docId); restricted = d.restricted || restricted; }
     const id = D.uuid();
-    D.run('INSERT INTO doc_files (id, company_id, document_id, name, category, mime, size, data, due_date, restricted, created_by, created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)',
-      id, ctx.company.id, docId, name, V.oneOf(b.category, Object.keys(KINDS), 'Categoria', 'other'), mime, size, data, V.date(b.due_date, 'Vencimento'), restricted, ctx.user.id, D.now());
-    LOG(ctx, req, 'upload', 'document_file', id, { name, document_id: docId || undefined }); return { id };
+    D.run(`INSERT INTO doc_files (id, company_id, document_id, name, category, mime, size, data, due_date, restricted, created_by, created_at, doc_date, title, party, ref_number, amount_cents, summary, scanned)
+      VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, id, ctx.company.id, docId, name, m.category, mime, size, data, m.due_date, restricted, ctx.user.id, D.now(),
+      m.doc_date || today(), m.title, m.party, m.ref_number, m.amount_cents, m.summary, V.bool(b.scanned) ? 1 : 0);
+    LOG(ctx, req, 'upload', 'document_file', id, { name, document_id: docId || undefined, scanned: V.bool(b.scanned) ? 1 : undefined }); return { id };
+  });
+  on('PUT', '/documents-files/:id', async (ctx, req, P) => {
+    need(ctx, 'documents.manage');
+    const f = D.get(`SELECT f.* FROM doc_files f WHERE f.id=? AND f.company_id=? AND f.archived_at IS NULL${visSql(ctx, 'f')}`, P.id, ctx.company.id, ...visArgs(ctx)); if (!f) fail(404, 'Arquivo não encontrado');
+    const b = await readJson(req), m = readFileMeta(b), name = V.str(b.name, { name: 'Nome do arquivo', required: true, max: 160 });
+    D.run('UPDATE doc_files SET name=?, category=?, title=?, party=?, ref_number=?, amount_cents=?, summary=?, doc_date=?, due_date=? WHERE id=?', name, m.category, m.title, m.party, m.ref_number, m.amount_cents, m.summary, m.doc_date, m.due_date, f.id);
+    LOG(ctx, req, 'update', 'document_file', f.id, audit.diff({ name: f.name, category: f.category, doc_date: f.doc_date, due_date: f.due_date, amount_cents: f.amount_cents }, { name, category: m.category, doc_date: m.doc_date, due_date: m.due_date, amount_cents: m.amount_cents }));
+    return { ok: true };
+  });
+  // Escanear: foto ou PDF → dados prontos para conferir e salvar (BOUT IA, 1 crédito por leitura que deu certo)
+  on('POST', '/documents-scan', async (ctx, req) => {
+    need(ctx, 'documents.manage'); const b = await readJson(req, 4.5e6), { data } = readData(b);
+    const r = await require('./ai').scanDocument(ctx, String(b.mime || ''), data);
+    LOG(ctx, req, 'scan', 'document_file', null, { category: r.fields.category });
+    return r;
   });
   on('GET', '/documents-files/:id', (ctx, req, P) => {
     need(ctx, 'documents.view');

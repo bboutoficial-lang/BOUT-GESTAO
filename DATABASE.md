@@ -347,3 +347,10 @@ Usa as mesmas tabelas: `cm_channels` (`ext_user_id` = selling_partner_id), `cm_o
 
 ## Automações como configuração (v0.38.0, migration 040)
 `automations` passa a `always_on` e entra em todos os planos (`plan_modules`).
+
+## Anotações com dia e hora (v0.39.0, migration 041)
+`user_notes` ganha `remind_at` (AAAA-MM-DDTHH:MM, horário local), `notified_at` (lembrete enviado no sino) e `block_id` (bloqueio criado em `sch_blocks`, arquivado ao remarcar/apagar).
+
+## Sala de arquivo e uso da IA fora do chat (v0.39.0, migration 042)
+- `doc_files` ganha `doc_date` (data do documento, usada nos filtros e relatórios), `title`, `party`, `ref_number`, `amount_cents`, `summary` e `scanned` (1 = dados lidos pela IA). Índice `(company_id, doc_date)`.
+- `ai_usage`: cada uso da BOUT IA fora do chat (`doc_scan`, `mkt_ideas`) com tokens; conta 1 crédito do mês junto com as perguntas do chat.
