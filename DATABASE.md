@@ -242,3 +242,9 @@ Todo texto clínico fica em colunas `*_enc` (AES-256-GCM, chave derivada de `APP
 | `doc_documents` | `company_id` | Documento numerado por empresa: tipo, situação, cliente, modelo, prazo, valor em centavos, restrito, versão atual, envio, assinatura registrada (data e quem/como), cancelamento |
 | `doc_versions` | `company_id` | Texto de cada versão (nunca alterado), nota do que mudou, autor |
 | `doc_files` | `company_id` | Arquivos em base64 (até 3 MB), categoria, vencimento, restrito, documento ligado |
+
+## BOUT Finance · detalhes (migration 025)
+| Tabela | Escopo | Conteúdo |
+|---|---|---|
+| `fin_entries` (colunas novas) | `company_id` | `issue_date` (emissão), `payment_method`, `interest_bp` e `fine_bp` (juros ao mês e multa, informativos), `seller_user_id`, `bank_ref` (nº no banco), `reconciled_at`/`reconciled_by` (conferido com o extrato) |
+| `fin_attachments` | `company_id` | Anexos do lançamento em base64 (até 3 MB, até 20 por lançamento), arquivados em vez de apagados |

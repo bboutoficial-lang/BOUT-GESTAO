@@ -136,6 +136,16 @@ function own(table, id, cid, label) {
   if (!D.get(`SELECT 1 FROM ${table} WHERE id=? AND company_id=?`, id, cid)) fail(400, `${label} inválido(a)`);
   return id;
 }
+const METHODS = { pix: 'Pix', boleto: 'Boleto', cash: 'Dinheiro', credit_card: 'Cartão de crédito', debit_card: 'Cartão de débito', transfer: 'Transferência / TED', check: 'Cheque', other: 'Outra' };
+const pctBp = (v, name) => { if (v === undefined || v === null || v === '') return null; const n = Number(v); if (!Number.isInteger(n) || n < 0 || n > 10000) fail(400, `${name} inválido (0 a 100%)`); return n; };
+const memberOk = (ctx, uid) => { if (!D.get("SELECT 1 FROM memberships WHERE company_id=? AND user_id=? AND status='active'", ctx.company.id, String(uid))) fail(400, 'Vendedor inválido'); return String(uid); };
+// Juros e multa por atraso: informativos (o valor lançado não muda); multa uma vez + juros pró-rata por dia
+function lateCharges(e, on = today()) {
+  if (e.paid_date || e.canceled_at || e.due_date >= on) return { days: 0, interest_cents: 0, fine_cents: 0, total_cents: e.amount_cents };
+  const days = Math.round((Date.parse(on + 'T00:00:00Z') - Date.parse(e.due_date + 'T00:00:00Z')) / 864e5);
+  const fine = Math.round(e.amount_cents * (e.fine_bp || 0) / 10000), interest = Math.round(e.amount_cents * (e.interest_bp || 0) / 10000 * days / 30);
+  return { days, interest_cents: interest, fine_cents: fine, total_cents: e.amount_cents + fine + interest };
+}
 function readEntry(ctx, b, old) {
   const cid = ctx.company.id;
   const o = {
@@ -151,6 +161,12 @@ function readEntry(ctx, b, old) {
     unit_id: own('units', b.unit_id || null, cid, 'Unidade'),
     document: V.str(b.document, { name: 'Documento', max: 60 }),
     notes: V.str(b.notes, { name: 'Observações', max: 2000 }),
+    issue_date: optDate(b.issue_date, 'Emissão'),
+    payment_method: b.payment_method ? V.oneOf(b.payment_method, Object.keys(METHODS), 'Forma de pagamento') : null,
+    interest_bp: pctBp(b.interest_bp, 'Juros mensal'),
+    fine_bp: pctBp(b.fine_bp, 'Multa'),
+    seller_user_id: b.seller_user_id ? memberOk(ctx, b.seller_user_id) : null,
+    bank_ref: V.str(b.bank_ref, { name: 'Nº no banco', max: 60 }),
   };
   if (!o.competence_date) o.competence_date = o.due_date;
   if (o.category_id) { const c = D.get('SELECT kind FROM fin_categories WHERE id=?', o.category_id); if (c.kind !== o.kind) fail(400, 'A categoria não combina com o tipo do lançamento'); }
@@ -162,7 +178,7 @@ function readPayment(ctx, b, entry) {
   if (!account_id) fail(400, 'Escolha a conta em que o dinheiro entrou ou saiu');
   return { paid_date, account_id };
 }
-const ENTRY_COLS = ['kind', 'description', 'amount_cents', 'due_date', 'competence_date', 'account_id', 'category_id', 'cost_center_id', 'customer_id', 'unit_id', 'document', 'notes'];
+const ENTRY_COLS = ['kind', 'description', 'amount_cents', 'due_date', 'competence_date', 'account_id', 'category_id', 'cost_center_id', 'customer_id', 'unit_id', 'document', 'notes', 'issue_date', 'payment_method', 'interest_bp', 'fine_bp', 'seller_user_id', 'bank_ref'];
 function insertEntry(ctx, o, extra = {}) {
   const id = D.uuid(), t = D.now(), row = { ...o, paid_date: null, group_id: null, group_kind: null, group_index: null, group_total: null, import_key: null, ...extra };
   const cols = [...ENTRY_COLS, 'paid_date', 'group_id', 'group_kind', 'group_index', 'group_total', 'import_key'];
@@ -226,6 +242,7 @@ function register(on) {
       cost_centers: D.all('SELECT id, name, archived_at FROM fin_cost_centers WHERE company_id=? ORDER BY archived_at IS NOT NULL, name COLLATE NOCASE', cid),
       transfers: D.all(`SELECT t.id, t.amount_cents, t.date, t.description, t.canceled_at, fa.name AS from_name, ta.name AS to_name FROM fin_transfers t
         JOIN fin_accounts fa ON fa.id=t.from_account_id JOIN fin_accounts ta ON ta.id=t.to_account_id WHERE t.company_id=? ORDER BY t.date DESC, t.created_at DESC LIMIT 30`, cid),
+      methods: METHODS, users: D.all("SELECT u.id, u.name FROM memberships m JOIN users u ON u.id=m.user_id WHERE m.company_id=? AND m.status='active' ORDER BY u.name COLLATE NOCASE", cid),
       can_manage: can(ctx, 'finance.manage') };
   });
 
@@ -246,7 +263,7 @@ function register(on) {
     const from = q.get('from'), to = q.get('to');
     if (from) { if (!isDate(from)) fail(400, 'Data inicial inválida'); where += ` AND ${dateCol} >= ?`; args.push(from); }
     if (to) { if (!isDate(to)) fail(400, 'Data final inválida'); where += ` AND ${dateCol} <= ?`; args.push(to); }
-    for (const [p, col] of [['account', 'account_id'], ['category', 'category_id'], ['cost_center', 'cost_center_id'], ['customer', 'customer_id']]) {
+    for (const [p, col] of [['account', 'account_id'], ['category', 'category_id'], ['cost_center', 'cost_center_id'], ['customer', 'customer_id'], ['method', 'payment_method']]) {
       const v = q.get(p); if (v) { where += ` AND e.${col}=?`; args.push(v); }
     }
     const term = (q.get('q') || '').trim().slice(0, 80);
@@ -256,7 +273,8 @@ function register(on) {
     const from_ = `FROM fin_entries e LEFT JOIN customers cu ON cu.id=e.customer_id WHERE ${where}`;
     const tot = D.get(`SELECT count(*) n, COALESCE(sum(CASE e.kind WHEN 'income' THEN e.amount_cents ELSE 0 END),0) inc, COALESCE(sum(CASE e.kind WHEN 'expense' THEN e.amount_cents ELSE 0 END),0) exp ${from_}`, ...args);
     const rows = D.all(`SELECT e.id, e.kind, e.description, e.amount_cents, e.due_date, e.competence_date, e.paid_date, e.document, e.notes, e.group_kind, e.group_index, e.group_total,
-        e.account_id, e.category_id, e.cost_center_id, e.customer_id, e.canceled_at, ${STATUS_SQL} AS status,
+        e.account_id, e.category_id, e.cost_center_id, e.customer_id, e.canceled_at, e.issue_date, e.payment_method, e.bank_ref, e.interest_bp, e.fine_bp, e.reconciled_at, ${STATUS_SQL} AS status,
+        (SELECT count(*) FROM fin_attachments fa WHERE fa.entry_id=e.id AND fa.archived_at IS NULL) AS attachments, (SELECT name FROM users WHERE id=e.seller_user_id) AS seller,
         a.name AS account, c.name AS category, cc.name AS cost_center, cu.name AS customer
       FROM fin_entries e LEFT JOIN fin_accounts a ON a.id=e.account_id LEFT JOIN fin_categories c ON c.id=e.category_id
       LEFT JOIN fin_cost_centers cc ON cc.id=e.cost_center_id LEFT JOIN customers cu ON cu.id=e.customer_id
@@ -267,7 +285,8 @@ function register(on) {
     need(ctx, 'finance.view');
     const e = loadEntry(ctx, P.id);
     const group = e.group_id ? D.all(`SELECT id, group_index, amount_cents, due_date, paid_date, canceled_at FROM fin_entries WHERE company_id=? AND group_id=? ORDER BY group_index`, ctx.company.id, e.group_id) : [];
-    return { ...e, status: e.canceled_at ? 'canceled' : e.paid_date ? 'paid' : e.due_date < today() ? 'overdue' : 'pending', group };
+    return { ...e, status: e.canceled_at ? 'canceled' : e.paid_date ? 'paid' : e.due_date < today() ? 'overdue' : 'pending', group, late: lateCharges(e),
+      attachments: D.all('SELECT id, name, mime, size, created_at FROM fin_attachments WHERE entry_id=? AND company_id=? AND archived_at IS NULL ORDER BY created_at', e.id, ctx.company.id) };
   });
   on('POST', '/finance/entries', async (ctx, req) => {
     need(ctx, 'finance.manage'); ensureSetup(ctx);
@@ -339,6 +358,75 @@ function register(on) {
     else n = D.run('UPDATE fin_entries SET canceled_at=?, updated_at=? WHERE id=?', D.now(), D.now(), e.id).changes;
     LOG(ctx, req, 'cancel', 'fin_entry', e.id, { scope: [null, scope], count: [null, n] });
     return { ok: true, count: n };
+  });
+
+  /* ----- caixas e bancos: movimentações realizadas por conta, com saldo e conferência com o extrato ----- */
+  on('GET', '/finance/movements', (ctx, req) => {
+    need(ctx, 'finance.view'); ensureSetup(ctx);
+    const q = qs(req), cid = ctx.company.id, t = today();
+    const from = isDate(q.get('from')) ? q.get('from') : t.slice(0, 8) + '01', to = isDate(q.get('to')) ? q.get('to') : t;
+    if (to < from) fail(400, 'Período inválido');
+    const acc = q.get('account') || null; if (acc) own('fin_accounts', acc, cid, 'Conta');
+    const type = ['in', 'out'].includes(q.get('type')) ? q.get('type') : '', recon = ['yes', 'no'].includes(q.get('recon')) ? q.get('recon') : '';
+    const term = (q.get('q') || '').trim().slice(0, 80), cat = q.get('category') || '';
+    let w = 'e.company_id=? AND e.canceled_at IS NULL AND e.paid_date IS NOT NULL AND e.paid_date BETWEEN ? AND ?'; const a = [cid, from, to];
+    if (acc) { w += ' AND e.account_id=?'; a.push(acc); }
+    if (type) { w += ' AND e.kind=?'; a.push(type === 'in' ? 'income' : 'expense'); }
+    if (recon) w += recon === 'yes' ? ' AND e.reconciled_at IS NOT NULL' : ' AND e.reconciled_at IS NULL';
+    if (cat) { w += ' AND e.category_id=?'; a.push(cat); }
+    if (term) { w += ' AND (e.description LIKE ? OR cu.name LIKE ? OR e.document LIKE ?)'; a.push(`%${term}%`, `%${term}%`, `%${term}%`); }
+    const rows = D.all(`SELECT e.id, 'entry' AS src, e.kind, e.description, e.amount_cents, e.paid_date AS date, e.competence_date, e.reconciled_at, e.payment_method, e.document, a.name AS account, c.name AS category, cu.name AS customer,
+        (SELECT count(*) FROM fin_attachments fa WHERE fa.entry_id=e.id AND fa.archived_at IS NULL) AS attachments
+      FROM fin_entries e LEFT JOIN fin_accounts a ON a.id=e.account_id LEFT JOIN fin_categories c ON c.id=e.category_id LEFT JOIN customers cu ON cu.id=e.customer_id
+      WHERE ${w} ORDER BY e.paid_date, e.created_at LIMIT 2000`, ...a);
+    // Transferências entre contas (só na visão de uma conta, sem filtro de conferência/categoria/busca)
+    if (acc && !recon && !cat && !term) {
+      const tr = D.all(`SELECT t.id, 'transfer' AS src, t.amount_cents, t.date, t.description, t.from_account_id, fa.name AS from_name, ta.name AS to_name FROM fin_transfers t JOIN fin_accounts fa ON fa.id=t.from_account_id JOIN fin_accounts ta ON ta.id=t.to_account_id
+        WHERE t.company_id=? AND t.canceled_at IS NULL AND t.date BETWEEN ? AND ? AND (t.from_account_id=? OR t.to_account_id=?)`, cid, from, to, acc, acc);
+      for (const x of tr) {
+        const out = x.from_account_id === acc; if (type && (type === 'out') !== out) continue;
+        rows.push({ id: x.id, src: 'transfer', kind: out ? 'expense' : 'income', description: x.description || (out ? `Transferência para ${x.to_name}` : `Transferência de ${x.from_name}`), amount_cents: x.amount_cents, date: x.date, category: 'Transferência entre contas', account: out ? x.from_name : x.to_name, reconciled_at: null });
+      }
+      rows.sort((p, r) => (p.date < r.date ? -1 : p.date > r.date ? 1 : 0));
+    }
+    const B = balances(cid), Bprev = balances(cid, addDays(from, -1)), pick = (L, id) => (L.find(x => x.id === id) || {}).balance_cents || 0;
+    const opening = acc ? pick(Bprev, acc) : Bprev.filter(x => !x.archived_at).reduce((s, x) => s + x.balance_cents, 0);
+    let run = opening;
+    const full = !type && !recon && !cat && !term;
+    for (const r of rows) { run += r.kind === 'income' ? r.amount_cents : -r.amount_cents; if (full) r.balance_cents = run; }
+    const inc = rows.filter(r => r.kind === 'income').reduce((s, r) => s + r.amount_cents, 0), exp = rows.filter(r => r.kind === 'expense').reduce((s, r) => s + r.amount_cents, 0);
+    return { from, to, account: acc, accounts: B, opening_cents: full ? opening : null, closing_cents: full ? run : null, income_cents: inc, expense_cents: exp, rows: rows.reverse(),
+      pending_recon: D.get(`SELECT count(*) n FROM fin_entries e WHERE e.company_id=? AND e.canceled_at IS NULL AND e.paid_date IS NOT NULL AND e.reconciled_at IS NULL${acc ? ' AND e.account_id=?' : ''}`, cid, ...(acc ? [acc] : [])).n };
+  });
+  on('POST', '/finance/entries/:id/reconcile', async (ctx, req, P) => {
+    need(ctx, 'finance.manage'); const e = loadEntry(ctx, P.id), ok = (await readJson(req)).reconciled !== false;
+    if (!e.paid_date) fail(409, 'Só movimentações pagas ou recebidas são conferidas com o extrato');
+    D.run('UPDATE fin_entries SET reconciled_at=?, reconciled_by=?, updated_at=? WHERE id=?', ok ? D.now() : null, ok ? ctx.user.id : null, D.now(), e.id);
+    LOG(ctx, req, ok ? 'reconcile' : 'unreconcile', 'fin_entry', e.id); return { ok: true };
+  });
+
+  /* ----- anexos dos lançamentos (até 3 MB) ----- */
+  const MIMES = /^(image\/(png|jpeg|webp|gif)|application\/pdf|text\/plain|text\/xml|application\/xml|application\/(msword|vnd\.openxmlformats-officedocument\.(wordprocessingml\.document|spreadsheetml\.sheet))|application\/vnd\.ms-excel)$/;
+  on('POST', '/finance/entries/:id/attachments', async (ctx, req, P) => {
+    need(ctx, 'finance.manage'); const e = loadEntry(ctx, P.id), b = await readJson(req, 4.5e6);
+    const name = V.str(b.name, { name: 'Nome do arquivo', required: true, max: 160 }), mime = String(b.mime || '');
+    if (!MIMES.test(mime)) fail(400, 'Tipo de arquivo não aceito. Envie PDF, foto, XML, Word, Excel ou texto');
+    const data = String(b.data || '').replace(/^data:[^,]*,/, '');
+    if (!/^[A-Za-z0-9+/]+={0,2}$/.test(data)) fail(400, 'Arquivo inválido');
+    const size = Buffer.byteLength(data, 'base64'); if (!size) fail(400, 'Arquivo vazio'); if (size > 3 * 1024 * 1024) fail(413, 'Arquivo maior que 3 MB');
+    if (D.get('SELECT count(*) n FROM fin_attachments WHERE entry_id=? AND archived_at IS NULL', e.id).n >= 20) fail(409, 'Limite de 20 anexos por lançamento');
+    const id = D.uuid();
+    D.run('INSERT INTO fin_attachments (id, company_id, entry_id, name, mime, size, data, created_by, created_at) VALUES (?,?,?,?,?,?,?,?,?)', id, ctx.company.id, e.id, name, mime, size, data, ctx.user.id, D.now());
+    LOG(ctx, req, 'attachment_add', 'fin_entry', e.id, { file: [null, name] }); return { id };
+  });
+  on('GET', '/finance/attachments/:id', (ctx, req, P) => {
+    need(ctx, 'finance.view'); const f = D.get('SELECT name, mime, size, data FROM fin_attachments WHERE id=? AND company_id=? AND archived_at IS NULL', P.id, ctx.company.id);
+    if (!f) fail(404, 'Anexo não encontrado'); return f;
+  });
+  on('POST', '/finance/attachments/:id/archive', (ctx, req, P) => {
+    need(ctx, 'finance.manage'); const f = D.get('SELECT id, entry_id, name FROM fin_attachments WHERE id=? AND company_id=? AND archived_at IS NULL', P.id, ctx.company.id);
+    if (!f) fail(404, 'Anexo não encontrado');
+    D.run('UPDATE fin_attachments SET archived_at=? WHERE id=?', D.now(), f.id); LOG(ctx, req, 'attachment_archive', 'fin_entry', f.entry_id, { file: [f.name, null] }); return { ok: true };
   });
 
   /* ----- importação de planilha (CSV lido no navegador; o servidor valida e evita duplicados) ----- */

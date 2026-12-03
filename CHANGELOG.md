@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.22.0] · 03/12/2026 · BOUT Finance: caixas e bancos, contas a pagar e a receber
+### Adicionado
+- **Caixas e bancos** (aba nova): saldo de cada conta (banco, caixa, carteira) e de todas juntas; movimentações realizadas com saldo inicial, entradas, saídas, saldo final e saldo linha a linha; visões Movimentações, Entradas, Saídas e **Conciliação** (marcar "Conferido" com o extrato; conferência manual, sem importar extrato do banco); busca, período e categoria; transferências entre contas na lista; **Novo lançamento** de caixa (entrada/saída já realizada, com data, competência, categoria, histórico, cliente ou fornecedor, forma de pagamento e nº documento).
+- **Contas a pagar** e **Contas a receber** (abas separadas, no lugar de "Lançamentos"): colunas vencimento, fornecedor/cliente, histórico, categoria, forma de pagamento, valor e situação; filtros por situação, categoria, forma de pagamento, período e busca; importar planilha e exportar CSV continuam.
+- Formulário da conta no modelo do mercado: fornecedor/cliente, valor, vencimento, emissão, competência e histórico; aba **Pagamento** (forma de pagamento, conta financeira, categoria, nº documento, vendedor e nº no banco nas contas a receber, centro de custo, juros mensal e multa) com quadro vencimento original · valor original · juros · multa · valor total; aba **Ocorrência** (única, parcelada ou mensal); aba **Anexos** (boleto, nota fiscal PDF/XML, comprovante, até 3 MB); botão **Salvar e dar baixa**.
+- Juros e multa são **informativos**: aparecem quando a conta passa do vencimento; o valor lançado e os saldos não mudam sozinhos.
+- Migration `025_finance_details` (colunas em `fin_entries` e tabela `fin_attachments`).
+
 ## [0.21.0] · 03/12/2026 · BOUT Documents
 ### Adicionado
 - Módulo **BOUT Documents** (`#/documentos`, plano ESSENTIAL, categoria Gestão). Migration `024_documents`; permissões `documents.view` (gestor, comercial, financeiro, recepção e marketing), `documents.manage` (gestor, comercial e financeiro) e `documents.restricted` (dono e administrador).

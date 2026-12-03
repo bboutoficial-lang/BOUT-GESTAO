@@ -619,3 +619,14 @@ kbd{font:11px/1 Geist,system-ui;padding:4px 6px;border-radius:6px;border:1px sol
 .hc-ph img{width:100%;aspect-ratio:1;object-fit:cover;border-radius:calc(var(--radius) - 2px)}
 .card-h + .hc-rec{border-top:0;padding-top:4px}
 .hc-add{margin-top:6px;padding:10px 12px;border-radius:var(--radius-sm);background:var(--muted);font-size:13.5px}
+/* Financeiro: quadro de valores da conta, anexos e caixas e bancos */
+.fin-sum{border:1px solid var(--border);border-radius:12px;padding:12px 14px;background:var(--muted)}
+.fin-sum-grid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px;font-size:13px}
+.fin-sum-grid .num{font-weight:600;margin-top:2px}
+@media (max-width:640px){.fin-sum-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.fin-drop{display:flex;gap:10px;align-items:center;justify-content:center;padding:18px;border:1.5px dashed var(--border);border-radius:12px;color:var(--muted-foreground);cursor:pointer;font-size:13px;text-align:center}
+.fin-drop:hover{border-color:var(--primary);color:var(--foreground)}
+.fin-accs{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:10px;margin-bottom:14px}
+.fin-accs button{text-align:left;border:1px solid var(--border);background:var(--card);color:var(--foreground);border-radius:12px;padding:10px 12px;cursor:pointer;font:inherit}
+.fin-accs button.on{border-color:var(--primary);box-shadow:inset 0 0 0 1px var(--primary)}
+.fin-accs .v{font-weight:650;font-size:16px;margin-top:2px}

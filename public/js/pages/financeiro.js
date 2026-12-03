@@ -26,59 +26,99 @@ const changed = () => window.dispatchEvent(new CustomEvent('bout:data'));
 let SETUP = null;
 async function loadSetup(force) { if (!SETUP || force) SETUP = await get('/finance/setup'); return SETUP; }
 
-/* ---------- formulário de lançamento ---------- */
-export async function openEntryForm(app, { id = null, kind = 'expense', onSaved } = {}) {
+/* ---------- formulário de conta a pagar / a receber ---------- */
+const pctIn = v => { const s = String(v ?? '').trim().replace(',', '.'); if (!s) return null; const n = Number(s); return Number.isFinite(n) && n >= 0 && n <= 100 ? Math.round(n * 100) : NaN; };
+const pctOut = bp => (bp === null || bp === undefined ? '' : (bp / 100).toLocaleString('pt-BR', { maximumFractionDigits: 2 }));
+function readFile(file) {
+  return new Promise((res, rej) => {
+    if (file.size > 3 * 1024 * 1024) return rej(new Error('Arquivo maior que 3 MB'));
+    const r = new FileReader(); r.onerror = () => rej(new Error('Não foi possível ler o arquivo'));
+    r.onload = () => res({ data: String(r.result).split(',')[1], mime: file.type || (/\.xml$/i.test(file.name) ? 'text/xml' : 'application/octet-stream') }); r.readAsDataURL(file);
+  });
+}
+async function downloadAtt(id) {
+  try { const a = await get('/finance/attachments/' + id), bin = Uint8Array.from(atob(a.data), ch => ch.charCodeAt(0)), url = URL.createObjectURL(new Blob([bin], { type: a.mime }));
+    const l = document.createElement('a'); l.href = url; l.download = a.name; document.body.appendChild(l); l.click(); l.remove(); setTimeout(() => URL.revokeObjectURL(url), 4000);
+  } catch (x) { toastError(x); }
+}
+// Busca de cliente/fornecedor no cadastro único de Clientes
+function bindCustomer(f, el) {
+  const cn = f.customer_name; if (!cn) return;
+  let tm, map = new Map();
+  cn.oninput = () => {
+    f.customer_id.value = map.get(cn.value) || '';
+    clearTimeout(tm); const q = cn.value.trim(); if (q.length < 2 || map.has(cn.value)) return;
+    tm = setTimeout(async () => { try { const r = await get('/customers?q=' + encodeURIComponent(q)); map = new Map(r.rows.map(c => [c.name, c.id])); $('#custDl', el).innerHTML = r.rows.map(c => `<option value="${esc(c.name)}">`).join(''); f.customer_id.value = map.get(cn.value) || ''; } catch (_) {} }, 200);
+  };
+}
+const attBox = (e, editable) => `<div class="stack" style="gap:8px">${e.id ? `${(e.attachments || []).length ? `<div class="list">${e.attachments.map(a => `<div><span class="t1">${icon('file-text')} <a href="javascript:void 0" data-att="${a.id}">${esc(a.name)}</a> <span class="hint">· ${Math.ceil(a.size / 1024)} KB</span></span>${editable ? `<button type="button" class="btn ghost sm" data-attx="${a.id}" aria-label="Retirar anexo">${icon('archive')}</button>` : ''}</div>`).join('')}</div>` : '<p class="hint" style="margin:0">Nenhum anexo.</p>'}
+  ${editable ? `<label class="fin-drop">${icon('upload')}<span>Clique para anexar boleto, nota fiscal (PDF ou XML), comprovante ou foto · até 3 MB</span><input type="file" id="attUp" hidden accept=".pdf,.xml,.jpg,.jpeg,.png,.webp,.doc,.docx,.xls,.xlsx,.txt"></label>` : ''}` : '<p class="hint" style="margin:0">Salve o lançamento para anexar boletos, notas fiscais e comprovantes.</p>'}</div>`;
+function bindAtts(el, e, after) {
+  $$('[data-att]', el).forEach(a => a.onclick = () => downloadAtt(a.dataset.att));
+  $$('[data-attx]', el).forEach(b => b.onclick = async () => { if (!(await confirmDialog({ title: 'Retirar anexo?', message: 'O arquivo sai do lançamento. Fica registrado no histórico.', confirm: 'Retirar' }))) return; try { await post(`/finance/attachments/${b.dataset.attx}/archive`, {}); after(); } catch (x) { toastError(x); } });
+  const up = $('#attUp', el); if (up) up.onchange = async () => { const file = up.files[0]; if (!file) return; try { const { data, mime } = await readFile(file); await post(`/finance/entries/${e.id}/attachments`, { name: file.name.slice(0, 160), mime, data }); toast(`${file.name} anexado`, { tone: 'success' }); after(); } catch (x) { toastError(x); } };
+}
+
+export async function openEntryForm(app, { id = null, kind = 'expense', onSaved, tab: startTab = 'pag' } = {}) {
   const { can } = app;
   let S; try { S = await loadSetup(true); } catch (e) { return toastError(e); }
-  let e = { kind, due_date: localToday() };
+  let e = { kind, due_date: '', issue_date: localToday(), competence_date: localToday() };
   if (id) { try { e = await get('/finance/entries/' + id); } catch (x) { return toastError(x); } }
   kind = e.kind;
-  const editable = can('finance.manage') && !e.canceled_at;
-  const ro = editable ? '' : 'disabled';
+  const inc = kind === 'income', editable = can('finance.manage') && !e.canceled_at, ro = editable ? '' : 'disabled';
   const accs = S.accounts.filter(a => !a.archived_at || a.id === e.account_id);
   const cats = S.categories.filter(c => c.kind === kind && (!c.archived_at || c.id === e.category_id));
   const ccs = S.cost_centers.filter(c => !c.archived_at || c.id === e.cost_center_id);
   const withCustomers = can('customers.view');
   let customerName = '';
   if (e.customer_id && withCustomers) { try { customerName = (await get('/customers/' + e.customer_id)).name; } catch (_) {} }
-  const title = id ? e.description : kind === 'income' ? 'Nova receita (a receber)' : 'Nova despesa (a pagar)';
-  const d = drawer({ title,
+  const L = e.late || { days: 0, interest_cents: 0, fine_cents: 0, total_cents: e.amount_cents || 0 };
+  const d = drawer({ title: id ? (inc ? 'Conta a receber' : 'Conta a pagar') : inc ? 'Nova conta a receber' : 'Nova conta a pagar',
     body: `<form id="entF" class="form-grid" novalidate>
-      ${id ? `<div class="full" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">${badge(KIND[kind][0], kind === 'income' ? 'success' : 'warning')}${stBadge(e)}${e.paid_date ? `<span class="hint">em ${fmtDateFull(e.paid_date)}${e.account_id ? ' · ' + esc((S.accounts.find(a => a.id === e.account_id) || {}).name || '') : ''}</span>` : ''}</div>` : ''}
-      <label class="field full"><span>Descrição *</span><input class="input" name="description" value="${esc(e.description)}" maxlength="200" required ${ro} placeholder="${kind === 'income' ? 'Ex.: Venda para Maria' : 'Ex.: Aluguel da loja'}"></label>
-      <label class="field"><span>Valor (R$) *</span><input class="input num" name="amount" inputmode="decimal" value="${moneyVal(e.amount_cents)}" placeholder="0,00" required ${ro}></label>
-      <label class="field"><span>Vencimento *</span><input class="input" type="date" name="due_date" value="${esc(e.due_date)}" required ${ro}></label>
-      <label class="field"><span>Categoria</span><select class="select" name="category_id" ${ro}>${opts([['', '—'], ...cats.map(c => [c.id, c.name])], e.category_id)}</select></label>
-      <label class="field"><span>Conta</span><select class="select" name="account_id" ${ro}>${opts([['', '—'], ...accs.map(a => [a.id, a.name])], e.account_id)}</select></label>
-      ${withCustomers ? `<label class="field full"><span>${kind === 'income' ? 'Cliente' : 'Cliente ligado (opcional)'}</span><input class="input" name="customer_name" list="custDl" value="${esc(customerName)}" placeholder="Digite para buscar" autocomplete="off" ${ro}><datalist id="custDl"></datalist><input type="hidden" name="customer_id" value="${esc(e.customer_id || '')}"></label>` : ''}
-      <details class="full fin-more" ${e.competence_date && e.competence_date !== e.due_date || e.cost_center_id || e.document || e.notes ? 'open' : ''}><summary>Mais detalhes</summary><div class="form-grid" style="margin-top:12px">
-        <label class="field"><span>Competência</span><input class="input" type="date" name="competence_date" value="${esc(e.competence_date && e.competence_date !== e.due_date ? e.competence_date : '')}" ${ro}><small class="hint">Mês a que o valor pertence (DRE). Vazio = vencimento.</small></label>
+      ${id ? `<div class="full" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">${stBadge(e)}${e.paid_date ? `<span class="hint">${inc ? 'recebido' : 'pago'} em ${fmtDateFull(e.paid_date)}${e.account_id ? ' · ' + esc((S.accounts.find(a => a.id === e.account_id) || {}).name || '') : ''}</span>` : ''}${e.reconciled_at ? badge('Conferido no extrato', 'success') : ''}</div>` : ''}
+      ${withCustomers ? `<label class="field full"><span>${inc ? 'Cliente' : 'Fornecedor'}</span><input class="input" name="customer_name" list="custDl" value="${esc(customerName)}" placeholder="Digite o nome para buscar no cadastro" autocomplete="off" ${ro}><datalist id="custDl"></datalist><input type="hidden" name="customer_id" value="${esc(e.customer_id || '')}"></label>` : ''}
+      <label class="field"><span>Valor (R$) *</span><input class="input num" name="amount" inputmode="decimal" value="${moneyVal(e.amount_cents)}" placeholder="0,00" ${ro}></label>
+      <label class="field"><span>Vencimento *</span><input class="input" type="date" name="due_date" value="${esc(e.due_date || '')}" ${ro}></label>
+      <label class="field"><span>Emissão</span><input class="input" type="date" name="issue_date" value="${esc(e.issue_date || '')}" ${ro}></label>
+      <label class="field"><span>Competência</span><input class="input" type="date" name="competence_date" value="${esc(e.competence_date || '')}" ${ro}><small class="hint">Mês a que o valor pertence no DRE.</small></label>
+      <label class="field full"><span>Histórico *</span><input class="input" name="description" value="${esc(e.description || '')}" maxlength="200" ${ro} placeholder="${inc ? 'Ex.: Venda de serviço para Maria' : 'Ex.: Aluguel da loja de dezembro'}"></label>
+      <div class="full seg" id="eTabs" style="margin-top:4px">${[['pag', 'Pagamento', 'credit-card'], ['oco', 'Ocorrência', 'calendar'], ['anx', `Anexos${(e.attachments || []).length ? ` (${e.attachments.length})` : ''}`, 'upload']].map(([k, t, ic]) => `<button type="button" data-et="${k}">${icon(ic)}${t}</button>`).join('')}</div>
+      <div class="full" data-ep="pag"><div class="form-grid">
+        <label class="field"><span>Forma de pagamento</span><select class="select" name="payment_method" ${ro}>${opts([['', 'Selecione'], ...Object.entries(S.methods)], e.payment_method)}</select></label>
+        <label class="field"><span>Conta financeira</span><select class="select" name="account_id" ${ro}>${opts([['', 'Selecione'], ...accs.map(a => [a.id, a.name])], e.account_id)}</select></label>
+        <label class="field"><span>Categoria</span><select class="select" name="category_id" ${ro}>${opts([['', 'Sem categoria'], ...cats.map(c => [c.id, c.name])], e.category_id)}</select></label>
+        <label class="field"><span>Nº documento</span><input class="input" name="document" value="${esc(e.document || '')}" maxlength="60" ${ro} placeholder="NF, boleto, pedido…"></label>
+        ${inc ? `<label class="field"><span>Vendedor</span><select class="select" name="seller_user_id" ${ro}>${opts([['', '—'], ...S.users.map(u => [u.id, u.name])], e.seller_user_id)}</select></label>
+        <label class="field"><span>Nº no banco</span><input class="input" name="bank_ref" value="${esc(e.bank_ref || '')}" maxlength="60" ${ro} placeholder="Nosso número do boleto"></label>` : ''}
         <label class="field"><span>Centro de custo</span><select class="select" name="cost_center_id" ${ro}>${opts([['', '—'], ...ccs.map(c => [c.id, c.name])], e.cost_center_id)}</select></label>
-        <label class="field"><span>Nº do documento</span><input class="input" name="document" value="${esc(e.document)}" maxlength="60" ${ro} placeholder="NF, boleto…"></label>
-        <label class="field full"><span>Observações</span><textarea class="textarea" name="notes" maxlength="2000" ${ro}>${esc(e.notes)}</textarea></label>
-      </div></details>
-      ${!id && editable ? `
-      <label class="field"><span>Repetir</span><select class="select" name="repeat_mode">${opts([['', 'Não repetir'], ['installments', 'Parcelar o valor'], ['monthly', 'Repetir todo mês']], '')}</select></label>
-      <label class="field" id="repN" hidden><span id="repL">Quantas parcelas?</span><input class="input num" type="number" name="repeat_count" min="2" max="120" value="2"></label>
-      <p class="hint full" id="repHint" hidden></p>
-      <label class="check full"><input type="checkbox" name="paid" id="paidCb"> <span>${kind === 'income' ? 'Já recebi este valor' : 'Já paguei esta conta'}</span></label>
-      <label class="field" id="paidD" hidden><span>Data</span><input class="input" type="date" name="paid_date" value="${localToday()}"></label>` : ''}
-      ${e.group && e.group.length ? `<div class="full"><div class="field"><span>${e.group_kind === 'installment' ? 'Parcelas' : 'Repetições'}</span></div><div class="list">${e.group.map(g => `<div><span class="t1">${g.group_index}/${e.group_total} · ${fmtDateFull(g.due_date)}</span><b class="num">${brl(g.amount_cents)}</b>${g.canceled_at ? badge('Cancelado', 'muted') : g.paid_date ? badge(KIND[kind][2], 'success') : ''}</div>`).join('')}</div></div>` : ''}
+        <label class="field"><span>Juros mensal (%)</span><input class="input num" name="interest" inputmode="decimal" value="${esc(pctOut(e.interest_bp))}" placeholder="0" ${ro}></label>
+        <label class="field"><span>Multa (%)</span><input class="input num" name="fine" inputmode="decimal" value="${esc(pctOut(e.fine_bp))}" placeholder="0" ${ro}></label>
+        <div class="full fin-sum" id="eSum"></div>
+        <label class="field full"><span>Observações</span><textarea class="textarea" name="notes" maxlength="2000" rows="2" ${ro}>${esc(e.notes || '')}</textarea></label>
+      </div></div>
+      <div class="full" data-ep="oco" hidden>${id ? (e.group && e.group.length ? `<div class="field"><span>${e.group_kind === 'installment' ? 'Parcelas' : 'Repetições mensais'}</span></div><div class="list">${e.group.map(g => `<div><span class="t1">${g.group_index}/${e.group_total} · vence ${fmtDateFull(g.due_date)}</span><b class="num">${brl(g.amount_cents)}</b>${g.canceled_at ? badge('Cancelado', 'muted') : g.paid_date ? badge(KIND[kind][2], 'success') : badge('Em aberto', 'neutral')}</div>`).join('')}</div>` : '<p class="hint">Lançamento único (sem parcelas nem repetição).</p>')
+        : `<div class="form-grid"><label class="field"><span>Ocorrência</span><select class="select" name="repeat_mode">${opts([['', 'Única'], ['installments', 'Parcelada (divide o valor)'], ['monthly', 'Mensal (repete o valor)']], '')}</select></label>
+          <label class="field" id="repN" hidden><span id="repL">Quantas parcelas?</span><input class="input num" type="number" name="repeat_count" min="2" max="120" value="2"></label><p class="hint full" id="repHint" hidden></p></div>`}</div>
+      <div class="full" data-ep="anx" hidden>${attBox(e, editable)}</div>
+      ${!id && editable ? `<label class="field" id="paidD" hidden><span>Data do ${inc ? 'recebimento' : 'pagamento'}</span><input class="input" type="date" name="paid_date" value="${localToday()}"></label>` : ''}
     </form>`,
-    footer: editable ? `${id ? `${e.paid_date ? `<button class="btn secondary" type="button" id="unpay">${icon('rotate-ccw')}Desfazer ${kind === 'income' ? 'recebimento' : 'pagamento'}</button>` : `<button class="btn secondary" type="button" id="pay">${icon('check')}${KIND[kind][3]}</button><button class="btn danger-ghost" type="button" id="cancel">${icon('archive')}Cancelar</button>`}` : ''}<span class="grow"></span><button class="btn secondary" data-close>Fechar</button><button class="btn primary" form="entF" id="es">Salvar</button>`
+    footer: editable ? `${id ? `${e.paid_date ? `<button class="btn secondary" type="button" id="unpay">${icon('rotate-ccw')}Desfazer ${inc ? 'recebimento' : 'pagamento'}</button>` : `<button class="btn danger-ghost" type="button" id="cancel">${icon('archive')}Cancelar conta</button><button class="btn secondary" type="button" id="pay">${icon('check')}${inc ? 'Dar baixa (receber)' : 'Dar baixa (pagar)'}</button>`}` : '<button class="btn secondary" type="button" data-close>Cancelar</button>'}<span class="grow"></span>${!id ? '<button class="btn secondary" type="button" id="esb">Salvar e dar baixa</button>' : ''}<button class="btn primary" form="entF" id="es">Salvar</button>`
       : `${can('finance.manage') && e.canceled_at ? '<button class="btn secondary" type="button" id="restore">Restaurar</button>' : ''}<span class="grow"></span><button class="btn secondary" data-close>Fechar</button>` });
   const f = $('#entF', d.el);
   const done = msg => { d.close(); toast(msg, { tone: 'success' }); SETUP = null; changed(); onSaved && onSaved(); };
-  // busca de clientes
-  const cn = f.customer_name;
-  if (cn) {
-    let tm, map = new Map();
-    cn.oninput = () => {
-      f.customer_id.value = map.get(cn.value) || '';
-      clearTimeout(tm); const q = cn.value.trim(); if (q.length < 2 || map.has(cn.value)) return;
-      tm = setTimeout(async () => { try { const r = await get('/customers?q=' + encodeURIComponent(q)); map = new Map(r.rows.map(c => [c.name, c.id])); $('#custDl', d.el).innerHTML = r.rows.map(c => `<option value="${esc(c.name)}">`).join(''); f.customer_id.value = map.get(cn.value) || ''; } catch (_) {} }, 200);
-    };
-  }
+  const reopen = () => { d.close(); SETUP = null; changed(); onSaved && onSaved(); openEntryForm(app, { id, onSaved, tab: 'anx' }); };
+  const setTab = k => { $$('[data-et]', d.el).forEach(b => b.classList.toggle('on', b.dataset.et === k)); $$('[data-ep]', d.el).forEach(p => { p.hidden = p.dataset.ep !== k; }); };
+  $$('[data-et]', d.el).forEach(b => b.onclick = () => setTab(b.dataset.et)); setTab(startTab);
+  bindAtts(d.el, e, reopen); bindCustomer(f, d.el);
+  // Quadro como no extrato: vencimento original, valor original, juros, multa e total (juros e multa só informativos)
+  const sum = () => {
+    const v = parseMoney(f.amount.value) || 0, due = f.due_date.value, ib = pctIn(f.interest.value) || 0, fb = pctIn(f.fine.value) || 0, t = localToday();
+    const days = !e.paid_date && due && due < t ? Math.round((Date.parse(t) - Date.parse(due)) / 864e5) : 0;
+    const fine = days ? Math.round(v * fb / 10000) : 0, jur = days ? Math.round(v * ib / 10000 * days / 30) : 0;
+    $('#eSum', d.el).innerHTML = `<div class="fin-sum-grid">${[['Vencimento original', due ? fmtDateFull(due) : '—'], ['Valor original', brl(v)], ['Juros', brl(jur)], ['Multa', brl(fine)], ['Valor total', `<b>${brl(v + jur + fine)}</b>`]].map(([l, x]) => `<div><span class="hint">${l}</span><div class="num">${x}</div></div>`).join('')}</div>
+      <p class="hint" style="margin:8px 0 0">${days ? `${days} dia(s) de atraso. Juros e multa são calculados para conferência; o valor lançado continua ${brl(v)}.` : 'Juros e multa só aparecem quando a conta passa do vencimento.'}</p>`;
+  };
+  [f.amount, f.due_date, f.interest, f.fine].forEach(x => x && x.addEventListener('input', sum)); sum();
   if (f.repeat_mode) {
     const hint = () => {
       const m = f.repeat_mode.value, n = parseInt(f.repeat_count.value, 10) || 0, v = parseMoney(f.amount.value);
@@ -86,41 +126,79 @@ export async function openEntryForm(app, { id = null, kind = 'expense', onSaved 
       $('#repL', d.el).textContent = m === 'installments' ? 'Quantas parcelas?' : 'Quantos meses?';
       if (m && n >= 2 && v > 0) $('#repHint', d.el).textContent = m === 'installments' ? `${n} parcelas mensais de cerca de ${brl(Math.floor(v / n))} (total ${brl(v)}).` : `${n} lançamentos mensais de ${brl(v)} (total ${brl(v * n)}).`;
     };
-    f.repeat_mode.onchange = f.repeat_count.oninput = f.amount.oninput = hint;
-    f.paid.onchange = () => { $('#paidD', d.el).hidden = !f.paid.checked; };
+    f.repeat_mode.onchange = f.repeat_count.oninput = hint; f.amount.addEventListener('input', hint);
   }
   if (!editable) { const r = $('#restore', d.el); if (r) r.onclick = async () => { try { await post(`/finance/entries/${id}/cancel`, { restore: true }); done('Lançamento restaurado'); } catch (x) { toastError(x); } }; return; }
-  f.onsubmit = async ev => {
-    ev.preventDefault();
-    const b = Object.fromEntries(new FormData(f)), btn = $('#es', d.el);
-    const cents = parseMoney(b.amount);
-    if (!b.description.trim()) return toast('Digite a descrição', { tone: 'error' });
-    if (!(cents > 0)) return toast('Digite um valor válido, ex.: 1.250,00', { tone: 'error' });
-    if (f.customer_name && f.customer_name.value.trim() && !b.customer_id) return toast('Escolha o cliente na lista (ou deixe em branco)', { tone: 'error' });
-    const body = { kind, description: b.description, amount_cents: cents, due_date: b.due_date, competence_date: b.competence_date || null, category_id: b.category_id || null,
-      account_id: b.account_id || null, cost_center_id: b.cost_center_id || null, customer_id: b.customer_id || null, document: b.document || null, notes: b.notes || null };
+  const save = async withPay => {
+    const b = Object.fromEntries(new FormData(f)), btn = $(withPay ? '#esb' : '#es', d.el), cents = parseMoney(b.amount), ib = pctIn(b.interest), fb = pctIn(b.fine);
+    if (!(cents > 0)) { setTab('pag'); return toast('Digite um valor válido, ex.: 1.250,00', { tone: 'error' }); }
+    if (!b.due_date) return toast('Informe o vencimento', { tone: 'error' });
+    if (!b.description.trim()) return toast('Escreva o histórico (do que se trata a conta)', { tone: 'error' });
+    if (Number.isNaN(ib) || Number.isNaN(fb)) { setTab('pag'); return toast('Juros e multa: use um percentual entre 0 e 100', { tone: 'error' }); }
+    if (f.customer_name && f.customer_name.value.trim() && !b.customer_id) return toast(`Escolha o ${inc ? 'cliente' : 'fornecedor'} na lista (ou deixe em branco)`, { tone: 'error' });
+    const body = { kind, description: b.description, amount_cents: cents, due_date: b.due_date, issue_date: b.issue_date || null, competence_date: b.competence_date || null, category_id: b.category_id || null,
+      account_id: b.account_id || null, cost_center_id: b.cost_center_id || null, customer_id: b.customer_id || null, document: b.document || null, notes: b.notes || null,
+      payment_method: b.payment_method || null, interest_bp: ib, fine_bp: fb, seller_user_id: b.seller_user_id || null, bank_ref: b.bank_ref || null };
     if (!id) {
       if (b.repeat_mode) body.repeat = { mode: b.repeat_mode, count: parseInt(b.repeat_count, 10) };
-      if (b.paid) { body.paid = true; body.paid_date = b.paid_date; if (!body.account_id) return toast('Escolha a conta em que o dinheiro ' + (kind === 'income' ? 'entrou' : 'saiu'), { tone: 'error' }); }
+      if (withPay) { body.paid = true; body.paid_date = localToday(); if (!body.account_id) { setTab('pag'); return toast('Escolha a conta financeira em que o dinheiro ' + (inc ? 'entrou' : 'saiu'), { tone: 'error' }); } }
     }
     busy(btn, true);
-    try { id ? await put('/finance/entries/' + id, body) : await post('/finance/entries', body); done(id ? 'Lançamento atualizado' : 'Lançamento criado'); }
+    try { id ? await put('/finance/entries/' + id, body) : await post('/finance/entries', body); done(withPay ? (inc ? 'Salvo e recebido' : 'Salvo e pago') : id ? 'Conta atualizada' : 'Conta criada'); }
     catch (x) { toastError(x); busy(btn, false); }
   };
-  const pb = $('#pay', d.el); if (pb) pb.onclick = () => openPay(app, e, S, () => done(kind === 'income' ? 'Recebimento registrado' : 'Pagamento registrado'));
+  f.onsubmit = ev => { ev.preventDefault(); save(false); };
+  const sb = $('#esb', d.el); if (sb) sb.onclick = () => save(true);
+  const pb = $('#pay', d.el); if (pb) pb.onclick = () => openPay(app, e, S, () => done(inc ? 'Recebimento registrado' : 'Pagamento registrado'));
   const ub = $('#unpay', d.el); if (ub) ub.onclick = async () => {
-    if (!(await confirmDialog({ title: 'Desfazer ' + (kind === 'income' ? 'recebimento' : 'pagamento') + '?', message: 'O lançamento volta a ficar em aberto e sai do saldo da conta.', confirm: 'Desfazer' }))) return;
-    try { await post(`/finance/entries/${id}/unpay`, {}); done('Lançamento em aberto de novo'); } catch (x) { toastError(x); }
+    if (!(await confirmDialog({ title: 'Desfazer ' + (inc ? 'recebimento' : 'pagamento') + '?', message: 'A conta volta a ficar em aberto e sai do saldo da conta financeira.', confirm: 'Desfazer' }))) return;
+    try { await post(`/finance/entries/${id}/unpay`, {}); done('Conta em aberto de novo'); } catch (x) { toastError(x); }
   };
   const cb = $('#cancel', d.el); if (cb) cb.onclick = async () => {
     let scope = 'one';
     if (e.group_id) {
-      const m = modal({ title: 'Cancelar lançamento', body: `<p>Este lançamento faz parte de ${e.group_kind === 'installment' ? 'um parcelamento' : 'uma repetição mensal'}.</p>`,
-        actions: '<button class="btn secondary" data-close>Voltar</button><button class="btn secondary" data-s="one">Só este</button><button class="btn primary" data-s="open_in_group">Este e os próximos em aberto</button>' });
+      const m = modal({ title: 'Cancelar conta', body: `<p>Esta conta faz parte de ${e.group_kind === 'installment' ? 'um parcelamento' : 'uma repetição mensal'}.</p>`,
+        actions: '<button class="btn secondary" data-close>Voltar</button><button class="btn secondary" data-s="one">Só esta</button><button class="btn primary" data-s="open_in_group">Esta e as próximas em aberto</button>' });
       scope = await new Promise(r => { m.el.addEventListener('click', ev => { const s = ev.target.closest('[data-s]'); if (s) { m.close(); r(s.dataset.s); } if (ev.target.closest('[data-close]')) r(null); }); });
       if (!scope) return;
-    } else if (!(await confirmDialog({ title: 'Cancelar lançamento?', message: 'Ele sai dos totais e relatórios, mas continua no histórico (filtro "Cancelados") e pode ser restaurado.', confirm: 'Cancelar lançamento' }))) return;
-    try { const r = await post(`/finance/entries/${id}/cancel`, { scope }); done(r.count > 1 ? `${r.count} lançamentos cancelados` : 'Lançamento cancelado'); } catch (x) { toastError(x); }
+    } else if (!(await confirmDialog({ title: 'Cancelar conta?', message: 'Ela sai dos totais e relatórios, mas continua no histórico (filtro "Canceladas") e pode ser restaurada.', confirm: 'Cancelar conta' }))) return;
+    try { const r = await post(`/finance/entries/${id}/cancel`, { scope }); done(r.count > 1 ? `${r.count} contas canceladas` : 'Conta cancelada'); } catch (x) { toastError(x); }
+  };
+}
+
+/* ---------- lançamento de caixa (movimentação já realizada na conta) ---------- */
+export async function openCashForm(app, { accountId = '', onSaved } = {}) {
+  let S; try { S = await loadSetup(true); } catch (e) { return toastError(e); }
+  const accs = S.accounts.filter(a => !a.archived_at), withCustomers = app.can('customers.view');
+  if (!accs.length) return toast('Cadastre uma conta (banco, caixa ou carteira) em "Contas e categorias"', { tone: 'error' });
+  const d = drawer({ title: 'Lançamento no caixa ou banco', body: `<form id="cxF" class="form-grid" novalidate>
+    <p class="hint full" style="margin:0">Use para registrar o que já entrou ou saiu da conta (tarifa, depósito, retirada, venda à vista). Para contas com vencimento, use Contas a pagar ou a receber.</p>
+    <label class="field"><span>Tipo *</span><select class="select" name="kind">${opts([['expense', 'Saída'], ['income', 'Entrada']], 'expense')}</select></label>
+    <label class="field"><span>Conta financeira *</span><select class="select" name="account_id">${opts(accs.map(a => [a.id, a.name]), accountId || accs[0].id)}</select></label>
+    <label class="field"><span>Data *</span><input class="input" type="date" name="date" value="${localToday()}" max="${localToday()}"></label>
+    <label class="field"><span>Valor (R$) *</span><input class="input num" name="amount" inputmode="decimal" placeholder="0,00"></label>
+    <label class="field"><span>Competência</span><input class="input" type="date" name="competence_date" value="${localToday()}"></label>
+    <label class="field"><span>Categoria</span><select class="select" name="category_id"></select></label>
+    <label class="field full"><span>Histórico *</span><textarea class="textarea" name="description" maxlength="200" rows="3" placeholder="Ex.: Tarifa bancária de dezembro"></textarea></label>
+    ${withCustomers ? `<label class="field full"><span>Cliente ou fornecedor</span><input class="input" name="customer_name" list="custDl" placeholder="Digite para buscar no cadastro" autocomplete="off"><datalist id="custDl"></datalist><input type="hidden" name="customer_id"></label>` : ''}
+    <label class="field"><span>Forma de pagamento</span><select class="select" name="payment_method">${opts([['', 'Selecione'], ...Object.entries(S.methods)], '')}</select></label>
+    <label class="field"><span>Nº documento</span><input class="input" name="document" maxlength="60"></label>
+    <p class="hint full" style="margin:0">Depois de salvar, abra o lançamento para anexar o comprovante.</p></form>`,
+    footer: '<button class="btn secondary" data-close>Cancelar</button><span class="grow"></span><button class="btn primary" id="cxS">Salvar</button>' });
+  const f = $('#cxF', d.el);
+  const cats = () => { f.category_id.innerHTML = opts([['', 'Sem categoria'], ...S.categories.filter(c => c.kind === f.kind.value && !c.archived_at).map(c => [c.id, c.name])], ''); };
+  f.kind.onchange = cats; cats(); bindCustomer(f, d.el);
+  $('#cxS', d.el).onclick = async ev => {
+    const btn = ev.currentTarget, b = Object.fromEntries(new FormData(f)), v = parseMoney(b.amount);
+    if (!(v > 0)) return toast('Digite um valor válido, ex.: 150,00', { tone: 'error' });
+    if (!b.description.trim()) return toast('Escreva o histórico', { tone: 'error' });
+    if (f.customer_name && f.customer_name.value.trim() && !b.customer_id) return toast('Escolha o cliente ou fornecedor na lista (ou deixe em branco)', { tone: 'error' });
+    busy(btn, true);
+    try {
+      await post('/finance/entries', { kind: b.kind, description: b.description.trim().slice(0, 200), amount_cents: v, due_date: b.date, issue_date: b.date, competence_date: b.competence_date || b.date, account_id: b.account_id,
+        category_id: b.category_id || null, customer_id: b.customer_id || null, payment_method: b.payment_method || null, document: b.document || null, paid: true, paid_date: b.date });
+      d.close(); toast('Lançamento registrado', { tone: 'success' }); SETUP = null; changed(); onSaved && onSaved();
+    } catch (x) { toastError(x); } finally { busy(btn, false); }
   };
 }
 
@@ -140,26 +218,28 @@ function openPay(app, e, S, after) {
 }
 
 /* ---------- abas ---------- */
-const TABS = [['resumo', 'Resumo', 'pie-chart'], ['lancamentos', 'Lançamentos', 'file-text'], ['fluxo', 'Fluxo de caixa', 'activity'], ['dre', 'DRE', 'bar-chart'], ['contas', 'Contas e categorias', 'wallet']];
+const TABS = [['resumo', 'Resumo', 'pie-chart'], ['caixas', 'Caixas e bancos', 'wallet'], ['pagar', 'Contas a pagar', 'arrow-up-right'], ['receber', 'Contas a receber', 'arrow-down-right'], ['fluxo', 'Fluxo de caixa', 'activity'], ['dre', 'DRE', 'bar-chart'], ['contas', 'Contas e categorias', 'wallet']];
 
 export default async function render({ root, query, app, route }) {
   const { can } = app;
   const M = can('finance.manage');
-  let tab = TABS.some(t => t[0] === query.get('aba')) ? query.get('aba') : 'resumo';
-  root.innerHTML = `<div class="ph"><div><h2>${esc(app.label(route))}</h2><p>Contas a pagar e a receber, fluxo de caixa e resultado da empresa.</p></div>
-    <div class="actions">${M ? `<button class="btn secondary" id="nIn">${icon('arrow-down-right')}Nova receita</button><button class="btn primary" id="nOut">${icon('arrow-up-right')}Nova despesa</button>` : ''}</div></div>
+  const qa = query.get('aba') === 'lancamentos' ? (query.get('tipo') === 'income' ? 'receber' : 'pagar') : query.get('aba');
+  let tab = TABS.some(t => t[0] === qa) ? qa : 'resumo';
+  root.innerHTML = `<div class="ph"><div><h2>${esc(app.label(route))}</h2><p>Caixas e bancos, contas a pagar e a receber, fluxo de caixa e resultado da empresa.</p></div>
+    <div class="actions">${M ? `<button class="btn secondary" id="nCx">${icon('wallet')}Lançamento no caixa</button><button class="btn secondary" id="nIn">${icon('arrow-down-right')}Conta a receber</button><button class="btn primary" id="nOut">${icon('arrow-up-right')}Conta a pagar</button>` : ''}</div></div>
     <div class="seg fin-tabs" role="tablist" style="margin-bottom:18px">${TABS.map(([k, t, ic]) => `<button role="tab" data-tab="${k}" class="${k === tab ? 'on' : ''}">${icon(ic)}${t}</button>`).join('')}</div>
     <div id="fin">${skeleton(5)}</div>`;
   const box = $('#fin', root);
   let cleanupTab = null;
   const state = { month: localToday().slice(0, 7), kind: query.get('tipo') || '', status: query.get('status') || 'open', q: '', from: '', to: '', page: 1,
+    cxAcc: '', cxView: 'all', cxFrom: localToday().slice(0, 8) + '01', cxTo: localToday(), cxQ: '', cat: '', method: '',
     cfGroup: 'day', cfFrom: '', cfTo: '', dreFrom: localToday().slice(0, 8) + '01', dreTo: localToday(), basis: 'competence' };
 
   async function show() {
     $$('[data-tab]', root).forEach(b => b.classList.toggle('on', b.dataset.tab === tab));
     history.replaceState(null, '', `#/${route.path}?aba=${tab}`);
     box.innerHTML = skeleton(5);
-    try { await ({ resumo, lancamentos, fluxo, dre, contas })[tab](); }
+    try { await ({ resumo, caixas, pagar, receber, fluxo, dre, contas })[tab](); }
     catch (e) { box.innerHTML = errorBox(e); const r = $('[data-retry]', box); if (r) r.onclick = show; }
   }
 
@@ -208,17 +288,57 @@ export default async function render({ root, query, app, route }) {
   }
 
   /* ----- Lançamentos ----- */
+  /* ----- Caixas e bancos ----- */
+  async function caixas() {
+    const S = await loadSetup(true), accs = S.accounts.filter(a => !a.archived_at);
+    if (!accs.length) { box.innerHTML = empty('wallet', 'Nenhuma conta cadastrada', 'Cadastre seus bancos, caixa e carteiras digitais para acompanhar o saldo de cada um.', M ? '<button class="btn primary" data-tabgo="contas">Cadastrar conta</button>' : ''); return; }
+    if (state.cxAcc && !accs.some(a => a.id === state.cxAcc)) state.cxAcc = '';
+    const type = state.cxView === 'in' ? 'in' : state.cxView === 'out' ? 'out' : '', recon = state.cxView === 'recon' ? 'no' : '';
+    const r = await get(`/finance/movements?account=${state.cxAcc}&from=${state.cxFrom}&to=${state.cxTo}&type=${type}&recon=${recon}&q=${encodeURIComponent(state.cxQ)}&category=${state.cat}`);
+    const total = accs.reduce((a, x) => a + x.balance_cents, 0), accName = id => (accs.find(a => a.id === id) || {}).name;
+    box.innerHTML = `<div class="fin-accs"><button data-acc="" class="${!state.cxAcc ? 'on' : ''}"><span class="hint">Todas as contas</span><div class="v num ${total < 0 ? 'dn' : ''}">${brl(total)}</div></button>
+        ${accs.map(a => `<button data-acc="${a.id}" class="${state.cxAcc === a.id ? 'on' : ''}"><span class="hint">${esc(a.name)} · ${esc(ACC[a.kind] || '')}</span><div class="v num ${a.balance_cents < 0 ? 'dn' : ''}">${brl(a.balance_cents)}</div></button>`).join('')}</div>
+      <div class="toolbar" style="flex-wrap:wrap"><div class="seg" id="cxv">${[['all', 'Movimentações'], ['in', 'Entradas'], ['out', 'Saídas'], ['recon', `Conciliação${r.pending_recon ? ` (${r.pending_recon})` : ''}`]].map(([k, t]) => `<button data-cxv="${k}" class="${state.cxView === k ? 'on' : ''}">${t}</button>`).join('')}</div>
+        <span class="grow"></span>${M ? `<button class="btn secondary sm" id="cxTr">${icon('rotate-ccw')}Transferir entre contas</button><button class="btn primary sm" id="cxN">${icon('plus')}Novo lançamento</button>` : ''}</div>
+      <div class="toolbar" style="flex-wrap:wrap"><input class="input" type="search" id="cxq" placeholder="Buscar por histórico, cliente, fornecedor ou nº" value="${esc(state.cxQ)}" style="flex:1 1 240px;width:auto">
+        <label class="fin-inl"><span>De</span><input class="input" type="date" id="cxf" value="${state.cxFrom}"></label><label class="fin-inl"><span>Até</span><input class="input" type="date" id="cxt" value="${state.cxTo}"></label>
+        <select class="select" id="cxc" style="width:auto" aria-label="Categoria">${opts([['', 'Todas as categorias'], ...S.categories.filter(c => !c.archived_at).map(c => [c.id, `${c.kind === 'income' ? 'Entrada' : 'Saída'} · ${c.name}`])], state.cat)}</select></div>
+      ${state.cxView === 'recon' ? `<div class="callout" style="margin-bottom:12px">${icon('info')}<span>Confira cada movimentação com o extrato do banco e marque "Conferido". O BOUT ainda não importa o extrato direto do banco: a conferência é feita por você.</span></div>` : ''}
+      <div class="grid g4" style="margin-bottom:12px">${[['Saldo inicial', r.opening_cents], ['Entradas', r.income_cents, 'up'], ['Saídas', r.expense_cents], ['Saldo final', r.closing_cents]].map(([l, v, c]) => `<div class="card kpi"><div class="l">${l}</div><div class="v num ${c || ''}" style="font-size:19px">${v === null ? '—' : brl(v)}</div></div>`).join('')}</div>
+      ${r.rows.length ? `<div class="table-wrap"><table class="t"><thead><tr><th>Data</th><th>Histórico</th><th class="hm">Categoria</th>${state.cxAcc ? '' : '<th class="hm">Conta</th>'}<th class="r">Valor</th>${r.opening_cents !== null ? '<th class="r hm">Saldo</th>' : ''}<th>Extrato</th></tr></thead><tbody>
+        ${r.rows.map(m => `<tr ${m.src === 'entry' ? `class="click" data-id="${m.id}" tabindex="0"` : ''}><td class="num" style="white-space:nowrap">${fmtDateFull(m.date)}</td><td><b style="font-weight:550">${esc(m.description)}</b><div class="hint">${[m.customer, m.payment_method && S.methods[m.payment_method], m.document && 'nº ' + m.document, m.attachments ? `${m.attachments} anexo(s)` : ''].filter(Boolean).map(esc).join(' · ')}</div></td>
+          <td class="sub hm">${esc(m.category || '—')}</td>${state.cxAcc ? '' : `<td class="sub hm">${esc(m.account || '—')}</td>`}<td class="r num ${m.kind === 'income' ? 'up' : ''}" style="font-weight:600;white-space:nowrap">${m.kind === 'income' ? '+' : '−'} ${brl(m.amount_cents)}</td>
+          ${r.opening_cents !== null ? `<td class="r num hm ${m.balance_cents < 0 ? 'dn' : ''}">${brl(m.balance_cents)}</td>` : ''}
+          <td>${m.src === 'transfer' ? '<span class="hint">transferência</span>' : M ? `<label class="check" style="white-space:nowrap"><input type="checkbox" data-rec="${m.id}" ${m.reconciled_at ? 'checked' : ''}> Conferido</label>` : m.reconciled_at ? badge('Conferido', 'success') : '<span class="hint">—</span>'}</td></tr>`).join('')}</tbody></table></div>`
+      : empty('wallet', state.cxView === 'recon' ? 'Tudo conferido neste período' : 'Nenhuma movimentação no período', state.cxAcc ? `Nada entrou ou saiu de ${esc(accName(state.cxAcc))} entre ${fmtDateFull(state.cxFrom)} e ${fmtDateFull(state.cxTo)}.` : 'Pagamentos, recebimentos e lançamentos de caixa aparecem aqui.')}`;
+    $$('[data-acc]', box).forEach(b => b.onclick = () => { state.cxAcc = b.dataset.acc; caixas().catch(toastError); });
+    $$('[data-cxv]', box).forEach(b => b.onclick = () => { state.cxView = b.dataset.cxv; caixas().catch(toastError); });
+    let tm; $('#cxq', box).oninput = e => { clearTimeout(tm); tm = setTimeout(() => { state.cxQ = e.target.value.trim(); caixas().then(() => { const i = $('#cxq', box); i.focus(); i.selectionStart = i.value.length; }).catch(toastError); }, 350); };
+    $('#cxf', box).onchange = e => { if (e.target.value) { state.cxFrom = e.target.value; caixas().catch(toastError); } };
+    $('#cxt', box).onchange = e => { if (e.target.value) { state.cxTo = e.target.value; caixas().catch(toastError); } };
+    $('#cxc', box).onchange = e => { state.cat = e.target.value; caixas().catch(toastError); };
+    $$('label.check', box).forEach(l => { l.onclick = ev => ev.stopPropagation(); });
+    $$('[data-rec]', box).forEach(c => { c.onchange = async () => { try { await post(`/finance/entries/${c.dataset.rec}/reconcile`, { reconciled: c.checked }); toast(c.checked ? 'Marcado como conferido' : 'Conferência desfeita', { tone: 'success' }); if (state.cxView === 'recon') caixas().catch(toastError); } catch (x) { c.checked = !c.checked; toastError(x); } }; });
+    const n = $('#cxN', box); if (n) n.onclick = () => openCashForm(app, { accountId: state.cxAcc });
+    const t = $('#cxTr', box); if (t) t.onclick = () => openTransfer();
+  }
+  async function pagar() { if (state.kind !== 'expense') { state.kind = 'expense'; state.page = 1; state.cat = ''; } await lancamentos(); }
+  async function receber() { if (state.kind !== 'income') { state.kind = 'income'; state.page = 1; state.cat = ''; } await lancamentos(); }
   async function lancamentos() {
     if (!$('#lst', box)) {
-      box.innerHTML = `<div class="toolbar">
-        <div class="seg" id="fk">${[['', 'Todos'], ['income', 'A receber'], ['expense', 'A pagar']].map(([k, t]) => `<button data-k="${k}" class="${state.kind === k ? 'on' : ''}">${t}</button>`).join('')}</div>
-        <div class="seg" id="fs">${[['open', 'Em aberto'], ['overdue', 'Atrasados'], ['paid', 'Pagos e recebidos'], ['all', 'Todos'], ['canceled', 'Cancelados']].map(([k, t]) => `<button data-s="${k}" class="${state.status === k ? 'on' : ''}">${t}</button>`).join('')}</div></div>
-        <div class="toolbar"><input class="input" type="search" id="fq" placeholder="Buscar descrição, documento ou cliente" value="${esc(state.q)}">
+      const S = await loadSetup(), inc = state.kind === 'income';
+      box.innerHTML = `<div class="toolbar" style="flex-wrap:wrap">
+        <div class="seg" id="fs">${[['open', 'Em aberto'], ['overdue', inc ? 'Atrasadas' : 'Vencidas'], ['paid', inc ? 'Recebidas' : 'Pagas'], ['all', 'Todas'], ['canceled', 'Canceladas']].map(([k, t]) => `<button data-s="${k}" class="${state.status === k ? 'on' : ''}">${t}</button>`).join('')}</div>
+        <span class="grow"></span>${M ? `<button class="btn primary sm" data-new="${state.kind}">${icon('plus')}${inc ? 'Nova conta a receber' : 'Nova conta a pagar'}</button>` : ''}</div>
+        <div class="toolbar" style="flex-wrap:wrap"><input class="input" type="search" id="fq" placeholder="Buscar por ${inc ? 'cliente' : 'fornecedor'}, histórico ou nº do documento" value="${esc(state.q)}" style="flex:1 1 240px;width:auto">
+          <select class="select" id="fcat" style="width:auto" aria-label="Categoria">${opts([['', 'Todas as categorias'], ...S.categories.filter(c => c.kind === state.kind && !c.archived_at).map(c => [c.id, c.name])], state.cat)}</select>
+          <select class="select" id="fmet" style="width:auto" aria-label="Forma de pagamento">${opts([['', 'Todas as formas'], ...Object.entries(S.methods)], state.method)}</select>
           <label class="fin-inl"><span>De</span><input class="input" type="date" id="ff" value="${state.from}"></label>
           <label class="fin-inl"><span>Até</span><input class="input" type="date" id="ft" value="${state.to}"></label>
           <span class="grow"></span>${M ? `<button class="btn secondary sm" id="imp">${icon('upload')}Importar planilha</button>` : ''}<button class="btn secondary sm" id="exp">${icon('file-text')}Exportar CSV</button></div>
         <div id="lst">${skeleton(6)}</div>`;
-      $('#fk', box).onclick = e => { const b = e.target.closest('[data-k]'); if (!b) return; state.kind = b.dataset.k; state.page = 1; $$('#fk button', box).forEach(x => x.classList.toggle('on', x === b)); list(); };
+      $('#fcat', box).onchange = e => { state.cat = e.target.value; state.page = 1; list(); };
+      $('#fmet', box).onchange = e => { state.method = e.target.value; state.page = 1; list(); };
       $('#fs', box).onclick = e => { const b = e.target.closest('[data-s]'); if (!b) return; state.status = b.dataset.s; state.page = 1; $$('#fs button', box).forEach(x => x.classList.toggle('on', x === b)); list(); };
       let tm; $('#fq', box).oninput = e => { clearTimeout(tm); tm = setTimeout(() => { state.q = e.target.value.trim(); state.page = 1; list(); }, 250); };
       $('#ff', box).onchange = e => { state.from = e.target.value; state.page = 1; list(); };
@@ -228,19 +348,22 @@ export default async function render({ root, query, app, route }) {
     }
     await list();
   }
-  const filterQs = () => `kind=${state.kind}&status=${state.status}&q=${encodeURIComponent(state.q)}&from=${state.from}&to=${state.to}`;
+  const filterQs = () => `kind=${state.kind}&status=${state.status}&q=${encodeURIComponent(state.q)}&from=${state.from}&to=${state.to}&category=${state.cat}&method=${state.method}`;
   async function list() {
     const L = $('#lst', box); if (!L) return;
     try {
       const r = await get(`/finance/entries?${filterQs()}&page=${state.page}`);
-      if (!r.rows.length) { L.innerHTML = empty('file-text', 'Nenhum lançamento aqui', state.status === 'open' ? 'Contas em aberto aparecem nesta lista.' : 'Mude os filtros para ver outros lançamentos.', M && state.status === 'open' ? `<button class="btn primary" data-new="expense">${icon('plus')}Lançar despesa</button>` : ''); return; }
-      L.innerHTML = `<div class="table-wrap"><table class="t"><thead><tr><th>${state.status === 'paid' ? 'Pago em' : 'Vencimento'}</th><th>Descrição</th><th class="hm">Conta</th><th class="r">Valor</th><th class="hm">Situação</th>${M ? '<th></th>' : ''}</tr></thead><tbody>
-        ${r.rows.map(e => `<tr class="click" data-id="${e.id}" tabindex="0"><td class="num ${e.status === 'overdue' ? 'dn' : ''}">${fmtDateFull(state.status === 'paid' ? e.paid_date : e.due_date)}</td>
-          <td><b style="font-weight:550">${esc(e.description)}</b><div class="hint">${[e.category, e.customer, e.document].filter(Boolean).map(esc).join(' · ') || (e.kind === 'income' ? 'Receita' : 'Despesa')}</div></td>
-          <td class="sub hm">${esc(e.account || '—')}</td><td class="r num ${e.kind === 'income' ? 'up' : ''}" style="font-weight:600;white-space:nowrap">${e.kind === 'income' ? '+' : '−'} ${brl(e.amount_cents)}</td>
-          <td class="hm">${stBadge(e)}</td>${M ? `<td class="r">${e.status === 'pending' || e.status === 'overdue' ? `<button class="btn secondary sm" data-pay="${e.id}">${KIND[e.kind][3]}</button>` : ''}</td>` : ''}</tr>`).join('')}
+      const inc = state.kind === 'income', S = await loadSetup();
+      if (!r.rows.length) { L.innerHTML = empty(inc ? 'arrow-down-right' : 'arrow-up-right', inc ? 'Nenhuma conta a receber aqui' : 'Nenhuma conta a pagar aqui', state.status === 'open' ? (inc ? 'Vendas a prazo, boletos e cobranças em aberto aparecem nesta lista.' : 'Boletos, fornecedores e despesas em aberto aparecem nesta lista.') : 'Mude os filtros para ver outras contas.', M && state.status === 'open' ? `<button class="btn primary" data-new="${state.kind}">${icon('plus')}${inc ? 'Nova conta a receber' : 'Nova conta a pagar'}</button>` : ''); return; }
+      L.innerHTML = `<div class="table-wrap"><table class="t"><thead><tr><th>${state.status === 'paid' ? (inc ? 'Recebido em' : 'Pago em') : 'Vencimento'}</th><th>${inc ? 'Cliente' : 'Fornecedor'}</th><th>Histórico</th><th class="hm">Categoria</th><th class="hm">Forma</th><th class="r">Valor</th><th class="hm">Situação</th>${M ? '<th></th>' : ''}</tr></thead><tbody>
+        ${r.rows.map(e => `<tr class="click" data-id="${e.id}" tabindex="0"><td class="num ${e.status === 'overdue' ? 'dn' : ''}" style="white-space:nowrap">${fmtDateFull(state.status === 'paid' ? e.paid_date : e.due_date)}</td>
+          <td>${esc(e.customer || '—')}${e.seller ? `<div class="hint">vend. ${esc(e.seller)}</div>` : ''}</td>
+          <td><b style="font-weight:550">${esc(e.description)}</b><div class="hint">${[e.document && 'nº ' + e.document, e.group_total ? `${e.group_index}/${e.group_total}` : '', e.account, e.attachments ? `${e.attachments} anexo(s)` : ''].filter(Boolean).map(esc).join(' · ')}</div></td>
+          <td class="sub hm">${esc(e.category || '—')}</td><td class="sub hm">${esc(e.payment_method ? S.methods[e.payment_method] : '—')}</td>
+          <td class="r num ${inc ? 'up' : ''}" style="font-weight:600;white-space:nowrap">${brl(e.amount_cents)}</td>
+          <td class="hm">${stBadge(e)}</td>${M ? `<td class="r">${e.status === 'pending' || e.status === 'overdue' ? `<button class="btn secondary sm" data-pay="${e.id}">${inc ? 'Receber' : 'Pagar'}</button>` : ''}</td>` : ''}</tr>`).join('')}
         </tbody></table></div>
-        <div class="pager"><span>${r.total} lançamento${r.total > 1 ? 's' : ''} · entradas <b class="num up">${brl(r.income_cents)}</b> · saídas <b class="num">${brl(r.expense_cents)}</b></span>${r.pages > 1 ? `<button class="btn secondary sm" data-pg="-1" ${r.page <= 1 ? 'disabled' : ''}>Anterior</button><button class="btn secondary sm" data-pg="1" ${r.page >= r.pages ? 'disabled' : ''}>Próxima</button>` : ''}</div>`;
+        <div class="pager"><span>${r.total} conta${r.total > 1 ? 's' : ''} · total <b class="num ${inc ? 'up' : ''}">${brl(inc ? r.income_cents : r.expense_cents)}</b></span>${r.pages > 1 ? `<button class="btn secondary sm" data-pg="-1" ${r.page <= 1 ? 'disabled' : ''}>Anterior</button><button class="btn secondary sm" data-pg="1" ${r.page >= r.pages ? 'disabled' : ''}>Próxima</button>` : ''}</div>`;
       L._rows = r.rows;
     } catch (e) { L.innerHTML = errorBox(e); const b = $('[data-retry]', L); if (b) b.onclick = list; }
   }
@@ -406,12 +529,13 @@ export default async function render({ root, query, app, route }) {
 
   root.addEventListener('click', async e => {
     const tb = e.target.closest('[data-tab]'); if (tb) { tab = tb.dataset.tab; return show(); }
+    if (e.target.closest('#nCx')) return openCashForm(app, { accountId: state.cxAcc });
     if (e.target.closest('#nIn')) return openEntryForm(app, { kind: 'income' });
     if (e.target.closest('#nOut')) return openEntryForm(app, { kind: 'expense' });
     const nw = e.target.closest('[data-new]'); if (nw) return openEntryForm(app, { kind: nw.dataset.new });
     const op = e.target.closest('[data-open]'); if (op) { e.preventDefault(); return openEntryForm(app, { id: op.dataset.open }); }
     const go = e.target.closest('[data-go]');
-    if (go) { e.preventDefault(); const g = go.dataset.go; state.kind = g === 'pay' ? 'expense' : g === 'rec' ? 'income' : ''; state.status = g === 'overdue' ? 'overdue' : 'open'; state.page = 1; tab = 'lancamentos'; box.innerHTML = ''; return show(); }
+    if (go) { e.preventDefault(); const g = go.dataset.go; state.kind = g === 'rec' ? 'income' : 'expense'; state.status = g === 'overdue' ? 'overdue' : 'open'; state.page = 1; tab = g === 'rec' ? 'receber' : 'pagar'; box.innerHTML = ''; return show(); }
     const tg = e.target.closest('[data-tabgo]'); if (tg) { e.preventDefault(); tab = tg.dataset.tabgo; return show(); }
     const pay = e.target.closest('[data-pay]');
     if (pay) { e.stopPropagation(); const row = ($('#lst', box)._rows || []).find(r => r.id === pay.dataset.pay); const S = await loadSetup(); return openPay(app, row, S, () => { toast(row.kind === 'income' ? 'Recebimento registrado' : 'Pagamento registrado', { tone: 'success' }); SETUP = null; changed(); }); }
@@ -432,7 +556,7 @@ export default async function render({ root, query, app, route }) {
     if (trc) { if (!(await confirmDialog({ title: 'Cancelar transferência?', message: 'Os saldos das duas contas voltam ao que eram.', confirm: 'Cancelar transferência' }))) return; try { await post(`/finance/transfers/${trc.dataset.trc}/cancel`, {}); SETUP = null; show(); } catch (x) { toastError(x); } }
   });
   root.addEventListener('keydown', e => { const tr = e.target.closest('tr[data-id]'); if (tr && e.key === 'Enter') openEntryForm(app, { id: tr.dataset.id }); });
-  const onData = () => { if (tab === 'lancamentos') list(); else show(); };
+  const onData = () => { if (tab === 'pagar' || tab === 'receber') list(); else show(); };
   window.addEventListener('bout:data', onData);
   await show();
   if (M && query.get('novo')) openEntryForm(app, { kind: query.get('novo') === 'receita' ? 'income' : 'expense' });
