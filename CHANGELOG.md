@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.43.1] · 03/12/2026 · Agenda: cartão de 30 minutos sem corte
+### Corrigido
+- **Agenda (dia e semana)**: o cartão de um atendimento de 30 minutos ainda cortava a segunda linha (serviço) em algumas telas, porque o texto ocupava quase toda a altura. Cada meia hora agora tem 50 px (antes 40) e o cartão tem mais respiro interno. Atendimentos curtos (menos de 30 minutos) mostram tudo numa linha só ("11:00 Cliente · Serviço").
+### Configurado
+- **E-mail em produção** (Resend, domínio boutbusiness.com.br verificado): avisos de live e de curso novo, aviso de renovação, convites, confirmação de e-mail, recuperação de senha e confirmação de agendamento agora também saem por e-mail, como "BOUT <avisos@boutbusiness.com.br>".
 ## [0.43.0] · 03/12/2026 · Avisos de lives e cursos novos para todos os assinantes
 ### Adicionado
 - **BOUT Live**: além do aviso de live agendada e do "Ao vivo agora" (quando a equipe BOUT inicia a transmissão), agora sai "Falta 1 hora" e "Faltam 30 minutos" antes de cada live, conferidos a cada minuto. Cada aviso sai uma vez só e só quando é verdade (live criada 45 min antes não recebe "1 hora").

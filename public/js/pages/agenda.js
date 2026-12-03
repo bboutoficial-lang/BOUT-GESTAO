@@ -238,7 +238,7 @@ export default async function render({ root, query, app, route }) {
     return sorted;
   }
   function grid(cal, r, from, to) {
-    const [h0, h1] = hoursRange(r.appointments), H = 80; // px por hora: 30 min = 40 px, cabem as duas linhas do agendamento
+    const [h0, h1] = hoursRange(r.appointments), H = 100; // px por hora: 30 min = 50 px, cabem as duas linhas com folga para qualquer fonte
     let cols;
     if (st.view === 'day' && !st.res) cols = profs(S).map(p => ({ key: p.id, label: p.name, date: st.date, res: p.id }));
     else { const n = st.view === 'day' ? 1 : 7; cols = Array.from({ length: n }, (_, i) => { const d = addDays(from, i); return { key: d, label: dayLabel(d), date: d, res: st.res || null }; }); }
@@ -253,9 +253,9 @@ export default async function render({ root, query, app, route }) {
         ${cols.map(c => `<div class="sch-col" data-date="${c.date}" data-res="${c.res || ''}">
           ${Array.from({ length: ((h1 - h0) / 60) * 2 }, (_, i) => `<button class="sch-slot" data-time="${hhmm(h0 + i * 30)}" aria-label="${dayLabel(c.date)} ${hhmm(h0 + i * 30)}" style="top:${(i * H) / 2}px;height:${H / 2}px" tabindex="-1"></button>`).join('')}
           ${colBlocks(c).map(b => { const s = b.starts_at.slice(0, 10) < c.date ? h0 : Math.max(h0, toMin(b.starts_at.slice(11))), e = b.ends_at.slice(0, 10) > c.date ? h1 : Math.min(h1, toMin(b.ends_at.slice(11))); return e > s ? `<div class="sch-block" style="top:${top(s)}px;height:${top(e) - top(s)}px" title="${esc(BLK[b.kind])}${b.reason ? ': ' + esc(b.reason) : ''}"><span>${esc(BLK[b.kind])}${b.resource && !c.res ? ' · ' + esc(b.resource) : ''}</span></div>` : ''; }).join('')}
-          ${lanes(colItems(c)).map(a => { const s = Math.max(h0, toMin(a.starts_at.slice(11))), e = Math.min(h1, a.ends_at.slice(0, 10) > c.date ? h1 : toMin(a.ends_at.slice(11))); const w = 100 / a._lanes, h = Math.max(22, top(e) - top(s) - 2);
-            return `<button class="sch-ev st-${a.status}${h < 36 ? ' tiny' : ''}" data-id="${a.id}" title="${esc(`${a.starts_at.slice(11)} ${a.customer || a.title}${a.customer ? ' · ' + a.title : ''}`)}" style="top:${top(s)}px;height:${h}px;left:calc(${a._lane * w}% + 2px);width:calc(${w}% - 4px);--c:${esc(a.color || 'var(--accent)')}">
-              <b>${a.starts_at.slice(11)} ${esc(a.customer || a.title)}</b><small>${esc(a.customer ? a.title : '')}${!c.res || st.view === 'week' ? `${a.customer ? ' · ' : ''}${esc(a.resource)}` : ''}</small></button>`; }).join('')}
+          ${lanes(colItems(c)).map(a => { const s = Math.max(h0, toMin(a.starts_at.slice(11))), e = Math.min(h1, a.ends_at.slice(0, 10) > c.date ? h1 : toMin(a.ends_at.slice(11))); const w = 100 / a._lanes, h = Math.max(24, top(e) - top(s) - 2), tiny = h < 46;
+            return `<button class="sch-ev st-${a.status}${tiny ? ' tiny' : ''}" data-id="${a.id}" title="${esc(`${a.starts_at.slice(11)} ${a.customer || a.title}${a.customer ? ' · ' + a.title : ''}`)}" style="top:${top(s)}px;height:${h}px;left:calc(${a._lane * w}% + 2px);width:calc(${w}% - 4px);--c:${esc(a.color || 'var(--accent)')}">
+              <b>${a.starts_at.slice(11)} ${esc(a.customer || a.title)}${tiny && a.customer ? ` · ${esc(a.title)}` : ''}</b><small>${esc(a.customer ? a.title : '')}${!c.res || st.view === 'week' ? `${a.customer ? ' · ' : ''}${esc(a.resource)}` : ''}</small></button>`; }).join('')}
           ${c.date === now.slice(0, 10) && toMin(now.slice(11)) >= h0 && toMin(now.slice(11)) <= h1 ? `<div class="sch-now" style="top:${top(toMin(now.slice(11)))}px"></div>` : ''}
         </div>`).join('')}
       </div></div>
