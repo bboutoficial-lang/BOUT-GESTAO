@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.41.1] · 03/12/2026 · Política de Privacidade
+### Adicionado
+- Página pública **/privacidade** (LGPD): quem somos, papéis (controladora e operadora), dados tratados, finalidades e bases legais, fornecedores (Render, Meta, Anthropic, Asaas, Resend, marketplaces, CEP, Google Fonts), transferência internacional, prazo, segurança, cookies, direitos do titular e como pedir a exclusão (/privacidade#exclusao). Link no rodapé e no sitemap. É o endereço usado para publicar o app do WhatsApp na Meta.
 ## [0.41.0] · 03/12/2026 · Funcionário IA no WhatsApp: atende, marca, lembra, cobra e faz follow-up
 ### Adicionado
 - **Atendimento · Funcionário IA**: um atendente com IA responde os clientes no WhatsApp sozinho, com o nome, o jeito de falar e o que a empresa ensinar em "O que ele precisa saber" (endereço, preços, regras). Não inventa: quando não sabe, quando o cliente pede uma pessoa, reclama ou fala de dinheiro fora do combinado, passa para a equipe, pausa e avisa no sino.

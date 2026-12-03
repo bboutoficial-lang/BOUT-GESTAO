@@ -68,6 +68,7 @@ Atualizado em 02/12/2026 (etapa 2 + ajuste do primeiro acesso).
 - [x] **Meu Dia com Tarefas e Agenda** (03/12/2026): anotações com dia e hora, lembrete no sino e bloqueio na Agenda (migration 041); Tarefas como aba do Meu Dia. **Documentos com scanner e arquivo por data** (BOUT IA lê foto/PDF; filtros e relatório por período; migration 042). **Marketing · Ideias com IA** a partir do CRM. **Marca própria** reorganizada. **Configurações › Integrações**.
 - [x] **Agenda de cada profissional** (03/12/2026): consultores, contadores e advogados com conta própria definem horários em Minha agenda; o cliente escolhe o profissional e marca um horário livre (sem conflito entre empresas e serviços); cadastro de consultores pela equipe BOUT (migration 043).
 - [x] **Funcionário IA** (03/12/2026): atendimento com IA no WhatsApp (responde, marca e cancela na Agenda, mostra cobranças, resumo ao cliente, follow-up, lembretes de horário e pagamento, resumo diário ao dono, passa para a equipe), modelos Meta fora das 24h, 1 crédito por conversa/dia (migration 044). Instagram Direct depois.
+- [x] **Política de Privacidade** (03/12/2026): página pública /privacidade (LGPD) com instruções de exclusão de dados, usada no app da Meta.
 - [x] Rotinas automáticas: conciliação, mensalidades, fim de assinatura, lembretes, avisos de tarefas, backup diário, limpeza; deploy automático e `/healthz`
 
 \* Dependem de `RESEND_API_KEY` e `MAIL_FROM`. Sem isso, a tela informa que o envio não está configurado e os convites geram link para copiar.

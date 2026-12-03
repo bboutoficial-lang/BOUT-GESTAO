@@ -205,6 +205,15 @@ test('página pública para o Google, robots, sitemap e app fora do índice', as
   const robots = await (await fetch(S.base + '/robots.txt')).text();
   assert.match(robots, /Disallow: \/entrar/); assert.match(robots, /Sitemap: http:\/\/localhost:\d+\/sitemap\.xml/);
   assert.match(await (await fetch(S.base + '/sitemap.xml')).text(), /<loc>http:\/\/localhost:\d+\/<\/loc>/);
+  assert.match(await (await fetch(S.base + '/sitemap.xml')).text(), /<loc>http:\/\/localhost:\d+\/privacidade<\/loc>/);
+  assert.match(html, /href="\/privacidade"/);
+  // Política de Privacidade (LGPD), endereço usado no app da Meta
+  const priv = await fetch(S.base + '/privacidade');
+  assert.equal(priv.status, 200); assert.match(priv.headers.get('content-security-policy'), /img-src 'self' data:/);
+  const ph = await priv.text();
+  assert.match(ph, /<h1>Política de Privacidade<\/h1>/); assert.match(ph, /id="exclusao"/); assert.match(ph, /LGPD/);
+  assert.match(ph, /<link rel="canonical" href="http:\/\/localhost:\d+\/privacidade">/);
+  assert.doesNotMatch(ph, /<script/, 'sem script');
   const app = await fetch(S.base + '/entrar');
   assert.equal(app.status, 200); assert.equal(app.headers.get('x-robots-tag'), 'noindex, nofollow');
   // Quem já está logado vai direto para o app

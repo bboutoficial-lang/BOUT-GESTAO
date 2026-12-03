@@ -525,6 +525,7 @@ http.createServer(async (req, res) => {
     if (p === '/' && req.method === 'GET') { if (ONE_AUTH.session(req)) return redirect(res, '/entrar'); return ONE_SITE.home(req, res); }
     if (p === '/robots.txt') return ONE_SITE.robots(req, res);
     if (p === '/sitemap.xml') return ONE_SITE.sitemap(req, res);
+    if (p === '/privacidade' && req.method === 'GET') return ONE_SITE.privacy(req, res);
     if (p === '/healthz') { ONE_DB.get('SELECT 1'); return send(res, 200, { ok: true }); }
     if (p === '/index.html') return redirect(res, '/entrar');
     // BOUT Website: /site/<endereço> (pode ser indexada pelo Google; a prévia usa ?previa=1 e exige login)
