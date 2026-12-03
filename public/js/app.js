@@ -36,9 +36,10 @@ export const ROUTES = [
   { path: 'juridico-pro', title: 'BOUT Legal · Profissional', icon: 'scale', pro: true, load: () => import('./pages/juridico.js') },
   { path: 'contabil', title: 'Contabilidade', icon: 'calculator', module: 'accounting', perm: 'accounting.view', load: () => import('./pages/contabil.js') },
   { path: 'contabil-pro', title: 'BOUT Accounting · Contador', icon: 'calculator', accPro: true, load: () => import('./pages/contabil.js') },
+  { path: 'site', title: 'Página da empresa', icon: 'globe', module: 'website', perm: 'website.view', load: () => import('./pages/website.js') },
   { path: 'consultoria-bout', title: 'Consultoria BOUT', icon: 'handshake', admin: true, load: () => import('./pages/consultoria.js') },
 ];
-const MAIN_NAV = ['inicio', 'meu-dia', 'atendimento', 'agenda', 'clientes', 'crm', 'tarefas', 'projetos', 'marketing', 'os', 'saude', 'barbearia', 'pet', 'restaurante', 'pessoas', 'pdv', 'estoque', 'financeiro', 'relatorios', 'automacoes', 'documentos', 'juridico', 'contabil', 'consultoria', 'ia'];
+const MAIN_NAV = ['inicio', 'meu-dia', 'atendimento', 'agenda', 'clientes', 'crm', 'tarefas', 'projetos', 'marketing', 'site', 'os', 'saude', 'barbearia', 'pet', 'restaurante', 'pessoas', 'pdv', 'estoque', 'financeiro', 'relatorios', 'automacoes', 'documentos', 'juridico', 'contabil', 'consultoria', 'ia'];
 
 export const S = { boot: null };
 let root, cleanup = null, renderSeq = 0;

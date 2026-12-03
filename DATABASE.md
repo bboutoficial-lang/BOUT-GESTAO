@@ -291,3 +291,9 @@ Todo texto clínico fica em colunas `*_enc` (AES-256-GCM, chave derivada de `APP
 | `acc_obligations` | `company_id` | Calendário de obrigações: esfera, vencimento, mensal, status |
 | `acc_tickets` | `company_id` | Solicitações numeradas com resposta do contador |
 | `acc_messages` | `company_id` | Mensagens privadas e histórico (criptografados), por vínculo |
+
+## BOUT Website (migration 031)
+| Tabela | Escopo | Conteúdo |
+|---|---|---|
+| `web_sites` | `company_id` (uma por empresa) | Endereço (único), rascunho e versão publicada (JSON), publicada, publicada em/por, enviar ao CRM, domínio próprio anotado |
+| `web_leads` | `company_id` | Contato ou pedido de orçamento: nome, e-mail, telefone, mensagem, item, autorização de contato comercial, negociação criada no CRM, status |

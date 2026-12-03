@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.28.0] · 03/12/2026 · BOUT Website
+### Adicionado
+- Módulo **BOUT Website** (`#/site`, plano GROWTH). Migration `031_website`; permissões `website.view` e `website.manage` (gestor e marketing editam; comercial vê).
+- Página pública da empresa sem programação em `/site/<endereço>` (pode aparecer no Google): logo, nome e cor da identidade, chamada, descrição, serviços, catálogo de produtos com foto e preço, horários, endereço com mapa, telefone, e-mail, Instagram, botão flutuante de WhatsApp com mensagem pronta, formulário de contato, pedido de orçamento (inclusive por item) e botão para a página de agendamento do BOUT Schedule.
+- Rascunho separado da versão publicada: salvar, **ver a prévia** (`?previa=1`, só logado) e publicar; tirar do ar a qualquer momento.
+- Contatos recebidos com verificação anti-robô, armadilha para robôs e limite de envios. O visitante escolhe se autoriza contato comercial (LGPD): só com a autorização (e a opção ligada) vira negociação no CRM; sem ela, fica para responder o pedido. Aviso no sino para donos, gestores e comercial.
+- Endereço da página único entre empresas (nomes reservados bloqueados). Domínio próprio pode ser anotado para o suporte futuro (ainda não é ativado).
+- Card "Página da empresa" no Início, recomendações (contatos novos, alterações não publicadas) e ferramenta `pagina_da_empresa` na BOUT IA.
+
 ## [0.27.0] · 03/12/2026 · BOUT Accounting
 ### Adicionado
 - Módulo **BOUT Accounting** (`#/contabil`, plano ENTERPRISE, depende do BOUT Documents). Migration `030_accounting`; permissões `accounting.view` e `accounting.manage` (gestor vê; perfil Financeiro vê e envia).

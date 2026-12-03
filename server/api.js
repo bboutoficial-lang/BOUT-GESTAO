@@ -630,7 +630,7 @@ on('POST', '/notifications/read', async (ctx, req) => {
 
 /* ================= dashboard ================= */
 const CARD_IDS = ['customers_total', 'customers_new', 'tasks_open', 'tasks_overdue', 'tasks_done', 'customers_chart', 'tasks_priority', 'tasks_upcoming', 'recommendations',
-  'revenue', 'net_profit', 'margin', 'cash_flow', 'sales', 'goals', 'conversion', 'payables', 'receivables', 'appointments', 'followups', 'kpis', 'stock_low', 'service_orders', 'projects', 'people', 'pet', 'restaurant', 'health', 'marketing', 'barber', 'consulting', 'documents', 'inbox', 'legal', 'accounting'];
+  'revenue', 'net_profit', 'margin', 'cash_flow', 'sales', 'goals', 'conversion', 'payables', 'receivables', 'appointments', 'followups', 'kpis', 'stock_low', 'service_orders', 'projects', 'people', 'pet', 'restaurant', 'health', 'marketing', 'barber', 'consulting', 'documents', 'inbox', 'legal', 'accounting', 'website'];
 
 function period(q) {
   const parse = v => (/^\d{4}-\d{2}-\d{2}$/.test(v || '') ? v : null);
@@ -694,6 +694,7 @@ on('GET', '/dashboard', (ctx, req) => {
   if (can(ctx, 'inbox.view')) out.data.inbox = require('./inbox').summary(ctx);
   if (can(ctx, 'legal.view')) out.data.legal = require('./legal').summary(ctx);
   if (can(ctx, 'accounting.view')) out.data.accounting = require('./accounting').summary(ctx);
+  if (can(ctx, 'website.view')) out.data.website = require('./website').summary(ctx);
   if (can(ctx, 'projects.view')) out.data.projects = require('./projects').dashboardData(ctx);
   if (can(ctx, 'operations.view')) out.data.operations = require('./operations').dashboardData(ctx);
   if (can(ctx, 'crm.view')) out.data.crm = require('./crm').dashboardData(ctx, P.from, P.to);
@@ -717,6 +718,9 @@ on('GET', '/dashboard', (ctx, req) => {
   if (dhl && dhl.returns_late) rec.push({ tone: 'warning', title: `${dhl.returns_late} retorno${dhl.returns_late > 1 ? 's' : ''} de paciente atrasado${dhl.returns_late > 1 ? 's' : ''}`, body: 'Entre em contato e agende.', link: '#/saude?aba=retornos' });
   const ddc = out.data.documents;
   if (ddc && ddc.late) rec.push({ tone: 'warning', title: `${ddc.late} documento${ddc.late > 1 ? 's' : ''} com prazo vencido`, body: 'Renove, assine ou cancele para manter os documentos em dia.', link: '#/documentos?prazo=late' });
+  const dws = out.data.website;
+  if (dws && dws.leads_new) rec.push({ tone: 'accent', title: `${dws.leads_new} contato${dws.leads_new > 1 ? 's' : ''} novo${dws.leads_new > 1 ? 's' : ''} pela página da empresa`, body: 'Responda enquanto o interesse está alto.', link: '#/site?aba=contatos' });
+  if (dws && dws.changed && can(ctx, 'website.manage')) rec.push({ tone: 'info', title: 'A página da empresa tem alterações não publicadas', body: 'Veja a prévia e publique.', link: '#/site' });
   const dac = out.data.accounting;
   if (dac && dac.proposals) rec.push({ tone: 'accent', title: 'Proposta de contador esperando sua decisão', body: 'Revise escopo e honorário no BOUT Accounting.', link: '#/contabil' });
   if (dac && dac.guides_overdue) rec.push({ tone: 'warning', title: `${dac.guides_overdue} guia${dac.guides_overdue > 1 ? 's' : ''} vencida${dac.guides_overdue > 1 ? 's' : ''} sem pagamento`, body: 'Pague e marque como paga, ou fale com o contador.', link: '#/contabil?aba=guias' });
@@ -809,6 +813,7 @@ require('./automations').register(on);
 require('./inbox').register(on);
 require('./legal').register(on);
 require('./accounting').register(on);
+require('./website').register(on);
 
 /* ================= despacho ================= */
 async function handle(req, res, p) {

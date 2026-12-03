@@ -293,6 +293,10 @@ const TOOLS = [
     description: 'Relação com o contador (BOUT Accounting): se há contador conectado, guias pendentes e vencidas, obrigações nos próximos 7 dias e atrasadas, solicitações abertas, mensagens não lidas e a próxima obrigação. Não inclui o conteúdo de arquivos nem mensagens. Não dê orientação contábil ou tributária definitiva: indique o contador responsável.',
     input_schema: { type: 'object', properties: {} },
     run(ctx) { const s = require('./accounting').summary(ctx); return s.linked ? { contador_conectado: true, guias_pendentes: s.guides_pending, guias_vencidas: s.guides_overdue, obrigacoes_7_dias: s.obligations_soon, obrigacoes_atrasadas: s.obligations_late, solicitacoes_abertas: s.tickets_open, mensagens_nao_lidas: s.unread, proxima_obrigacao: s.next } : { contador_conectado: false, propostas_esperando_decisao: s.proposals }; } },
+  { name: 'pagina_da_empresa', perm: 'website.view',
+    description: 'Página pública da empresa (BOUT Website): se existe, se está publicada, se há alterações não publicadas, endereço, contatos novos e contatos recebidos nos últimos 30 dias.',
+    input_schema: { type: 'object', properties: {} },
+    run(ctx) { const s = require('./website').summary(ctx); return { criada: s.exists, publicada: s.published, alteracoes_nao_publicadas: s.changed, endereco: s.slug ? '/site/' + s.slug : null, contatos_novos: s.leads_new, contatos_30_dias: s.leads_30d }; } },
   { name: 'vendas_pdv', perm: 'pdv.manage',
     description: 'Vendas no balcão (BOUT PDV), valores em centavos e quantidades em milésimos: total vendido, número de vendas, ticket médio, descontos, devoluções, vendas por forma de pagamento, por vendedor (com comissão), por dia e produtos mais vendidos no período (padrão: mês atual).',
     input_schema: { type: 'object', properties: { de: { type: 'string', description: 'AAAA-MM-DD' }, ate: { type: 'string', description: 'AAAA-MM-DD' } } },
@@ -311,7 +315,7 @@ const TOOLS = [
     input_schema: { type: 'object', properties: { expressao: { type: 'string', description: 'Ex.: (1500-900)/1500*100' } }, required: ['expressao'] },
     run(ctx, i) { return { expressao: i.expressao, resultado: calc(i.expressao) }; } },
 ];
-const MODULE_OF = { 'customers.view': 'customers', 'tasks.view': 'tasks', 'my_day.view': 'my_day', 'finance.view': 'finance', 'schedule.view': 'schedule', 'crm.view': 'crm', 'stock.view': 'stock', 'pdv.manage': 'pdv', 'operations.view': 'operations', 'projects.view': 'projects', 'people.view': 'people', 'pet.view': 'pet', 'barber.view': 'barber', 'restaurant.view': 'restaurant', 'health.finance': 'health', 'marketing.view': 'marketing', 'consulting.view': 'consulting', 'documents.view': 'documents', 'inbox.view': 'inbox', 'legal.view': 'legal', 'accounting.view': 'accounting' };
+const MODULE_OF = { 'customers.view': 'customers', 'tasks.view': 'tasks', 'my_day.view': 'my_day', 'finance.view': 'finance', 'schedule.view': 'schedule', 'crm.view': 'crm', 'stock.view': 'stock', 'pdv.manage': 'pdv', 'operations.view': 'operations', 'projects.view': 'projects', 'people.view': 'people', 'pet.view': 'pet', 'barber.view': 'barber', 'restaurant.view': 'restaurant', 'health.finance': 'health', 'marketing.view': 'marketing', 'consulting.view': 'consulting', 'documents.view': 'documents', 'inbox.view': 'inbox', 'legal.view': 'legal', 'accounting.view': 'accounting', 'website.view': 'website' };
 const toolsFor = ctx => TOOLS.filter(t => !t.perm || (can(ctx, t.perm) && ctx.modules.active.has(MODULE_OF[t.perm])));
 
 function systemPrompt(ctx, tools) {

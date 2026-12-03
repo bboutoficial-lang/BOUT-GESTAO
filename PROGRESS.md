@@ -53,6 +53,7 @@ Atualizado em 02/12/2026 (etapa 2 + ajuste do primeiro acesso).
 - [x] **BOUT Inbox** (03/12/2026): central de atendimento com WhatsApp Business oficial (Cloud API, chaves da própria empresa criptografadas, webhook assinado, envio real, status de entrega, janela de 24 h), registro manual de atendimentos, responsáveis, rodízio, etiquetas, respostas rápidas, anotações internas, histórico e indicadores. v0.25.0
 - [x] **BOUT Legal** (03/12/2026): solicitações jurídicas, rede de advogados habilitados (OAB) cadastrada pela equipe BOUT, encaminhamento, proposta e contratação com aceite (sem cobrança pelo BOUT), prazos, reuniões, comunicação privada e arquivos criptografados, documentos vinculados e histórico. v0.26.0
 - [x] **BOUT Accounting** (03/12/2026): conectar o próprio contador ou contratar da rede BOUT (proposta mensal com aceite, sem cobrança), documentos e documentos fiscais, guias com lançamento em contas a pagar, calendário de obrigações recorrente, solicitações, relatórios, mensagens e arquivos criptografados, encerrar vínculo. v0.27.0
+- [x] **BOUT Website** (03/12/2026): página pública sem programação (`/site/<endereço>`) com serviços, catálogo, horários, contatos, WhatsApp, contato, orçamento e agendamento; rascunho, prévia e publicação; leads no CRM com autorização do visitante; domínio próprio anotado (ativação futura). v0.28.0
 - [x] Rotinas automáticas: conciliação, mensalidades, fim de assinatura, lembretes, avisos de tarefas, backup diário, limpeza; deploy automático e `/healthz`
 
 \* Dependem de `RESEND_API_KEY` e `MAIL_FROM`. Sem isso, a tela informa que o envio não está configurado e os convites geram link para copiar.
@@ -62,6 +63,7 @@ Atualizado em 02/12/2026 (etapa 2 + ajuste do primeiro acesso).
 - [ ] BOUT Finance: conciliação bancária automática (OFX/extrato) e ligação com vendas/PDV ficam para quando esses módulos existirem
 - [ ] BOUT Inbox: para o WhatsApp funcionar, a empresa precisa criar o app na Meta e colar as chaves em Atendimento › Configurar (WA_VERIFY_TOKEN já existe no servidor). E-mail, Instagram/Messenger e mensagens de modelo (após 24 h): futuro
 - [ ] BOUT Legal: depende de a BOUT cadastrar advogados parceiros (cada um com conta no BOUT). Avisos ao profissional só aparecem na área dele (sem e-mail até o Resend)
+- [ ] BOUT Website: domínio próprio (apontamento DNS + certificado) ainda não automático
 - [ ] Provedor de e-mail não configurado (nada é enviado até configurar; a confirmação por e-mail da página de agendamento depende disso). Lembretes automáticos por WhatsApp dependem da API oficial do WhatsApp (hoje: botão que abre o WhatsApp com a mensagem pronta)
 - [ ] Pagamentos homologados no sandbox; falta repetir na conta de produção (antes: **não testados contra o Asaas real**) (o ambiente de desenvolvimento não acessa a internet). Homologar no sandbox antes de produção; conferir especialmente `billingType: UNDEFINED` em assinaturas
 - [ ] Domínio próprio, Search Console e envio do sitemap (dependem de ações do proprietário)

@@ -478,6 +478,8 @@ http.createServer(async (req, res) => {
       if (p.startsWith('/api/public/anamnese/')) return await require('./server/health-clinical').publicApi(req, res, p);
       // BOUT Inbox: webhook oficial do WhatsApp Business (Cloud API), assinado com o app secret de cada canal
       if (p === '/api/public/inbox/whatsapp') { try { return await require('./server/inbox').webhook(req, res); } catch (e) { return send(res, e.status || 500, { erro: e.status ? e.message : 'Erro interno' }); } }
+      // BOUT Website: página pública da empresa e formulários (contato / orçamento)
+      if (p.startsWith('/api/public/site/')) return await require('./server/website').publicApi(req, res, p);
       // Pagamentos: aviso do gateway (autenticado por token, sem sessão)
       if (p === '/api/billing/webhook' && req.method === 'POST') return await ONE_BILLING.webhook(req, res);
       // BOUT Business: autenticação e API (com proteção contra requisições de outros sites)
@@ -523,6 +525,13 @@ http.createServer(async (req, res) => {
     if (p === '/sitemap.xml') return ONE_SITE.sitemap(req, res);
     if (p === '/healthz') { ONE_DB.get('SELECT 1'); return send(res, 200, { ok: true }); }
     if (p === '/index.html') return redirect(res, '/entrar');
+    // BOUT Website: /site/<endereço> (pode ser indexada pelo Google; a prévia usa ?previa=1 e exige login)
+    if (/^\/site\/[a-z0-9-]{3,40}\/?$/.test(p)) return fs.readFile(path.join(PUBLIC_DIR, 'pagina.html'), (e, data) => {
+      if (e) return send(res, 404, 'not found', { 'content-type': 'text/plain' });
+      res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-cache', ...SECURITY_HEADERS, ...(q.previa ? { 'x-robots-tag': 'noindex' } : {}),
+        'content-security-policy': "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'" });
+      res.end(data);
+    });
     // Página pública de agendamento de cada empresa: /agendar/<endereço>
     // Aprovação de orçamento: /os/<código>
     const pubPage = /^\/agendar\/[a-z0-9-]{3,40}\/?$/.test(p) ? 'agendar.html' : /^\/os\/[A-Za-z0-9_-]{20,60}\/?$/.test(p) ? 'os.html' : /^\/paciente\/[A-Za-z0-9_-]{20,60}\/?$/.test(p) ? 'paciente.html' : /^\/anamnese\/[A-Za-z0-9_-]{20,60}\/?$/.test(p) ? 'anamnese.html' : /^\/cardapio\/[A-Za-z0-9_-]{16,40}\/?$/.test(p) ? 'cardapio.html' : /^\/acompanhar-pet\/[A-Za-z0-9_-]{16,40}\/?$/.test(p) ? 'acompanhar-pet.html' : /^\/petshop\/[a-z0-9-]{3,40}\/?$/.test(p) ? 'petshop.html' : null;
