@@ -223,3 +223,14 @@ Todo texto clínico fica em colunas `*_enc` (AES-256-GCM, chave derivada de `APP
 | `brb_subscriptions` | `company_id` | Assinaturas (uma ativa por cliente), início, cancelamento com motivo |
 | `brb_subscription_charges` | `company_id` | Cobrança mensal gerada no Finance (única por assinatura e mês) |
 | `brb_payouts` | `company_id` | Comissões e gorjetas pagas por barbeiro, `fin_entry_id` da despesa |
+
+## BOUT Consulting (migration 023)
+| Tabela | Escopo | Conteúdo |
+|---|---|---|
+| `cns_meetings` | `company_id` | Reuniões de consultoria (agenda própria): online/presencial, solicitada → agendada → realizada/ausência/cancelada, data e hora de Brasília, duração, link (https) ou endereço, consultor (usuário da equipe BOUT), ata, cancelamento com motivo |
+| `cns_diagnostics` | `company_id` | Diagnóstico: notas 0–10 por área (JSON), resumo, forças, fraquezas, oportunidades, ameaças, recomendações; rascunho ou publicado (não muda) |
+| `cns_plans` | `company_id` | Planejamento estratégico: período, missão, visão, valores, prioridades |
+| `cns_goals` | `company_id` | Metas: área, indicador, valores inicial/meta/atual, prazo, situação, responsável, planejamento |
+| `cns_actions` | `company_id` | Planos de ação 5W2H: custo em centavos, meta e reunião de origem, `task_id` da tarefa criada |
+| `cns_deliverables` | `company_id` | Entregas do consultor: tipo, link e/ou conteúdo, reunião, recebimento |
+| `cns_messages` | `company_id` | Mensagens empresa ↔ equipe BOUT (`from_bout`), lida pelo outro lado |

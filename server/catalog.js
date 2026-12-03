@@ -90,9 +90,9 @@ const MODULES = [
   { key: 'live', name: 'BOUT Live', icon: 'radio', category: 'Educação', status: 'planned',
     description: 'Lives exclusivas para assinantes, com gravações.',
     features: ['Lives agendadas', 'Gravações', 'Permissões por assinatura'] },
-  { key: 'consulting', name: 'BOUT Consulting', icon: 'handshake', category: 'Serviços', status: 'planned', deps: ['tasks'],
-    description: 'Consultoria BOUT: diagnósticos, planejamento estratégico, atas e planos de ação.',
-    features: ['Agendamento com consultores', 'Planos de ação', 'Atas e entregas'] },
+  { key: 'consulting', name: 'BOUT Consulting', icon: 'handshake', category: 'Serviços', status: 'available', deps: ['tasks'],
+    description: 'Consultoria BOUT: agenda própria com os consultores, diagnóstico, planejamento estratégico, metas, planos de ação, atas e entregas.',
+    features: ['Pedido de reunião online ou presencial, dentro do que o plano inclui', 'Agenda de consultoria separada da agenda da empresa', 'Atas das reuniões registradas pelo consultor', 'Diagnóstico empresarial por área com forças, fraquezas, oportunidades e ameaças', 'Planejamento estratégico com missão, visão, valores e prioridades', 'Metas com indicador, valor atual e progresso', 'Planos de ação (o quê, por quê, como, quem, quando e quanto) que viram tarefas', 'Entregas dos consultores com confirmação de recebimento', 'Mensagens com a equipe BOUT', 'Relatório da consultoria e histórico'] },
   { key: 'white_label', name: 'White Label', icon: 'badge-check', category: 'Marca', status: 'planned',
     description: 'Portal público com a sua marca, sem a identificação BOUT.',
     features: ['Logo e cores próprias', 'Domínio personalizado (futuro)'] },
@@ -160,6 +160,8 @@ const PERMISSIONS = [
   ['marketing.manage', 'marketing', 'Planejar, criar campanhas, roteiros e publicações'],
   ['marketing.approve', 'marketing', 'Aprovar ou pedir ajustes em publicações'],
   ['marketing.spend', 'marketing', 'Lançar investimento e resultados das campanhas'],
+  ['consulting.view', 'consulting', 'Ver reuniões, atas, diagnóstico, metas, planos de ação e entregas da consultoria'],
+  ['consulting.manage', 'consulting', 'Pedir reuniões, falar com os consultores e atualizar metas e planos de ação'],
 ];
 
 const PLANS = [
@@ -189,11 +191,11 @@ const ROLE_TEMPLATES = [
   { key: 'owner', name: 'Proprietário', description: 'Acesso total à empresa.', perms: ALL },
   { key: 'admin', name: 'Administrador', description: 'Administra configurações, equipe e módulos.', perms: ALL },
   { key: 'manager', name: 'Gestor', description: 'Acompanha a operação e a equipe.',
-    perms: ['dashboard.view', 'my_day.view', 'customers.view', 'customers.manage', 'tasks.view', 'tasks.view_all', 'tasks.manage', 'audit.view', 'ai.use', 'finance.view', 'schedule.view', 'schedule.view_all', 'schedule.manage', 'crm.view', 'crm.view_all', 'crm.manage', 'crm.settings', 'stock.view', 'stock.purchase', 'pdv.sell', 'pdv.manage', 'operations.view', 'operations.manage', 'operations.close', 'projects.view', 'projects.manage', 'people.view', 'people.manage', 'pet.view', 'pet.manage', 'pet.settings', 'restaurant.view', 'restaurant.order', 'restaurant.kitchen', 'restaurant.close', 'restaurant.settings', 'health.view', 'health.manage', 'health.finance', 'health.clinical', 'health.clinical_all', 'barber.view', 'barber.operate', 'barber.settings', 'barber.finance', 'marketing.view', 'marketing.manage', 'marketing.approve', 'marketing.spend'] },
+    perms: ['dashboard.view', 'my_day.view', 'customers.view', 'customers.manage', 'tasks.view', 'tasks.view_all', 'tasks.manage', 'audit.view', 'ai.use', 'finance.view', 'schedule.view', 'schedule.view_all', 'schedule.manage', 'crm.view', 'crm.view_all', 'crm.manage', 'crm.settings', 'stock.view', 'stock.purchase', 'pdv.sell', 'pdv.manage', 'operations.view', 'operations.manage', 'operations.close', 'projects.view', 'projects.manage', 'people.view', 'people.manage', 'pet.view', 'pet.manage', 'pet.settings', 'restaurant.view', 'restaurant.order', 'restaurant.kitchen', 'restaurant.close', 'restaurant.settings', 'health.view', 'health.manage', 'health.finance', 'health.clinical', 'health.clinical_all', 'barber.view', 'barber.operate', 'barber.settings', 'barber.finance', 'marketing.view', 'marketing.manage', 'marketing.approve', 'marketing.spend', 'consulting.view', 'consulting.manage'] },
   { key: 'sales', name: 'Comercial', description: 'Atende clientes e acompanha negociações.',
-    perms: ['dashboard.view', 'my_day.view', 'customers.view', 'customers.manage', 'tasks.view', 'tasks.manage', 'ai.use', 'schedule.view', 'schedule.view_all', 'crm.view', 'crm.manage', 'pdv.sell', 'projects.view', 'projects.manage'] },
+    perms: ['dashboard.view', 'my_day.view', 'customers.view', 'customers.manage', 'tasks.view', 'tasks.manage', 'ai.use', 'schedule.view', 'schedule.view_all', 'crm.view', 'crm.manage', 'pdv.sell', 'projects.view', 'projects.manage', 'consulting.view'] },
   { key: 'finance', name: 'Financeiro', description: 'Cuida de contas e recebimentos.',
-    perms: ['dashboard.view', 'my_day.view', 'customers.view', 'tasks.view', 'tasks.manage', 'ai.use', 'finance.view', 'finance.manage', 'people.view', 'people.pay', 'health.view', 'health.finance', 'barber.view', 'barber.finance'] },
+    perms: ['dashboard.view', 'my_day.view', 'customers.view', 'tasks.view', 'tasks.manage', 'ai.use', 'finance.view', 'finance.manage', 'people.view', 'people.pay', 'health.view', 'health.finance', 'barber.view', 'barber.finance', 'consulting.view'] },
   { key: 'reception', name: 'Recepção', description: 'Recebe clientes e organiza atendimentos.',
     perms: ['my_day.view', 'customers.view', 'customers.manage', 'tasks.view', 'schedule.view', 'schedule.view_all', 'schedule.manage', 'pdv.sell', 'operations.view', 'operations.manage', 'pet.view', 'pet.manage', 'restaurant.view', 'restaurant.order', 'restaurant.close', 'health.view', 'health.manage', 'barber.view', 'barber.operate'] },
   { key: 'professional', name: 'Profissional', description: 'Realiza atendimentos e serviços.',
@@ -201,7 +203,7 @@ const ROLE_TEMPLATES = [
   { key: 'stock', name: 'Estoquista', description: 'Movimenta estoque e recebe compras.',
     perms: ['my_day.view', 'tasks.view', 'stock.view', 'stock.manage', 'stock.purchase'] },
   { key: 'marketing', name: 'Marketing', description: 'Planeja conteúdos e campanhas.',
-    perms: ['dashboard.view', 'my_day.view', 'customers.view', 'tasks.view', 'tasks.manage', 'ai.use', 'crm.view', 'crm.view_all', 'projects.view', 'projects.manage', 'marketing.view', 'marketing.manage', 'marketing.spend'] },
+    perms: ['dashboard.view', 'my_day.view', 'customers.view', 'tasks.view', 'tasks.manage', 'ai.use', 'crm.view', 'crm.view_all', 'projects.view', 'projects.manage', 'marketing.view', 'marketing.manage', 'marketing.spend', 'consulting.view'] },
 ];
 
 // Modelos de segmento usados no onboarding

@@ -22,13 +22,15 @@ export const ROUTES = [
   { path: 'os', title: 'Ordens de serviço', icon: 'wrench', module: 'operations', perm: 'operations.view', load: () => import('./pages/os.js') },
   { path: 'estoque', title: 'Estoque', icon: 'package', module: 'stock', perm: 'stock.view', load: () => import('./pages/estoque.js') },
   { path: 'financeiro', title: 'Financeiro', icon: 'wallet', module: 'finance', perm: 'finance.view', load: () => import('./pages/financeiro.js') },
+  { path: 'consultoria', title: 'Consultoria', icon: 'handshake', module: 'consulting', perm: 'consulting.view', load: () => import('./pages/consultoria.js') },
   { path: 'ia', title: 'BOUT IA', icon: 'sparkles', module: 'intelligence', perm: 'ai.use', load: () => import('./pages/ia.js') },
   { path: 'modulos', title: 'Módulos', icon: 'grid', fixed: true, load: () => import('./pages/modulos.js') },
   { path: 'configuracoes', title: 'Configurações', icon: 'settings', fixed: true, load: () => import('./pages/configuracoes.js') },
   { path: 'ajuda', title: 'Central de ajuda', icon: 'help-circle', fixed: true, load: () => import('./pages/ajuda.js') },
   { path: 'admin', title: 'Painel BOUT', icon: 'shield', admin: true, load: () => import('./pages/admin.js') },
+  { path: 'consultoria-bout', title: 'Consultoria BOUT', icon: 'handshake', admin: true, load: () => import('./pages/consultoria.js') },
 ];
-const MAIN_NAV = ['inicio', 'meu-dia', 'agenda', 'clientes', 'crm', 'tarefas', 'projetos', 'marketing', 'os', 'saude', 'barbearia', 'pet', 'restaurante', 'pessoas', 'pdv', 'estoque', 'financeiro', 'ia'];
+const MAIN_NAV = ['inicio', 'meu-dia', 'agenda', 'clientes', 'crm', 'tarefas', 'projetos', 'marketing', 'os', 'saude', 'barbearia', 'pet', 'restaurante', 'pessoas', 'pdv', 'estoque', 'financeiro', 'consultoria', 'ia'];
 
 export const S = { boot: null };
 let root, cleanup = null, renderSeq = 0;
@@ -132,7 +134,7 @@ export function renderShell() {
         <div class="sb-sec">Menu</div>${nav.map(r => item(r)).join('') || '<p class="hint" style="padding:0 10px">Nenhum módulo liberado para você.</p>'}
       </nav>
       <div class="sb-foot">
-        ${['modulos', 'configuracoes', 'ajuda', 'admin'].map(routeBy).filter(routeOk).map(r => item(r, { fav: false })).join('')}
+        ${['modulos', 'configuracoes', 'ajuda', 'admin', 'consultoria-bout'].map(routeBy).filter(routeOk).map(r => item(r, { fav: false })).join('')}
         <button class="nav-item btnlike" id="orgBtn" title="Organizar menu">${icon('sliders')}<span class="nl">Organizar menu</span></button>
         <div class="pw">${BOUT_MARK}<span>Powered by BOUT</span></div>
       </div>
@@ -330,6 +332,7 @@ function quickActions() {
   if (moduleActive('pdv') && can('pdv.sell')) L.push({ k: 'sale', t: 'Nova venda (PDV)', ic: 'scan-barcode', run: () => { location.hash = '#/pdv'; } });
   if (moduleActive('projects') && can('projects.manage')) L.push({ k: 'project', t: 'Novo projeto', ic: 'folder-kanban', run: async () => (await import('./pages/projetos.js')).openProjectForm(API, null, () => { location.hash = '#/projetos'; }) });
   if (moduleActive('people') && can('people.manage')) L.push({ k: 'employee', t: 'Cadastrar colaborador', ic: 'id-card', run: async () => (await import('./pages/pessoas.js')).openEmployee(API, null, () => { location.hash = '#/pessoas'; }) });
+  if (moduleActive('consulting') && can('consulting.manage')) L.push({ k: 'cns', t: 'Pedir reunião com o consultor', ic: 'handshake', run: () => { location.hash = '#/consultoria?novo=1'; } });
   if (moduleActive('barber') && can('barber.operate')) L.push({ k: 'brb', t: 'Novo atendimento na barbearia', ic: 'scissors', run: () => { location.hash = '#/barbearia?novo=1'; } });
   if (moduleActive('pet') && can('pet.manage')) L.push({ k: 'pet', t: 'Novo atendimento pet', ic: 'paw-print', run: () => { location.hash = '#/pet?novo=1'; } });
   if (moduleActive('restaurant') && can('restaurant.order')) L.push({ k: 'rst', t: 'Nova comanda', ic: 'utensils', run: () => { location.hash = '#/restaurante?nova=1'; } });

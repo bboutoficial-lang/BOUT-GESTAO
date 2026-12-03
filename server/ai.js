@@ -260,6 +260,16 @@ const TOOLS = [
         .map(p => ({ ...p, canal: Mk.CHANNELS[p.channel], situacao: Mk.PSTATUS[p.status], channel: undefined, status: undefined }));
       return { de, ate, total: Mk.sumAll(camps), campanhas: camps.filter(c => c.spend_cents || c.leads || c.sales || c.revenue_cents || c.situacao === 'active'), ltv: Mk.ltv(ctx), publicacoes: posts };
     } },
+  { name: 'consultoria', perm: 'consulting.view',
+    description: 'Consultoria BOUT (BOUT Consulting): consultorias incluídas no plano e quantas já foram usadas no período, próxima reunião, pedidos aguardando agendamento, metas (progresso, atrasadas), planos de ação (abertos, atrasados, % concluído), entregas e o último diagnóstico publicado (notas de 0 a 10 por área). Não inclui o texto das atas nem das mensagens.',
+    input_schema: { type: 'object', properties: { de: { type: 'string', description: 'AAAA-MM-DD' }, ate: { type: 'string', description: 'AAAA-MM-DD' } } },
+    run(ctx, i) {
+      const Cs = require('./consulting'), t = Cs.today(), ate = /^\d{4}-\d{2}-\d{2}$/.test(i.ate || '') ? i.ate : t, de = /^\d{4}-\d{2}-\d{2}$/.test(i.de || '') ? i.de : ate.slice(0, 8) + '01';
+      const r = Cs.report(ctx.company.id, de, ate), s = Cs.summary(ctx);
+      return { de, ate, plano: s.quota, proxima_reuniao: s.next ? { quando: s.next.starts_at, formato: s.next.mode_label, assunto: s.next.topic } : null, pedidos_aguardando: s.requested,
+        reunioes: { realizadas: r.meetings.done, ausencias: r.meetings.no_show, horas: r.meetings.hours }, metas: r.goals, acoes: r.actions, entregas_no_periodo: r.deliverables,
+        diagnostico: r.diagnostic && { titulo: r.diagnostic.title, publicado_em: r.diagnostic.published_at, notas: Object.fromEntries(Object.entries(r.diagnostic.scores).map(([k, v]) => [Cs.AREAS[k], v.score])) } };
+    } },
   { name: 'vendas_pdv', perm: 'pdv.manage',
     description: 'Vendas no balcão (BOUT PDV), valores em centavos e quantidades em milésimos: total vendido, número de vendas, ticket médio, descontos, devoluções, vendas por forma de pagamento, por vendedor (com comissão), por dia e produtos mais vendidos no período (padrão: mês atual).',
     input_schema: { type: 'object', properties: { de: { type: 'string', description: 'AAAA-MM-DD' }, ate: { type: 'string', description: 'AAAA-MM-DD' } } },
@@ -278,7 +288,7 @@ const TOOLS = [
     input_schema: { type: 'object', properties: { expressao: { type: 'string', description: 'Ex.: (1500-900)/1500*100' } }, required: ['expressao'] },
     run(ctx, i) { return { expressao: i.expressao, resultado: calc(i.expressao) }; } },
 ];
-const MODULE_OF = { 'customers.view': 'customers', 'tasks.view': 'tasks', 'my_day.view': 'my_day', 'finance.view': 'finance', 'schedule.view': 'schedule', 'crm.view': 'crm', 'stock.view': 'stock', 'pdv.manage': 'pdv', 'operations.view': 'operations', 'projects.view': 'projects', 'people.view': 'people', 'pet.view': 'pet', 'barber.view': 'barber', 'restaurant.view': 'restaurant', 'health.finance': 'health', 'marketing.view': 'marketing' };
+const MODULE_OF = { 'customers.view': 'customers', 'tasks.view': 'tasks', 'my_day.view': 'my_day', 'finance.view': 'finance', 'schedule.view': 'schedule', 'crm.view': 'crm', 'stock.view': 'stock', 'pdv.manage': 'pdv', 'operations.view': 'operations', 'projects.view': 'projects', 'people.view': 'people', 'pet.view': 'pet', 'barber.view': 'barber', 'restaurant.view': 'restaurant', 'health.finance': 'health', 'marketing.view': 'marketing', 'consulting.view': 'consulting' };
 const toolsFor = ctx => TOOLS.filter(t => !t.perm || (can(ctx, t.perm) && ctx.modules.active.has(MODULE_OF[t.perm])));
 
 function systemPrompt(ctx, tools) {

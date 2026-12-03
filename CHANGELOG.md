@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.20.0] · 02/12/2026 · BOUT Consulting
+### Adicionado
+- Módulo **BOUT Consulting** (`#/consultoria`, incluso desde o BOUT START, categoria Serviços). Migration `023_consulting`; permissões `consulting.view` (gestor, comercial, financeiro e marketing) e `consulting.manage` (gestor; dono e administrador têm tudo).
+- **Agenda de consultoria** separada da agenda da empresa: a empresa pede reunião online ou presencial (assunto e sugestão de datas) dentro do que o plano inclui (START 1 por mês, ESSENTIAL 2 por mês, GROWTH 1 por semana, ENTERPRISE conforme contrato). Acabou o incluído: a tela orienta a falar com o consultor; nada é cobrado à parte. Cancelamento visível para a empresa.
+- **Consultor BOUT** (equipe BOUT, em `#/consultoria-bout`): agenda dos consultores com pedidos e próximas reuniões de todas as empresas, empresas atendidas (uso do plano, pedidos, mensagens novas, ações atrasadas) e a central de cada empresa. Agenda, remarca, informa o link (só `https://`, nenhuma videochamada é criada automaticamente) ou o endereço, registra realizada/ausência e a **ata**.
+- **Diagnóstico empresarial**: nota de 0 a 10 por área com comentário, resumo, forças, fraquezas, oportunidades, ameaças e recomendações; rascunho só a BOUT vê; publicado não muda.
+- **Planejamento estratégico** (missão, visão, valores, prioridades) e **metas** com indicador, valor inicial, atual e meta, progresso e atraso.
+- **Planos de ação** (o quê, por quê, como, quem, quando, quanto), ligados a meta e reunião; a empresa transforma a ação em **tarefa** no módulo Tarefas.
+- **Entregas** do consultor (link do arquivo e/ou conteúdo) com confirmação de recebimento; **mensagens** entre a empresa e a equipe BOUT com aviso de não lidas; **relatório** do período (para imprimir) e **histórico**.
+- Card "Consultoria BOUT" no Início, recomendações (mensagens novas, ações atrasadas), ação rápida "Pedir reunião com o consultor" e ferramenta `consultoria` na BOUT IA (sem texto de atas e mensagens).
+
 ## [0.19.1] · 02/12/2026 · BOUT Barber na visão do barbeiro
 ### Alterado
 - **Visão do barbeiro**: o barbeiro logado (usuário ligado ao profissional na Agenda) abre em "Meus atendimentos": vê os horários dele, quem está aguardando (dele ou sem barbeiro definido) e quem está atendendo agora; "Iniciar atendimento" já usa ele mesmo; "Todos os barbeiros" mostra a barbearia inteira.
