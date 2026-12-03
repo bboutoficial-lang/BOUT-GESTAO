@@ -479,6 +479,8 @@ http.createServer(async (req, res) => {
       // BOUT Inbox: webhook oficial do WhatsApp Business (Cloud API), assinado com o app secret de cada canal
       if (p === '/api/public/inbox/whatsapp') { try { return await require('./server/inbox').webhook(req, res); } catch (e) { return send(res, e.status || 500, { erro: e.status ? e.message : 'Erro interno' }); } }
       // BOUT Website: página pública da empresa e formulários (contato / orçamento)
+      // BOUT Commerce: retorno da autorização da conta do Mercado Livre (OAuth)
+      if (p.startsWith('/api/public/commerce/')) return await require('./server/commerce').publicApi(req, res, p);
       if (p.startsWith('/api/public/site/')) return await require('./server/website').publicApi(req, res, p);
       // Pagamentos: aviso do gateway (autenticado por token, sem sessão)
       if (p === '/api/billing/webhook' && req.method === 'POST') return await ONE_BILLING.webhook(req, res);

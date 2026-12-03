@@ -313,3 +313,12 @@ Todo texto clínico fica em colunas `*_enc` (AES-256-GCM, chave derivada de `APP
 |---|---|---|
 | `lv_events` | plataforma (BOUT) | Live: título, descrição, apresentador, início (Brasília), duração, plano mínimo, status (agendada, ao vivo, encerrada, cancelada), link e endereço incorporado da transmissão e da gravação, início e fim reais |
 | `lv_views` | `company_id` + pessoa | Histórico: assistiu ao vivo ou a gravação, primeira e última vez |
+
+## BOUT Commerce (migration 034)
+| Tabela | Escopo | Conteúdo |
+|---|---|---|
+| `cm_channels` | `company_id` | Canal: tipo, nome, comissão (bp), tarifa fixa por unidade, impostos (bp), prazo de repasse; Mercado Livre: conta, tokens criptografados (chave derivada de APP_KEY), status e última sincronização |
+| `cm_listings` | `company_id` | Anúncio: canal, produto do estoque, título, código no canal, preço, frete, embalagem e publicidade por venda, situação |
+| `cm_orders` | `company_id` | Pedido: número, canal, nº no canal, origem (manual, planilha, Mercado Livre), cliente, data, situação, valores da venda e custos (centavos), envio, motivo de cancelamento/devolução, baixa no estoque, conta a receber |
+| `cm_order_items` | `company_id` | Itens: anúncio, produto, título, SKU, quantidade, preço e custo unitário (custo médio no momento) |
+| `cm_oauth_states` | `company_id` | Estado temporário (15 min) da conexão com o Mercado Livre |

@@ -35,6 +35,7 @@ const CARDS = {
   health: { t: 'Clínica', ic: 'heart-pulse', size: 1, module: 'health', moduleName: 'BOUT Health', fperm: 'health.view' },
   marketing: { t: 'Marketing', ic: 'megaphone', size: 1, module: 'marketing', moduleName: 'BOUT Marketing', fperm: 'marketing.view' },
   documents: { t: 'Documentos', ic: 'file-text', size: 2, module: 'documents', moduleName: 'BOUT Documents', fperm: 'documents.view' },
+  commerce: { t: 'Vendas online', ic: 'shopping-bag', size: 1, module: 'commerce', moduleName: 'BOUT Commerce', fperm: 'commerce.view' },
   live: { t: 'Lives BOUT', ic: 'radio', size: 1, module: 'live', moduleName: 'BOUT Live', fperm: 'live.view' },
   academy: { t: 'Cursos', ic: 'graduation-cap', size: 1, module: 'academy', moduleName: 'BOUT Academy', fperm: 'academy.view' },
   website: { t: 'Página da empresa', ic: 'globe', size: 1, module: 'website', moduleName: 'BOUT Website', fperm: 'website.view' },
@@ -71,7 +72,7 @@ export default async function render({ root, app }) {
   const finOn = moduleActive('finance') && can('finance.view');
   const schOn = moduleActive('schedule') && can('schedule.view');
   const crmOn = moduleActive('crm') && can('crm.view'), stkOn = moduleActive('stock') && can('stock.view');
-  const defaults = [...(schOn ? ['appointments'] : []), ...(crmOn ? ['sales', 'conversion', 'followups'] : []), ...(finOn ? ['revenue', 'net_profit', 'payables', 'receivables', 'cash_flow'] : []), ...(stkOn ? ['stock_low'] : []), ...(moduleActive('operations') && can('operations.view') ? ['service_orders'] : []), ...(moduleActive('projects') && can('projects.view') ? ['projects'] : []), ...(moduleActive('people') && can('people.view') ? ['people'] : []), ...(moduleActive('barber') && can('barber.view') ? ['barber'] : []), ...(moduleActive('pet') && can('pet.view') ? ['pet'] : []), ...(moduleActive('restaurant') && can('restaurant.view') ? ['restaurant'] : []), ...(moduleActive('health') && can('health.view') ? ['health'] : []), ...(moduleActive('marketing') && can('marketing.view') ? ['marketing'] : []), ...(moduleActive('documents') && can('documents.view') ? ['documents'] : []), ...(moduleActive('consulting') && can('consulting.view') ? ['consulting'] : []), ...(moduleActive('inbox') && can('inbox.view') ? ['inbox'] : []), ...(moduleActive('legal') && can('legal.view') ? ['legal'] : []), ...(moduleActive('accounting') && can('accounting.view') ? ['accounting'] : []), ...(moduleActive('website') && can('website.view') ? ['website'] : []), ...DEFAULT];
+  const defaults = [...(schOn ? ['appointments'] : []), ...(crmOn ? ['sales', 'conversion', 'followups'] : []), ...(finOn ? ['revenue', 'net_profit', 'payables', 'receivables', 'cash_flow'] : []), ...(stkOn ? ['stock_low'] : []), ...(moduleActive('commerce') && can('commerce.view') ? ['commerce'] : []), ...(moduleActive('operations') && can('operations.view') ? ['service_orders'] : []), ...(moduleActive('projects') && can('projects.view') ? ['projects'] : []), ...(moduleActive('people') && can('people.view') ? ['people'] : []), ...(moduleActive('barber') && can('barber.view') ? ['barber'] : []), ...(moduleActive('pet') && can('pet.view') ? ['pet'] : []), ...(moduleActive('restaurant') && can('restaurant.view') ? ['restaurant'] : []), ...(moduleActive('health') && can('health.view') ? ['health'] : []), ...(moduleActive('marketing') && can('marketing.view') ? ['marketing'] : []), ...(moduleActive('documents') && can('documents.view') ? ['documents'] : []), ...(moduleActive('consulting') && can('consulting.view') ? ['consulting'] : []), ...(moduleActive('inbox') && can('inbox.view') ? ['inbox'] : []), ...(moduleActive('legal') && can('legal.view') ? ['legal'] : []), ...(moduleActive('accounting') && can('accounting.view') ? ['accounting'] : []), ...(moduleActive('website') && can('website.view') ? ['website'] : []), ...DEFAULT];
   const cards = () => (pref.cards && pref.cards.length ? pref.cards : defaults).filter(visible);
   const save = async () => { try { S.boot.prefs.dashboard = await put('/preferences/dashboard', { cards: pref.cards || [], preset: pref.preset }); } catch (e) { toastError(e); } };
   const hour = new Date().getHours();
@@ -165,6 +166,10 @@ export default async function render({ root, app }) {
           <div class="chips" style="margin-bottom:8px"><span class="badge neutral">${K.drafts} rascunho${K.drafts === 1 ? '' : 's'}</span><span class="badge warning">${K.awaiting} aguardando assinatura</span></div>
           ${K.soon.length ? `<div class="list">${K.soon.map(d => `<a href="#/documentos?id=${d.id}"><span class="t1">nº ${d.number} · ${esc(d.title)}</span><span class="hint">${esc(d.kind_label)}</span><b class="num">${br(d.due_date)}</b></a>`).join('')}</div>` : empty('file-text', 'Nenhum prazo nos próximos 30 dias')}`;
       }
+      case 'commerce': {
+        const K = D.commerce, m = K.month;
+        return kpi(c, `<span class="num">${brl(m.profit_cents)}</span>`, `<span>lucro no mês · ${m.orders} pedido(s)${m.margin_bp !== null ? ` · margem ${(m.margin_bp / 100).toLocaleString('pt-BR', { maximumFractionDigits: 1 })}%` : ''}${K.to_ship ? ` · <a href="#/vendas-online?aba=pedidos">${K.to_ship} para enviar</a>` : ''}${K.stock_pending ? ` · <span class="dn">${K.stock_pending} sem baixa no estoque</span>` : ''}</span>`);
+      }
       case 'live': {
         const K = D.live, dt = x => `${x.slice(8, 10)}/${x.slice(5, 7)} às ${x.slice(11, 16)}`;
         if (K.live) return kpi(c, '<span class="badge destructive">AO VIVO</span>', `<span><a href="#/live?id=${K.live.id}">${esc(K.live.title)}</a></span>`);
@@ -242,9 +247,15 @@ export default async function render({ root, app }) {
     const box = $('#dash', root);
     if (!list.length) { box.innerHTML = empty('layout-dashboard', 'Seu dashboard está vazio', 'Adicione cards para acompanhar seus indicadores.', '<button class="btn primary" id="add2">Adicionar card</button>'); $('#add2', root).onclick = library; return; }
     box.className = 'dash' + (editing ? ' editing' : '');
+    // Sem buracos na grade: com número ímpar de cards grandes, o último ocupa a largura toda; os cards pequenos que
+    // sobram na última linha (fora de grupos de 4) se alargam para completar a linha.
+    const small = list.filter(id => CARDS[id].size !== 2), big = list.filter(id => CARDS[id].size === 2), fit = {};
+    if (big.length % 2) fit[big[big.length - 1]] = 'w4';
+    const r = small.length % 4, tail = r ? small.slice(-r) : [];
+    if (r === 1) fit[tail[0]] = 'fill4'; else if (r === 2) tail.forEach(id => { fit[id] = 'fill2'; }); else if (r === 3) fit[tail[2]] = 'fill2';
     box.innerHTML = list.map((id, i) => {
       const c = CARDS[id];
-      return `<section class="card dcard ${c.size === 2 ? 'w2' : ''} ${c.size === 1 && !c.locked ? 'kpi' : ''} ${c.locked ? 'locked kpi' : ''}" data-id="${id}">
+      return `<section class="card dcard ${c.size === 2 ? 'w2' : ''} ${fit[id] || ''} ${c.size === 1 && !c.locked ? 'kpi' : ''} ${c.locked ? 'locked kpi' : ''}" data-id="${id}">
         <div class="tools"><button class="icon-btn" data-mv="${i}|-1" aria-label="Mover para trás">${icon('chevron-left')}</button><button class="icon-btn" data-mv="${i}|1" aria-label="Mover para frente">${icon('chevron-right')}</button><button class="icon-btn" data-rm="${id}" aria-label="Remover card">${icon('x')}</button></div>
         ${body(id)}</section>`;
     }).join('');

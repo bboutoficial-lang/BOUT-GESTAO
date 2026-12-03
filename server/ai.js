@@ -305,6 +305,18 @@ const TOOLS = [
     description: 'Lives da BOUT (BOUT Live): se há uma live no ar agora e a próxima live agendada (título, data e hora, apresentador).',
     input_schema: { type: 'object', properties: {} },
     run(ctx) { const s = require('./live').summary(ctx); return { ao_vivo_agora: s.live && { titulo: s.live.title }, proxima: s.next && { titulo: s.next.title, quando: s.next.starts_at, apresentador: s.next.host } }; } },
+  { name: 'vendas_online', perm: 'commerce.view',
+    description: 'Vendas online e marketplaces (BOUT Commerce), valores em centavos e margens em centésimos de %: pedidos, faturamento, lucro real, margem, ticket médio, custos (comissões, taxas, fretes, impostos, embalagem, publicidade, custo dos produtos), cancelamentos, devoluções, resultado por canal e ranking de produtos. Padrão: últimos 30 dias.',
+    input_schema: { type: 'object', properties: { de: { type: 'string', description: 'AAAA-MM-DD' }, ate: { type: 'string', description: 'AAAA-MM-DD' } } },
+    run(ctx, i) {
+      const t = new Date(Date.now() - 3 * 36e5).toISOString().slice(0, 10), ok = v => /^\d{4}-\d{2}-\d{2}$/.test(v || '');
+      const ate = ok(i.ate) ? i.ate : t, de = ok(i.de) ? i.de : new Date(Date.parse(ate + 'T00:00:00Z') - 29 * 864e5).toISOString().slice(0, 10);
+      const r = require('./commerce').report(ctx, de, ate), s = require('./commerce').summary(ctx);
+      return { de, ate, pedidos: r.orders, faturamento_centavos: r.revenue_cents, lucro_centavos: r.profit_cents, margem_bp: r.margin_bp, ticket_medio_centavos: r.ticket_cents, custos_centavos: r.costs,
+        cancelados: r.canceled, devolvidos: r.returned, por_canal: r.by_channel.map(c => ({ canal: c.name, pedidos: c.orders, faturamento_centavos: c.revenue_cents, lucro_centavos: c.profit_cents, margem_bp: c.margin_bp })),
+        mais_vendidos: r.ranking.slice(0, 10).map(p => ({ produto: p.name, qtd: p.qty, faturamento_centavos: p.revenue_cents, lucro_centavos: p.profit_cents, margem_bp: p.margin_bp })),
+        piores_margens: r.worst_margin.map(p => ({ produto: p.name, margem_bp: p.margin_bp })), agora: { pedidos_para_enviar: s.to_ship, aguardando_pagamento: s.pending_payment, sem_baixa_no_estoque: s.stock_pending } };
+    } },
   { name: 'vendas_pdv', perm: 'pdv.manage',
     description: 'Vendas no balcão (BOUT PDV), valores em centavos e quantidades em milésimos: total vendido, número de vendas, ticket médio, descontos, devoluções, vendas por forma de pagamento, por vendedor (com comissão), por dia e produtos mais vendidos no período (padrão: mês atual).',
     input_schema: { type: 'object', properties: { de: { type: 'string', description: 'AAAA-MM-DD' }, ate: { type: 'string', description: 'AAAA-MM-DD' } } },
@@ -323,7 +335,7 @@ const TOOLS = [
     input_schema: { type: 'object', properties: { expressao: { type: 'string', description: 'Ex.: (1500-900)/1500*100' } }, required: ['expressao'] },
     run(ctx, i) { return { expressao: i.expressao, resultado: calc(i.expressao) }; } },
 ];
-const MODULE_OF = { 'customers.view': 'customers', 'tasks.view': 'tasks', 'my_day.view': 'my_day', 'finance.view': 'finance', 'schedule.view': 'schedule', 'crm.view': 'crm', 'stock.view': 'stock', 'pdv.manage': 'pdv', 'operations.view': 'operations', 'projects.view': 'projects', 'people.view': 'people', 'pet.view': 'pet', 'barber.view': 'barber', 'restaurant.view': 'restaurant', 'health.finance': 'health', 'marketing.view': 'marketing', 'consulting.view': 'consulting', 'documents.view': 'documents', 'inbox.view': 'inbox', 'legal.view': 'legal', 'accounting.view': 'accounting', 'website.view': 'website', 'academy.view': 'academy', 'live.view': 'live' };
+const MODULE_OF = { 'customers.view': 'customers', 'tasks.view': 'tasks', 'my_day.view': 'my_day', 'finance.view': 'finance', 'schedule.view': 'schedule', 'crm.view': 'crm', 'stock.view': 'stock', 'pdv.manage': 'pdv', 'operations.view': 'operations', 'projects.view': 'projects', 'people.view': 'people', 'pet.view': 'pet', 'barber.view': 'barber', 'restaurant.view': 'restaurant', 'health.finance': 'health', 'marketing.view': 'marketing', 'consulting.view': 'consulting', 'documents.view': 'documents', 'inbox.view': 'inbox', 'legal.view': 'legal', 'accounting.view': 'accounting', 'website.view': 'website', 'academy.view': 'academy', 'live.view': 'live', 'commerce.view': 'commerce' };
 const toolsFor = ctx => TOOLS.filter(t => !t.perm || (can(ctx, t.perm) && ctx.modules.active.has(MODULE_OF[t.perm])));
 
 function systemPrompt(ctx, tools) {

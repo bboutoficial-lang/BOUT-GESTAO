@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.31.0] · 03/12/2026 · BOUT Commerce
+### Adicionado
+- Módulo **BOUT Commerce** (`#/vendas-online`, plano GROWTH, depende do BOUT Stock). Migration `034_commerce`; permissões `commerce.view` (gestor, comercial, estoquista, marketing), `commerce.manage` (gestor, estoquista) e `commerce.settings` (dono e administrador).
+- Canais de venda (Mercado Livre, Shopee, Amazon, TikTok Shop, loja própria, outro) com comissão, tarifa fixa por unidade, impostos e prazo de repasse.
+- Anúncios ligados aos produtos do estoque com preço, frete, embalagem e publicidade por venda, e lucro/margem por anúncio.
+- Pedidos com comissão, tarifas, fretes, impostos, embalagem, publicidade e custo médio do produto: lucro e margem reais por venda. Expedição (transportadora e rastreio), entrega, cancelamento e devolução com motivo e volta ao estoque.
+- Baixa no estoque ao pagar (sem saldo, o pedido manual é recusado; nos importados/sincronizados a baixa fica pendente com aviso e botão) e repasse líquido a receber no BOUT Finance (cancelado sozinho se o pedido for cancelado antes do recebimento).
+- Importação de pedidos por planilha CSV (modelo para baixar), sem duplicar; lançar repasses no Financeiro é opcional.
+- Calculadora de preço (preço sugerido para a margem desejada e ponto de equilíbrio) e relatórios: faturamento, lucro, margem, custos por tipo, por canal, cancelamentos/devoluções e ranking de produtos (exporta CSV).
+- Mercado Livre: conexão oficial da conta do vendedor (OAuth), tokens criptografados, sincronização de pedidos a cada hora e sob demanda, uma conta por empresa. Só funciona depois que a BOUT configurar `ML_CLIENT_ID` e `ML_CLIENT_SECRET`; até lá a tela avisa e nada é simulado.
+- Card "Vendas online" no Início, recomendações (pedidos para enviar, sem baixa no estoque), ação rápida "Lançar pedido online" e ferramenta `vendas_online` na BOUT IA.
+### Alterado
+- Início: com número ímpar de cards grandes, o último ocupa a largura toda; cards pequenos que sobram completam a linha (sem buracos).
+
 ## [0.30.0] · 03/12/2026 · BOUT Live
 ### Adicionado
 - Módulo **BOUT Live** (`#/live`, plano GROWTH). Migration `033_live`; permissão `live.view` (todas as funções).

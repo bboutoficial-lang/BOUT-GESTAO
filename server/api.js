@@ -631,7 +631,7 @@ on('POST', '/notifications/read', async (ctx, req) => {
 
 /* ================= dashboard ================= */
 const CARD_IDS = ['customers_total', 'customers_new', 'tasks_open', 'tasks_overdue', 'tasks_done', 'customers_chart', 'tasks_priority', 'tasks_upcoming', 'recommendations',
-  'revenue', 'net_profit', 'margin', 'cash_flow', 'sales', 'goals', 'conversion', 'payables', 'receivables', 'appointments', 'followups', 'kpis', 'stock_low', 'service_orders', 'projects', 'people', 'pet', 'restaurant', 'health', 'marketing', 'barber', 'consulting', 'documents', 'inbox', 'legal', 'accounting', 'website', 'academy', 'live'];
+  'revenue', 'net_profit', 'margin', 'cash_flow', 'sales', 'goals', 'conversion', 'payables', 'receivables', 'appointments', 'followups', 'kpis', 'stock_low', 'service_orders', 'projects', 'people', 'pet', 'restaurant', 'health', 'marketing', 'barber', 'consulting', 'documents', 'inbox', 'legal', 'accounting', 'website', 'academy', 'live', 'commerce'];
 
 function period(q) {
   const parse = v => (/^\d{4}-\d{2}-\d{2}$/.test(v || '') ? v : null);
@@ -698,6 +698,7 @@ on('GET', '/dashboard', (ctx, req) => {
   if (can(ctx, 'website.view')) out.data.website = require('./website').summary(ctx);
   if (can(ctx, 'academy.view')) out.data.academy = require('./academy').summary(ctx);
   if (can(ctx, 'live.view')) out.data.live = require('./live').summary(ctx);
+  if (can(ctx, 'commerce.view')) out.data.commerce = require('./commerce').summary(ctx);
   if (can(ctx, 'projects.view')) out.data.projects = require('./projects').dashboardData(ctx);
   if (can(ctx, 'operations.view')) out.data.operations = require('./operations').dashboardData(ctx);
   if (can(ctx, 'crm.view')) out.data.crm = require('./crm').dashboardData(ctx, P.from, P.to);
@@ -721,6 +722,9 @@ on('GET', '/dashboard', (ctx, req) => {
   if (dhl && dhl.returns_late) rec.push({ tone: 'warning', title: `${dhl.returns_late} retorno${dhl.returns_late > 1 ? 's' : ''} de paciente atrasado${dhl.returns_late > 1 ? 's' : ''}`, body: 'Entre em contato e agende.', link: '#/saude?aba=retornos' });
   const ddc = out.data.documents;
   if (ddc && ddc.late) rec.push({ tone: 'warning', title: `${ddc.late} documento${ddc.late > 1 ? 's' : ''} com prazo vencido`, body: 'Renove, assine ou cancele para manter os documentos em dia.', link: '#/documentos?prazo=late' });
+  const dcm = out.data.commerce;
+  if (dcm && dcm.to_ship) rec.push({ tone: 'warning', title: `${dcm.to_ship} pedido(s) online para enviar`, body: 'Pedidos pagos aguardando expedição.', link: '#/vendas-online?aba=pedidos' });
+  if (dcm && dcm.stock_pending) rec.push({ tone: 'warning', title: `${dcm.stock_pending} pedido(s) online sem baixa no estoque`, body: 'Faltou saldo ou o item não está ligado a um produto.', link: '#/vendas-online?aba=pedidos' });
   const dlv = out.data.live;
   if (dlv && dlv.live) rec.push({ tone: 'warning', title: `Ao vivo agora: ${dlv.live.title}`, body: 'A live da BOUT está no ar. Entre para assistir.', link: '#/live?id=' + dlv.live.id });
   const dws = out.data.website;
@@ -821,6 +825,7 @@ require('./accounting').register(on);
 require('./website').register(on);
 require('./academy').register(on);
 require('./live').register(on);
+require('./commerce').register(on);
 
 /* ================= despacho ================= */
 async function handle(req, res, p) {

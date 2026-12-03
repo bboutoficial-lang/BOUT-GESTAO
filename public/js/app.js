@@ -20,6 +20,7 @@ export const ROUTES = [
   { path: 'saude', title: 'Clínica', icon: 'heart-pulse', module: 'health', perm: 'health.view', load: () => import('./pages/saude.js') },
   { path: 'marketing', title: 'Marketing', icon: 'megaphone', module: 'marketing', perm: 'marketing.view', load: () => import('./pages/marketing.js') },
   { path: 'os', title: 'Ordens de serviço', icon: 'wrench', module: 'operations', perm: 'operations.view', load: () => import('./pages/os.js') },
+  { path: 'vendas-online', title: 'Vendas online', icon: 'shopping-bag', module: 'commerce', perm: 'commerce.view', load: () => import('./pages/vendas-online.js') },
   { path: 'estoque', title: 'Estoque', icon: 'package', module: 'stock', perm: 'stock.view', load: () => import('./pages/estoque.js') },
   { path: 'financeiro', title: 'Financeiro', icon: 'wallet', module: 'finance', perm: 'finance.view', load: () => import('./pages/financeiro.js') },
   { path: 'atendimento', title: 'Atendimento', icon: 'inbox', module: 'inbox', perm: 'inbox.view', load: () => import('./pages/atendimento.js') },
@@ -43,7 +44,7 @@ export const ROUTES = [
   { path: 'live-bout', title: 'Lives BOUT (agenda)', icon: 'radio', admin: true, load: () => import('./pages/live.js') },
   { path: 'consultoria-bout', title: 'Consultoria BOUT', icon: 'handshake', admin: true, load: () => import('./pages/consultoria.js') },
 ];
-const MAIN_NAV = ['inicio', 'meu-dia', 'atendimento', 'agenda', 'clientes', 'crm', 'tarefas', 'projetos', 'marketing', 'site', 'os', 'saude', 'barbearia', 'pet', 'restaurante', 'pessoas', 'pdv', 'estoque', 'financeiro', 'relatorios', 'automacoes', 'documentos', 'juridico', 'contabil', 'consultoria', 'academia', 'live', 'ia'];
+const MAIN_NAV = ['inicio', 'meu-dia', 'atendimento', 'agenda', 'clientes', 'crm', 'tarefas', 'projetos', 'marketing', 'site', 'os', 'saude', 'barbearia', 'pet', 'restaurante', 'pessoas', 'pdv', 'vendas-online', 'estoque', 'financeiro', 'relatorios', 'automacoes', 'documentos', 'juridico', 'contabil', 'consultoria', 'academia', 'live', 'ia'];
 
 export const S = { boot: null };
 let root, cleanup = null, renderSeq = 0;
@@ -354,6 +355,7 @@ function quickActions() {
   if (moduleActive('pet') && can('pet.manage')) L.push({ k: 'pet', t: 'Novo atendimento pet', ic: 'paw-print', run: () => { location.hash = '#/pet?novo=1'; } });
   if (moduleActive('restaurant') && can('restaurant.order')) L.push({ k: 'rst', t: 'Nova comanda', ic: 'utensils', run: () => { location.hash = '#/restaurante?nova=1'; } });
   if (moduleActive('operations') && can('operations.manage')) L.push({ k: 'os', t: 'Nova ordem de serviço', ic: 'wrench', run: async () => (await import('./pages/os.js')).openNewOrder(API) });
+  if (moduleActive('commerce') && can('commerce.manage')) L.push({ k: 'cmo', t: 'Lançar pedido online', ic: 'shopping-bag', run: () => { location.hash = '#/vendas-online?novo=1'; } });
   if (moduleActive('stock') && can('stock.manage')) L.push({ k: 'product', t: 'Cadastrar produto', ic: 'package', run: async () => (await import('./pages/estoque.js')).openProductForm(API) });
   if (moduleActive('crm') && can('crm.manage')) L.push({ k: 'deal', t: 'Nova negociação', ic: 'kanban', run: async () => (await import('./pages/crm.js')).openDealForm(API, {}) });
   if (moduleActive('schedule') && can('schedule.manage')) L.push({ k: 'appt', t: 'Novo agendamento', ic: 'calendar', run: async () => (await import('./pages/agenda.js')).openApptForm(API, {}) });
