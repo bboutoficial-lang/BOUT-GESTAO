@@ -35,6 +35,7 @@ const CARDS = {
   health: { t: 'Clínica', ic: 'heart-pulse', size: 1, module: 'health', moduleName: 'BOUT Health', fperm: 'health.view' },
   marketing: { t: 'Marketing', ic: 'megaphone', size: 1, module: 'marketing', moduleName: 'BOUT Marketing', fperm: 'marketing.view' },
   documents: { t: 'Documentos', ic: 'file-text', size: 2, module: 'documents', moduleName: 'BOUT Documents', fperm: 'documents.view' },
+  accounting: { t: 'Contabilidade', ic: 'calculator', size: 1, module: 'accounting', moduleName: 'BOUT Accounting', fperm: 'accounting.view' },
   legal: { t: 'Jurídico', ic: 'scale', size: 1, module: 'legal', moduleName: 'BOUT Legal', fperm: 'legal.view' },
   inbox: { t: 'Atendimento', ic: 'inbox', size: 1, module: 'inbox', moduleName: 'BOUT Inbox', fperm: 'inbox.view' },
   consulting: { t: 'Consultoria BOUT', ic: 'handshake', size: 1, module: 'consulting', moduleName: 'BOUT Consulting', fperm: 'consulting.view' },
@@ -67,7 +68,7 @@ export default async function render({ root, app }) {
   const finOn = moduleActive('finance') && can('finance.view');
   const schOn = moduleActive('schedule') && can('schedule.view');
   const crmOn = moduleActive('crm') && can('crm.view'), stkOn = moduleActive('stock') && can('stock.view');
-  const defaults = [...(schOn ? ['appointments'] : []), ...(crmOn ? ['sales', 'conversion', 'followups'] : []), ...(finOn ? ['revenue', 'net_profit', 'payables', 'receivables', 'cash_flow'] : []), ...(stkOn ? ['stock_low'] : []), ...(moduleActive('operations') && can('operations.view') ? ['service_orders'] : []), ...(moduleActive('projects') && can('projects.view') ? ['projects'] : []), ...(moduleActive('people') && can('people.view') ? ['people'] : []), ...(moduleActive('barber') && can('barber.view') ? ['barber'] : []), ...(moduleActive('pet') && can('pet.view') ? ['pet'] : []), ...(moduleActive('restaurant') && can('restaurant.view') ? ['restaurant'] : []), ...(moduleActive('health') && can('health.view') ? ['health'] : []), ...(moduleActive('marketing') && can('marketing.view') ? ['marketing'] : []), ...(moduleActive('documents') && can('documents.view') ? ['documents'] : []), ...(moduleActive('consulting') && can('consulting.view') ? ['consulting'] : []), ...(moduleActive('inbox') && can('inbox.view') ? ['inbox'] : []), ...(moduleActive('legal') && can('legal.view') ? ['legal'] : []), ...DEFAULT];
+  const defaults = [...(schOn ? ['appointments'] : []), ...(crmOn ? ['sales', 'conversion', 'followups'] : []), ...(finOn ? ['revenue', 'net_profit', 'payables', 'receivables', 'cash_flow'] : []), ...(stkOn ? ['stock_low'] : []), ...(moduleActive('operations') && can('operations.view') ? ['service_orders'] : []), ...(moduleActive('projects') && can('projects.view') ? ['projects'] : []), ...(moduleActive('people') && can('people.view') ? ['people'] : []), ...(moduleActive('barber') && can('barber.view') ? ['barber'] : []), ...(moduleActive('pet') && can('pet.view') ? ['pet'] : []), ...(moduleActive('restaurant') && can('restaurant.view') ? ['restaurant'] : []), ...(moduleActive('health') && can('health.view') ? ['health'] : []), ...(moduleActive('marketing') && can('marketing.view') ? ['marketing'] : []), ...(moduleActive('documents') && can('documents.view') ? ['documents'] : []), ...(moduleActive('consulting') && can('consulting.view') ? ['consulting'] : []), ...(moduleActive('inbox') && can('inbox.view') ? ['inbox'] : []), ...(moduleActive('legal') && can('legal.view') ? ['legal'] : []), ...(moduleActive('accounting') && can('accounting.view') ? ['accounting'] : []), ...DEFAULT];
   const cards = () => (pref.cards && pref.cards.length ? pref.cards : defaults).filter(visible);
   const save = async () => { try { S.boot.prefs.dashboard = await put('/preferences/dashboard', { cards: pref.cards || [], preset: pref.preset }); } catch (e) { toastError(e); } };
   const hour = new Date().getHours();
@@ -160,6 +161,11 @@ export default async function render({ root, app }) {
         return `<div class="card-h">${icon(c.ic)}<h3>${esc(c.t)}</h3>${K.late ? `<span class="badge destructive">${K.late} vencido${K.late > 1 ? 's' : ''}</span>` : ''}<a class="hint" href="#/documentos">ver todos</a></div>
           <div class="chips" style="margin-bottom:8px"><span class="badge neutral">${K.drafts} rascunho${K.drafts === 1 ? '' : 's'}</span><span class="badge warning">${K.awaiting} aguardando assinatura</span></div>
           ${K.soon.length ? `<div class="list">${K.soon.map(d => `<a href="#/documentos?id=${d.id}"><span class="t1">nº ${d.number} · ${esc(d.title)}</span><span class="hint">${esc(d.kind_label)}</span><b class="num">${br(d.due_date)}</b></a>`).join('')}</div>` : empty('file-text', 'Nenhum prazo nos próximos 30 dias')}`;
+      }
+      case 'accounting': {
+        const K = D.accounting;
+        if (!K.linked) return kpi(c, '<span>—</span>', `<span>${K.proposals ? '<a href="#/contabil">proposta de contador para decidir</a>' : '<a href="#/contabil">conecte ou contrate um contador</a>'}</span>`);
+        return kpi(c, `<span class="num">${K.guides_pending}</span>`, `<span>guia(s) para pagar${K.guides_overdue ? ` · <span class="dn">${K.guides_overdue} vencida(s)</span>` : ''}${K.next ? ` · próxima obrigação ${K.next.due_date.slice(8, 10)}/${K.next.due_date.slice(5, 7)}` : ''}${K.unread ? ` · ${K.unread} mensagem(ns)` : ''}${K.tickets_open ? ` · ${K.tickets_open} solicitação(ões) aberta(s)` : ''}</span>`);
       }
       case 'legal': {
         const K = D.legal, n = K.next, dt = x => x.length > 10 ? `${x.slice(8, 10)}/${x.slice(5, 7)} às ${x.slice(11, 16)}` : `${x.slice(8, 10)}/${x.slice(5, 7)}`;

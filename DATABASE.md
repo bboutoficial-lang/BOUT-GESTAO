@@ -280,3 +280,14 @@ Todo texto clínico fica em colunas `*_enc` (AES-256-GCM, chave derivada de `APP
 | `lgl_messages` | `company_id` | Mensagens privadas e eventos do histórico (texto criptografado), de quem (empresa/profissional), leitura |
 | `lgl_files` | `company_id` | Arquivos do caso (até 3 MB, conteúdo criptografado) |
 | `lgl_request_docs` | `company_id` | Documentos do BOUT Documents vinculados ao caso |
+
+## BOUT Accounting (migration 030)
+| Tabela | Escopo | Conteúdo |
+|---|---|---|
+| `acc_professionals` | plataforma | Contadores da rede BOUT: conta, nome, CRC (número + UF, único), escritório, apresentação, ativo |
+| `acc_links` | `company_id` | Vínculo empresa ↔ contador: origem (convite/rede), status (pendente, ativo, recusado, encerrado), honorário mensal informado, início e fim (um pendente/ativo por empresa) |
+| `acc_hires` / `acc_proposals` | `company_id` | Pedido de contador pela rede (regime, funcionários) e propostas (escopo, honorário mensal, condições, decisão) |
+| `acc_files` | `company_id` | Documentos da empresa, documentos fiscais, guias (vencimento, valor, paga, lançamento no Finance) e relatórios, conteúdo criptografado, por vínculo |
+| `acc_obligations` | `company_id` | Calendário de obrigações: esfera, vencimento, mensal, status |
+| `acc_tickets` | `company_id` | Solicitações numeradas com resposta do contador |
+| `acc_messages` | `company_id` | Mensagens privadas e histórico (criptografados), por vínculo |

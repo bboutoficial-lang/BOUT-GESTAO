@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.27.0] · 03/12/2026 · BOUT Accounting
+### Adicionado
+- Módulo **BOUT Accounting** (`#/contabil`, plano ENTERPRISE, depende do BOUT Documents). Migration `030_accounting`; permissões `accounting.view` e `accounting.manage` (gestor vê; perfil Financeiro vê e envia).
+- Duas formas de ter contador: **Conectar o meu contador** (convite pelo e-mail da conta BOUT de um contador da rede; ele aceita) e **Contratar pela rede BOUT** (pedido com regime e funcionários → equipe BOUT encaminha → proposta com honorário mensal → aceite explícito). O BOUT não cobra: o honorário é pago direto ao contador.
+- Central com o contador: documentos da empresa e documentos fiscais por competência, relatórios do contador, **guias** com vencimento e valor (marcar como paga ou **lançar em Contas a pagar** do BOUT Finance), **calendário de obrigações** (mensais se renovam ao serem cumpridas), **solicitações** com resposta, **mensagens privadas** e histórico.
+- Arquivos e mensagens criptografados; o contador só vê o que foi trocado no vínculo dele. Encerrar o vínculo é simples (empresa ou contador), e a empresa mantém tudo.
+- Área do contador (`#/contabil-pro`): clientes, convites, pedidos de proposta; equipe BOUT encaminha pedidos e cadastra contadores (conta BOUT + CRC/UF).
+- Card "Contabilidade" no Início, recomendações (proposta, guias vencidas, obrigações em 7 dias), ação rápida e ferramenta `contabilidade` na BOUT IA (só contagens).
+
 ## [0.26.0] · 03/12/2026 · BOUT Legal
 ### Adicionado
 - Módulo **BOUT Legal** (`#/juridico`, plano ENTERPRISE, depende do BOUT Documents). Migration `029_legal`; permissões `legal.view` e `legal.manage` (só dono e administrador por padrão, por ser assunto sigiloso).
