@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.30.0] · 03/12/2026 · BOUT Live
+### Adicionado
+- Módulo **BOUT Live** (`#/live`, plano GROWTH). Migration `033_live`; permissão `live.view` (todas as funções).
+- Agenda da equipe BOUT em `#/live-bout`: agendar (data, duração, apresentador, plano mínimo), colar o link da transmissão do YouTube ou Vimeo, **Iniciar ao vivo**, encerrar, cancelar e publicar a gravação.
+- "Ao vivo" (indicador vermelho no menu, no Início e na página) só depois do início manual com link de transmissão; uma live esquecida aberta expira sozinha (início + duração + 2 h). Nada é simulado pelo horário.
+- Avisos no sino para quem tem acesso (módulo ativo, plano suficiente e `live.view`): live agendada, ao vivo agora, cancelada e gravação disponível.
+- Transmissão e gravação incorporadas no app; plano menor vê a live bloqueada, sem o link. Histórico do que cada pessoa assistiu (ao vivo ou gravação).
+- Card "Lives BOUT" no Início, recomendação quando há live no ar e ferramenta `lives` na BOUT IA.
+
 ## [0.29.0] · 03/12/2026 · BOUT Academy
 ### Adicionado
 - Módulo **BOUT Academy** (`#/academia`, plano START). Migration `032_academy`; permissões `academy.view` (todas as funções) e `academy.manage` (dono, administrador e gestor).

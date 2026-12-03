@@ -307,3 +307,9 @@ Todo texto clínico fica em colunas `*_enc` (AES-256-GCM, chave derivada de `APP
 | `aca_tracks` / `aca_track_courses` | `owner_company_id` | Trilhas e a ordem dos cursos |
 | `aca_progress` / `aca_enrollments` | `company_id` + pessoa | Aulas concluídas; início, última aula, último acesso e conclusão do curso |
 | `aca_favorites` / `aca_reviews` | `company_id` + pessoa | Favoritos; avaliação (1 a 5) e comentário, uma por pessoa e curso |
+
+## BOUT Live (migration 033)
+| Tabela | Escopo | Conteúdo |
+|---|---|---|
+| `lv_events` | plataforma (BOUT) | Live: título, descrição, apresentador, início (Brasília), duração, plano mínimo, status (agendada, ao vivo, encerrada, cancelada), link e endereço incorporado da transmissão e da gravação, início e fim reais |
+| `lv_views` | `company_id` + pessoa | Histórico: assistiu ao vivo ou a gravação, primeira e última vez |

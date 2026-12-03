@@ -39,9 +39,11 @@ export const ROUTES = [
   { path: 'site', title: 'Página da empresa', icon: 'globe', module: 'website', perm: 'website.view', load: () => import('./pages/website.js') },
   { path: 'academia', title: 'Cursos', icon: 'graduation-cap', module: 'academy', perm: 'academy.view', load: () => import('./pages/academia.js') },
   { path: 'academia-bout', title: 'Cursos BOUT (catálogo)', icon: 'graduation-cap', admin: true, load: () => import('./pages/academia.js') },
+  { path: 'live', title: 'Lives', icon: 'radio', module: 'live', perm: 'live.view', load: () => import('./pages/live.js') },
+  { path: 'live-bout', title: 'Lives BOUT (agenda)', icon: 'radio', admin: true, load: () => import('./pages/live.js') },
   { path: 'consultoria-bout', title: 'Consultoria BOUT', icon: 'handshake', admin: true, load: () => import('./pages/consultoria.js') },
 ];
-const MAIN_NAV = ['inicio', 'meu-dia', 'atendimento', 'agenda', 'clientes', 'crm', 'tarefas', 'projetos', 'marketing', 'site', 'os', 'saude', 'barbearia', 'pet', 'restaurante', 'pessoas', 'pdv', 'estoque', 'financeiro', 'relatorios', 'automacoes', 'documentos', 'juridico', 'contabil', 'consultoria', 'academia', 'ia'];
+const MAIN_NAV = ['inicio', 'meu-dia', 'atendimento', 'agenda', 'clientes', 'crm', 'tarefas', 'projetos', 'marketing', 'site', 'os', 'saude', 'barbearia', 'pet', 'restaurante', 'pessoas', 'pdv', 'estoque', 'financeiro', 'relatorios', 'automacoes', 'documentos', 'juridico', 'contabil', 'consultoria', 'academia', 'live', 'ia'];
 
 export const S = { boot: null };
 let root, cleanup = null, renderSeq = 0;
@@ -130,7 +132,7 @@ export function renderShell() {
   const name = br.displayName || b.company.name;
   const logo = br.logo ? `<img src="${esc(br.logo)}" alt="">` : br.icon ? `<img src="${esc(br.icon)}" alt="">` : BOUT_MARK;
   const nav = orderedNav(), favs = p.favorites.map(routeBy).filter(r => r && routeOk(r));
-  const item = (r, opts = {}) => `<a class="nav-item" href="#/${r.path}" data-path="${r.path}" title="${esc(label(r))}">${icon(r.icon)}<span class="nl">${esc(label(r))}</span>${opts.fav !== false
+  const item = (r, opts = {}) => `<a class="nav-item" href="#/${r.path}" data-path="${r.path}" title="${esc(label(r))}">${icon(r.icon)}<span class="nl">${esc(label(r))}</span>${r.path === 'live' && b.liveNow ? '<span class="badge destructive" style="margin-left:auto">AO VIVO</span>' : ''}${opts.fav !== false
     ? `<button class="fav ${p.favorites.includes(r.path) ? 'on' : ''}" data-fav="${r.path}" aria-label="${p.favorites.includes(r.path) ? 'Remover dos favoritos' : 'Adicionar aos favoritos'}">${icon('star')}</button>
        <span class="mv"><button data-mv="${r.path}|-1" aria-label="Mover para cima">${icon('chevron-up')}</button><button data-mv="${r.path}|1" aria-label="Mover para baixo">${icon('chevron-down')}</button></span>` : ''}</a>`;
   const showMfaBanner = b.company.requireMfaAdmins && ['owner', 'admin'].includes(b.role.key) && !b.user.mfa;
@@ -145,7 +147,7 @@ export function renderShell() {
         <div class="sb-sec">Menu</div>${nav.map(r => item(r)).join('') || '<p class="hint" style="padding:0 10px">Nenhum módulo liberado para você.</p>'}
       </nav>
       <div class="sb-foot">
-        ${['modulos', 'configuracoes', 'ajuda', 'admin', 'consultoria-bout', 'juridico-pro', 'contabil-pro', 'academia-bout'].map(routeBy).filter(routeOk).map(r => item(r, { fav: false })).join('')}
+        ${['modulos', 'configuracoes', 'ajuda', 'admin', 'consultoria-bout', 'juridico-pro', 'contabil-pro', 'academia-bout', 'live-bout'].map(routeBy).filter(routeOk).map(r => item(r, { fav: false })).join('')}
         <button class="nav-item btnlike" id="orgBtn" title="Organizar menu">${icon('sliders')}<span class="nl">Organizar menu</span></button>
         <div class="pw">${BOUT_MARK}<span>Powered by BOUT</span></div>
       </div>

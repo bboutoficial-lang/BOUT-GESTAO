@@ -55,6 +55,7 @@ Atualizado em 02/12/2026 (etapa 2 + ajuste do primeiro acesso).
 - [x] **BOUT Accounting** (03/12/2026): conectar o próprio contador ou contratar da rede BOUT (proposta mensal com aceite, sem cobrança), documentos e documentos fiscais, guias com lançamento em contas a pagar, calendário de obrigações recorrente, solicitações, relatórios, mensagens e arquivos criptografados, encerrar vínculo. v0.27.0
 - [x] **BOUT Website** (03/12/2026): página pública sem programação (`/site/<endereço>`) com serviços, catálogo, horários, contatos, WhatsApp, contato, orçamento e agendamento; rascunho, prévia e publicação; leads no CRM com autorização do visitante; domínio próprio anotado (ativação futura). v0.28.0
 - [x] **BOUT Academy** (03/12/2026): cursos BOUT por plano e treinamentos internos, videoaulas YouTube/Vimeo, trilhas, materiais, progresso, histórico, favoritos, avaliações e acompanhamento da equipe. v0.29.0
+- [x] **BOUT Live** (03/12/2026): agenda de lives da BOUT por plano, ao vivo só com início manual e link real (expira sozinho), avisos aos assinantes, transmissão e gravações incorporadas, histórico. v0.30.0
 - [x] Rotinas automáticas: conciliação, mensalidades, fim de assinatura, lembretes, avisos de tarefas, backup diário, limpeza; deploy automático e `/healthz`
 
 \* Dependem de `RESEND_API_KEY` e `MAIL_FROM`. Sem isso, a tela informa que o envio não está configurado e os convites geram link para copiar.
