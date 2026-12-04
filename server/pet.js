@@ -100,7 +100,8 @@ function register(on) {
       users: D.all("SELECT u.id, u.name FROM memberships m JOIN users u ON u.id=m.user_id WHERE m.company_id=? AND m.status='active' ORDER BY u.name COLLATE NOCASE", cid),
       accounts: ctx.modules.active.has('finance') ? D.all('SELECT id, name FROM fin_accounts WHERE company_id=? AND archived_at IS NULL ORDER BY name', cid) : [],
       settings: petSettings(cid), booking_base: PUB() + '/petshop/',
-      can: { manage: can(ctx, 'pet.manage'), settings: can(ctx, 'pet.settings'), finance: ctx.modules.active.has('finance') } };
+      profile: (D.get('SELECT profile_key FROM company_profiles WHERE company_id=?', cid) || {}).profile_key || null,
+      can: { manage: can(ctx, 'pet.manage'), settings: can(ctx, 'pet.settings'), clinical: can(ctx, 'pet.clinical'), finance: ctx.modules.active.has('finance') } };
   });
   on('PUT', '/pet/settings', async (ctx, req) => {
     need(ctx, 'pet.settings'); const cid = ctx.company.id, old = petSettings(cid), b = await readJson(req);

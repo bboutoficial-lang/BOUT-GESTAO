@@ -906,6 +906,7 @@ require('./health-clinical').register(on);
 require('./dental').register(on);
 require('./encounters').register(on);
 require('./nutrition').register(on);
+require('./vet').register(on);
 require('./marketing').register(on);
 require('./consulting').register(on);
 require('./documents').register(on);

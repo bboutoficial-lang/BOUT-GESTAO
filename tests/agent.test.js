@@ -259,7 +259,7 @@ test('modelos da Meta e rotina: lembrete de horário e de pagamento uma vez só,
   assert.ok((await own.get('/agent')).data.templates.every(t => t.status === 'pending' && !t.reason));
   // sem modelo aprovado, quem não falou nas últimas 24 h não recebe nada
   const carla = (await own.post('/customers', { name: 'Marta Lima', phone: '(11) 93333-2222' })).data.id;
-  assert.equal((await own.post('/schedule/appointments', { resource_id: RES, service_id: SVC, customer_id: carla, date: AI.day, time: '15:00' })).status, 200);
+  assert.equal((await own.post('/schedule/appointments', { resource_id: RES, service_id: SVC, customer_id: carla, date: AI.day, time: '15:00', force: true })).status, 200);   // encaixe: no sábado 15:00 fica fora do expediente
   assert.equal((await own.post('/finance/entries', { kind: 'income', description: 'Mensalidade', amount_cents: 15000, due_date: localDay(0), customer_id: carla })).status, 200);
   assert.equal((await own.post('/admin/jobs/ai-agent/run')).data.ok, true);
   assert.equal(textsTo('5511933332222').length, 0, 'modelo ainda não aprovado');

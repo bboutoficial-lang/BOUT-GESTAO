@@ -193,7 +193,10 @@ async function moveVisit(v, to, S, done) {
 /* ---------- página ---------- */
 export default async function render({ root, query, app, route }) {
   let S; try { S = await setup(true); } catch (e) { root.innerHTML = errorBox(e, false); return; }
-  const TABS = [['hoje', 'Atendimentos', 'calendar'], ['pets', 'Pets', 'paw-print'], ['lembretes', 'Vacinas e lembretes', 'bell'], ['servicos', 'Serviços', 'sliders'], ...(S.can.settings ? [['online', 'Agendamento online', 'globe']] : [])];
+  // Perfil Veterinário: Painel Hoje e Prontuário animal (./vet.js); os atendimentos do dia passam para a aba "Atendimentos"
+  const vetP = S.profile === 'veterinaria';
+  const TABS = vetP ? [['hoje', 'Hoje', 'sun'], ['atend', 'Atendimentos', 'calendar'], ['pets', 'Tutores e pets', 'paw-print'], ...(S.can.clinical ? [['prontuario', 'Prontuário animal', 'file-text']] : []), ['lembretes', 'Vacinas e lembretes', 'bell'], ['servicos', 'Serviços', 'sliders'], ...(S.can.settings ? [['online', 'Agendamento online', 'globe']] : [])]
+    : [['hoje', 'Atendimentos', 'calendar'], ['pets', 'Pets', 'paw-print'], ['lembretes', 'Vacinas e lembretes', 'bell'], ['servicos', 'Serviços', 'sliders'], ...(S.can.settings ? [['online', 'Agendamento online', 'globe']] : [])];
   const st = { tab: TABS.some(t => t[0] === query.get('aba')) ? query.get('aba') : 'hoje', date: S.today, q: '' };
   root.innerHTML = `<div class="ph"><div><h2>${esc(app.label(route))}</h2><p>Banho, tosa e consultas do dia, pets por tutor, vacinas e pacotes.</p></div>
     <div class="actions">${S.can.manage ? `<button class="btn secondary" id="nP">${icon('plus')}Novo pet</button><button class="btn primary" id="nV">${icon('plus')}Novo atendimento</button>` : ''}</div></div>
@@ -202,8 +205,11 @@ export default async function render({ root, query, app, route }) {
   async function show() {
     $$('[data-tab]', root).forEach(b => b.classList.toggle('on', b.dataset.tab === st.tab));
     history.replaceState(null, '', `#/${route.path}?aba=${st.tab}`);
-    try { S = await setup(true); await ({ hoje, pets, lembretes, servicos, online })[st.tab](); } catch (e) { box.innerHTML = errorBox(e); const r = $('[data-retry]', box); if (r) r.onclick = show; }
+    try { S = await setup(true); await (vetP ? { hoje: vetHoje, atend: hoje, pets, prontuario, lembretes, servicos, online } : { hoje, pets, lembretes, servicos, online })[st.tab](); } catch (e) { box.innerHTML = errorBox(e); const r = $('[data-retry]', box); if (r) r.onclick = show; }
   }
+  const vctx = () => ({ app, S, st, go: tab => { st.tab = tab; show(); } });
+  async function vetHoje() { await (await import('./vet.js')).vetToday(box, vctx()); }
+  async function prontuario() { await (await import('./vet.js')).renderProntuario(box, vctx()); }
   async function hoje() {
     const r = await get('/pet/visits?date=' + st.date), by = s => r.rows.filter(v => v.status === s), closed = r.rows.filter(v => ['canceled', 'no_show'].includes(v.status));
     const card = v => `<div class="crm-card" style="cursor:default"><div class="row" style="justify-content:space-between;gap:6px">${v.pet_has_photo ? `<img src="${avatar(v.pet_id, v.pet_updated_at)}" alt="" style="width:34px;height:34px;border-radius:50%;object-fit:cover;flex:none">` : ''}<b style="flex:1">${esc(v.scheduled_at.slice(11))} · ${esc(v.pet)}</b>${v.late ? badge('Atrasado', 'destructive') : ''}${v.source === 'online' ? badge('Online', 'accent') : ''}</div>

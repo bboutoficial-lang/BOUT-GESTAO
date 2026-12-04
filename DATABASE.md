@@ -432,3 +432,9 @@ Usa as mesmas tabelas: `cm_channels` (`ext_user_id` = selling_partner_id), `cm_o
 - `nut_evaluations` (data, observações criptografadas) e `nut_measures` (tipo, nome quando "outra", valor, unidade, data, autor).
 - `nut_plan_versions`: versão do plano (status draft/published/superseded; conteúdo criptografado com dias, refeições, porções e substituições; contagens; `published_at`/`published_by`). Índices únicos: uma versão liberada e um rascunho por paciente.
 - `nut_links`: link do paciente (hash para abrir; código cifrado para reenviar). `nut_deliveries`: entrega da versão (whatsapp/manual, pending/sent/error, tentativas, último erro).
+
+## Perfil Veterinário (v0.55.0, migration 058)
+- `pet_pets`: + `identifier` (microchip ou registro).
+- `vet_records`: registro do prontuário animal (pet, tutor no momento, atendimento, tipo consult/vaccine/exam/procedure/note, status draft/signed, conteúdo criptografado `vet:<id>`, `draft_rev`, assinatura, `released_at` = liberado ao tutor). Um por atendimento.
+- `vet_weights` (peso em gramas com data), `vet_attachments` (imagem/PDF criptografado, sha256), `vet_returns` (retorno por animal: pending/done/canceled), `vet_tutor_links` (link do tutor, hash).
+- Vacina informada na assinatura vai para `pet_health` (kind vaccine, próxima dose) e entra nos lembretes do próprio animal.

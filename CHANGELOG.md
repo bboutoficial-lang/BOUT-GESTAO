@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.55.0] · 04/12/2026 · Perfil Veterinário
+### Adicionado
+- **Perfil Veterinário (novo, v1)** sobre o BOUT Pet: solo ou equipe; abre no Painel Hoje (Pet › Hoje) com consultas do dia, registros em rascunho, retornos e vacinas a vencer; cada item abre o prontuário do animal. Os atendimentos do dia passam para Pet › Atendimentos.
+- **Prontuário animal** (Pet › Prontuário animal, só veterinário): linha do tempo por animal (registros, peso com data, vacinas, anexos), identidade própria (identificador/microchip) mesmo dividindo o tutor; animais do mesmo tutor com históricos separados.
+- **Registro com rascunho protegido**: salvamento automático com estado visível (último salvamento, aviso sem conexão e nova tentativa), preso ao pet certo (texto aberto na ficha de outro animal é recusado) e sem sobrescrever versão mais nova; **assinatura única** com vacina informada pelo veterinário (vira dose na carteira com a próxima data e o lembrete do próprio animal) e retorno programado.
+- **Exportação por pet** com manifesto: identidade do animal e do tutor, eventos (registros, pesos, vacinas, retornos), anexos com soma de verificação e contagens.
+- **Indicador "Retornos em atraso por animal"** com período, unidade e os animais de origem; sem retorno previsto aparece "sem base no período".
+- **Link do tutor** (`/tutor/...`): carteira de vacinas e só os documentos que o veterinário liberou, em PDF.
+- Permissão nova **pet.clinical** (Profissional, Gestor, Proprietário e Administrador); Recepção identifica tutor e pet e faz o check-in sem ler o prontuário.
+### Corrigido
+- Teste do Funcionário IA dependia do dia da semana (sábado tem expediente curto); o agendamento do teste agora é um encaixe.
+### Técnico
+- `server/vet.js`, `public/js/pages/vet.js`, `public/tutor.html`, `public/js/tutor.js`. Migration `058_vet`: `pet_pets.identifier`, `vet_records`, `vet_weights`, `vet_attachments`, `vet_returns`, `vet_tutor_links`. Testes em `tests/vet.test.js`.
 ## [0.54.0] · 03/12/2026 · Perfil Nutricionista
 ### Adicionado
 - **Perfil Nutricionista (v2)**: solo ou equipe; abre no Painel Hoje com avaliações de hoje, retornos, planos aguardando liberação e entregas pendentes; cada item abre a ficha.
