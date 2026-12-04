@@ -467,4 +467,4 @@ function summary(ctx) {
     to_register: D.get("SELECT count(*) n FROM sch_appointments a WHERE a.company_id=? AND a.customer_id IS NOT NULL AND a.status IN ('scheduled','confirmed','done','no_show') AND substr(a.starts_at,1,10) BETWEEN ? AND ? AND a.ends_at <= ? AND NOT EXISTS (SELECT 1 FROM hlt_sessions s WHERE s.appointment_id=a.id AND s.canceled_at IS NULL)", cid, addDays(t, -14), t, new Date(Date.now() + TZ).toISOString().slice(0, 16)).n,
     packages_ending: D.get("SELECT count(*) n FROM hlt_packages WHERE company_id=? AND status='active' AND total_sessions-used_sessions <= 1", cid).n };
 }
-module.exports = { register, publicApi, summary, indicators, today };
+module.exports = { register, publicApi, summary, indicators, today, ensurePatient, profByResource, addDays };

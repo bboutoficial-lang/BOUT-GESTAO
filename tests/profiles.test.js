@@ -27,7 +27,7 @@ test('registro de perfis: versão e estado; perfil só fica disponível com todo
   const o = (await own.get('/onboarding/options')).data;
   assert.ok(o.segments.length >= 20);
   const cl = o.segments.find(s => s.key === 'clinica');
-  assert.equal(cl.version, 1); assert.equal(cl.status, 'available');
+  assert.equal(cl.version, 2, 'v2: perfil Médico de consultório'); assert.equal(cl.status, 'available');
   assert.deepEqual(Object.keys(o.team_modes), ['solo', 'team']);
   // regra pura do estado: perfil 'planned' ou com módulo em desenvolvimento não libera
   assert.equal(P.effectiveStatus({ status: 'available', modules: ['crm'] }, { crm: 'available' }), 'available');
@@ -49,7 +49,7 @@ test('onboarding grava perfil, versão, solo/equipe, menu e dados iniciais', asy
   const ic = await cats(own);
   for (const n of ['Consultas', 'Procedimentos', 'Vendas de produtos', 'Prestação de serviços']) assert.ok(ic.includes(n), n + ' (perfil + padrão do Financeiro)');
   const pr = (await own.get('/profiles')).data;
-  assert.equal(pr.current.key, 'clinica'); assert.equal(pr.current.version, 1); assert.equal(pr.current.team_mode, 'solo');
+  assert.equal(pr.current.key, 'clinica'); assert.equal(pr.current.version, 2); assert.equal(pr.current.team_mode, 'solo');
   assert.equal(pr.history.length, 1); assert.equal(pr.history[0].source, 'onboarding');
 });
 

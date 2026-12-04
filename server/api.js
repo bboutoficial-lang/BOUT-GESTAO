@@ -904,6 +904,7 @@ require('./restaurant').register(on);
 require('./health').register(on);
 require('./health-clinical').register(on);
 require('./dental').register(on);
+require('./encounters').register(on);
 require('./marketing').register(on);
 require('./consulting').register(on);
 require('./documents').register(on);

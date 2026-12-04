@@ -170,8 +170,9 @@ export async function openPatient(app, id, onSaved) {
 /* ---------- página ---------- */
 export default async function render({ root, query, app, route }) {
   let S; try { S = await setup(true); } catch (e) { root.innerHTML = errorBox(e, false); return; }
-  const dental = S.profile === 'odontologia';
-  const TABS = [['hoje', 'Hoje', 'sun'], ...(dental ? [...(S.can.clinical ? [['odonto', 'Odontograma', 'grid']] : []), ['planos', 'Planos de tratamento', 'file-text']] : []), ['registrar', 'A registrar', 'check-square'], ['pacientes', 'Pacientes', 'users'], ['retornos', 'Retornos', 'rotate-ccw'], ...(S.can.finance && S.can.fin_module ? [['honorarios', 'Honorários', 'dollar-sign']] : []), ...(S.can.finance ? [['repasses', 'Repasses', 'dollar-sign'], ['indicadores', 'Indicadores', 'bar-chart']] : []), ['profissionais', 'Profissionais', 'id-card'], ...(S.can.clinical ? [['anamnese', 'Anamnese', 'file-text']] : [])];
+  const dental = S.profile === 'odontologia', medical = S.profile === 'clinica';
+  const TABS = [['hoje', 'Hoje', 'sun'], ...(dental ? [...(S.can.clinical ? [['odonto', 'Odontograma', 'grid']] : []), ['planos', 'Planos de tratamento', 'file-text']] : []),
+    ...(medical ? [...(S.can.manage ? [['recepcao', 'Recepção', 'users']] : []), ...(S.can.clinical ? [['atendimentos', 'Atendimentos', 'activity']] : [])] : []), ['registrar', 'A registrar', 'check-square'], ['pacientes', 'Pacientes', 'users'], ['retornos', 'Retornos', 'rotate-ccw'], ...(S.can.finance && S.can.fin_module ? [['honorarios', 'Honorários', 'dollar-sign']] : []), ...(S.can.finance ? [['repasses', 'Repasses', 'dollar-sign'], ['indicadores', 'Indicadores', 'bar-chart']] : []), ['profissionais', 'Profissionais', 'id-card'], ...(S.can.clinical ? [['anamnese', 'Anamnese', 'file-text']] : [])];
   const st = { tab: TABS.some(t => t[0] === query.get('aba')) ? query.get('aba') : 'hoje', q: '', rst: 'pending', from: localToday().slice(0, 8) + '01', to: localToday() };
   root.innerHTML = `<div class="ph"><div><h2>${esc(app.label(route))}</h2><p>Clínica: sessões, prontuário, pacotes, retornos, repasses e indicadores.</p></div>
     <div class="actions">${S.can.manage ? `<button class="btn primary" id="nPt">${icon('plus')}Novo paciente</button>` : ''}</div></div>
@@ -180,14 +181,18 @@ export default async function render({ root, query, app, route }) {
   async function show() {
     $$('[data-tab]', root).forEach(b => b.classList.toggle('on', b.dataset.tab === st.tab));
     history.replaceState(null, '', `#/${route.path}?aba=${st.tab}`);
-    try { S = await setup(true); await ({ hoje, odonto, planos, honorarios, registrar, pacientes, retornos, repasses, indicadores, profissionais, anamnese })[st.tab](); } catch (e) { box.innerHTML = errorBox(e); const r = $('[data-retry]', box); if (r) r.onclick = show; }
+    try { S = await setup(true); await ({ hoje, odonto, planos, recepcao, atendimentos, honorarios, registrar, pacientes, retornos, repasses, indicadores, profissionais, anamnese })[st.tab](); } catch (e) { box.innerHTML = errorBox(e); const r = $('[data-retry]', box); if (r) r.onclick = show; }
   }
   // Dentista: odontograma, planos de tratamento e o Painel Hoje do consultório ficam em ./odonto.js
   const dctx = () => ({ app, S, st, openPatient, go: tab => { st.tab = tab; show(); } });
   async function odonto() { await (await import('./odonto.js')).renderOdonto(box, dctx()); }
   async function planos() { await (await import('./odonto.js')).renderPlans(box, dctx()); }
+  // Médico de consultório: recepção (check-in, fila, importação de agenda) e atendimentos ficam em ./medico.js
+  async function recepcao() { await (await import('./medico.js')).renderRecepcao(box, dctx()); }
+  async function atendimentos() { await (await import('./medico.js')).renderAtendimentos(box, dctx()); }
   async function hoje() {
     if (dental) return (await import('./odonto.js')).dentalToday(box, dctx());
+    if (medical) return (await import('./medico.js')).medicalToday(box, dctx());
     const r = await get('/health/today'), I = r.indicator, A = r.absence, hm = s => s.slice(11, 16), go = (tab, f) => { if (f) f(); st.tab = tab; show(); };
     const psych = r.profile === 'psicologia', physio = r.profile === 'fisioterapia';
     const chart = async pid => (await import('./prontuario.js')).openChart(app, pid, () => { changed(); hoje(); });

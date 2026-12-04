@@ -422,3 +422,8 @@ Usa as mesmas tabelas: `cm_channels` (`ext_user_id` = selling_partner_id), `cm_o
 - `dnt_plans`: plano de tratamento (status draft, sent, decided, closed, canceled; `current_version`; `unit_id` para o indicador por unidade).
 - `dnt_plan_versions`: versão do orçamento (`total_cents`, `sent_at` = safra do indicador, `decided_at`, `signer_name`); versão apresentada não muda.
 - `dnt_plan_items`: item por versão (dente, face, procedimento, valor, `finding_id`, status proposed/approved/declined/scheduled/done/canceled, `appointment_id`, `done_at`, `done_by`).
+
+## Perfil Médico de consultório (v0.53.0, migration 056)
+- `hlt_encounters`: atendimento (paciente, profissional, agendamento, unidade, modalidade in_person/telehealth/home, status waiting/in_progress/done/canceled, `arrived_at`/`started_at`/`ended_at` com autor, `record_id`, `session_id`, `return_id`). Um por agendamento.
+- `hlt_records`: + `draft_rev` (revisão do rascunho; salvar com revisão antiga devolve 409) e `encounter_id`.
+- `sch_import_batches` e `sch_import_rows`: importação de agenda (linha, referência de origem única quando importada, data, hora, status imported/skipped/error, erro, agendamento criado).

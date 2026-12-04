@@ -273,7 +273,9 @@ const SEGMENTS = [
 // Perfil novo entra como 'planned' (aparece "Em desenvolvimento" no onboarding) e só vira 'available' depois dos testes.
 // Mudou o que um perfil faz? Suba a versão: as empresas guardam com qual versão foram configuradas.
 const PROFILE_SETUP = {
-  clinica: { labels: { customers: 'Pacientes' }, income: ['Consultas', 'Procedimentos'] },
+  // v2 (perfil Médico de consultório): recepção com check-in e fila, atendimento com rascunho protegido e retorno,
+  // espera medida da chegada ao início; abre no painel Hoje do Health
+  clinica: { version: 2, name: 'Médico de consultório', labels: { customers: 'Pacientes' }, home: 'saude?aba=hoje', home_module: 'health', income: ['Consultas', 'Procedimentos'] },
   // v2 (perfil Fisioterapeuta): plano de sessões com objetivo funcional e reavaliação; abre no painel Hoje do Health
   fisioterapia: { version: 2, name: 'Fisioterapeuta', labels: { customers: 'Pacientes' }, home: 'saude?aba=hoje', home_module: 'health', income: ['Sessões', 'Pacotes de sessões'] },
   // v2 (perfil Dentista): odontograma por dente e face, plano de tratamento com orçamento versionado e aceite por

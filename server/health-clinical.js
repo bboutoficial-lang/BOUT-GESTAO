@@ -8,7 +8,7 @@ const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
 const D = require('./db');
-const { fail, readJson, ipOf, rateLimit, send, V } = require('./http');
+const { fail, readJson, ipOf, rateLimit, send, V, HttpError } = require('./http');
 const { can, need } = require('./access');
 const audit = require('./audit');
 
@@ -115,7 +115,8 @@ function chartAccess(ctx, patientId) {
   const ok = D.get(`SELECT 1 FROM hlt_records WHERE company_id=? AND patient_id=? AND created_by=? LIMIT 1`, ctx.company.id, p.id, ctx.user.id)
     || (mine.length && (D.get(`SELECT 1 FROM hlt_sessions WHERE company_id=? AND patient_id=? AND canceled_at IS NULL AND professional_id IN (${ph(ids)}) LIMIT 1`, ctx.company.id, p.id, ...ids)
       || D.get(`SELECT 1 FROM hlt_records WHERE company_id=? AND patient_id=? AND professional_id IN (${ph(ids)}) LIMIT 1`, ctx.company.id, p.id, ...ids)
-      || D.get(`SELECT 1 FROM sch_appointments WHERE company_id=? AND customer_id=? AND status<>'canceled' AND resource_id IN (${ph(res)}) LIMIT 1`, ctx.company.id, p.customer_id, ...res)));
+      || D.get(`SELECT 1 FROM sch_appointments WHERE company_id=? AND customer_id=? AND status<>'canceled' AND resource_id IN (${ph(res)}) LIMIT 1`, ctx.company.id, p.customer_id, ...res)
+      || D.get(`SELECT 1 FROM hlt_encounters WHERE company_id=? AND patient_id=? AND status<>'canceled' AND professional_id IN (${ph(ids)}) LIMIT 1`, ctx.company.id, p.id, ...ids)));
   if (!ok) fail(403, mine.length ? 'Você só vê o prontuário de pacientes que atendeu ou que estão agendados com você.' : 'Seu usuário não está ligado a um profissional da agenda. Peça ao gestor para ligar seu usuário na Agenda ou liberar o acesso a todos os prontuários.');
   return p;
 }
@@ -129,6 +130,8 @@ function readRecord(b) {
   const c = {}; for (const [k, n] of FIELDS) { const v = V.str(b[k], { name: n, max: 5000 }); if (v) c[k] = v; }
   if (!Object.keys(c).length) fail(400, 'Escreva o registro do atendimento'); return c;
 }
+// rascunho em andamento: pode ficar vazio (salvamento automático)
+function readLoose(b) { const c = {}; for (const [k, n] of FIELDS) { const v = V.str(b[k], { name: n, max: 5000 }); if (v) c[k] = v; } return c; }
 const recordHash = (r, content) => sha(JSON.stringify({ patient: r.patient_id, date: r.date, content }));
 function sign(ctx, r, content) {
   const me = D.get('SELECT name FROM users WHERE id=?', ctx.user.id), prof = r.professional_id ? D.get('SELECT council FROM hlt_professionals WHERE id=?', r.professional_id) : null;
@@ -264,10 +267,20 @@ function register(on) {
     if (x.status !== 'draft') fail(409, 'Registro assinado não pode ser alterado. Use um adendo.');
     if (x.created_by !== ctx.user.id) fail(403, 'Só quem escreveu o rascunho pode alterá-lo');
     const b = await readJson(req);
-    if (b.discard) { D.run('UPDATE hlt_records SET archived_at=?, updated_at=? WHERE id=?', D.now(), D.now(), x.id); LOG(ctx, req, 'discard', 'clinical_record', x.id, { paciente: x.patient_id }); return { ok: true }; }
-    const content = readRecord(b);
-    D.tx(() => { D.run('UPDATE hlt_records SET content_enc=?, updated_at=? WHERE id=?', enc(content, 'record:' + x.id), D.now(), x.id); if (b.sign) sign(ctx, x, content); });
-    LOG(ctx, req, b.sign ? 'sign' : 'update', 'clinical_record', x.id, { paciente: x.patient_id }); return { ok: true, status: b.sign ? 'signed' : 'draft' };
+    if (b.discard) { if (x.encounter_id) fail(409, 'O rascunho de um atendimento em andamento não pode ser descartado'); D.run('UPDATE hlt_records SET archived_at=?, updated_at=? WHERE id=?', D.now(), D.now(), x.id); LOG(ctx, req, 'discard', 'clinical_record', x.id, { paciente: x.patient_id }); return { ok: true }; }
+    // Salvamento protegido: quem manda a revisão que tem em mãos não sobrescreve um rascunho mais novo (outra aba,
+    // outro aparelho); recebe 409 com a versão do servidor para escolher. O salvamento automático aceita texto vazio.
+    if (b.rev !== undefined && b.rev !== null && Number(b.rev) !== x.draft_rev)
+      throw Object.assign(new HttpError(409, 'Este rascunho foi salvo em outro lugar depois da sua última versão.'), { extra: { conflict: true, rev: x.draft_rev, saved_at: x.updated_at, content: dec(x.content_enc, 'record:' + x.id) } });
+    const content = b.autosave && !b.sign ? readLoose(b) : readRecord(b), t = D.now();
+    let rev;
+    D.tx(() => {
+      const r = D.run("UPDATE hlt_records SET content_enc=?, draft_rev=draft_rev+1, updated_at=? WHERE id=? AND status='draft' AND draft_rev=?", enc(content, 'record:' + x.id), t, x.id, x.draft_rev);
+      if (!r.changes) fail(409, 'Este rascunho mudou enquanto você salvava. Abra de novo para conferir.');
+      rev = x.draft_rev + 1; if (b.sign) sign(ctx, x, content);
+    });
+    if (!b.autosave || b.sign) LOG(ctx, req, b.sign ? 'sign' : 'update', 'clinical_record', x.id, { paciente: x.patient_id });
+    return { ok: true, status: b.sign ? 'signed' : 'draft', rev, saved_at: t };
   });
   on('POST', '/health/records/:id/addenda', async (ctx, req, P) => {
     need(ctx, 'health.clinical'); const x = D.get('SELECT * FROM hlt_records WHERE id=? AND company_id=? AND archived_at IS NULL', P.id, ctx.company.id); if (!x) fail(404, 'Registro não encontrado');
@@ -438,4 +451,4 @@ async function publicApi(req, res, p) {
 
 module.exports = { register, publicApi, SPECIALTIES, consentTerms: cid => terms(companyName(cid)),
   // usados pelos perfis que estendem o prontuário (Dentista): mesmo acesso, criptografia e consentimento
-  chartAccess, needConsent, enc, dec, myProfs, companyName, IMG, recordHash };
+  chartAccess, needConsent, enc, dec, myProfs, companyName, IMG, recordHash, readRecord, sign, FIELDS };

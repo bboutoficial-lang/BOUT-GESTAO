@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.53.0] · 03/12/2026 · Perfil Médico de consultório
+### Adicionado
+- **Perfil Médico de consultório (v2 do perfil "clinica")**: solo ou equipe; abre no Painel Hoje com fila de chegada, consultas abertas, agendados ainda sem chegada e retornos previstos; cada item abre o atendimento ou a ficha.
+- **Recepção** (Clínica › Recepção): "Chegou" nos agendados do dia (com modalidade presencial, teleconsulta ou domiciliar), chegada sem agendamento e fila do dia, sem conteúdo clínico.
+- **Atendimentos** (Clínica › Atendimentos, só médico): abrir o atendimento a partir da fila (início), registro com **salvamento automático protegido** (mostra o último salvamento e a versão; sem conexão, avisa desde quando há alterações não salvas e tenta de novo sozinho; outra janela que salvou depois não é sobrescrita: aparecem as duas versões para escolher; recarregar a página recupera o rascunho, que só quem atende lê) e **conclusão única** (assina o registro, cria a sessão para cobrança e o retorno; repetir não duplica).
+- **Indicador "Mediana de minutos da chegada ao início"** (mês no painel; período e unidade na janela), com os atendimentos de origem; sem atendimento iniciado aparece "sem base no período".
+- **Importar agenda** (CSV ou JSON) com **conferência por dia**: linhas no arquivo × importadas × presentes na agenda, linhas com erro identificadas e "Tentar de novo" sem duplicar; reimportar a mesma referência não duplica.
+### Técnico
+- `server/encounters.js`, `public/js/pages/medico.js`. Migration `056_encounters`: `hlt_encounters`, `hlt_records.draft_rev` e `encounter_id`, `sch_import_batches`, `sch_import_rows`. `PUT /health/records/:id` aceita `rev` (409 com a versão do servidor) e `autosave`. Testes em `tests/medical.test.js`; `tests/profiles.test.js` atualizado para a versão 2 do perfil clinica.
 ## [0.52.0] · 03/12/2026 · Perfil Dentista
 ### Adicionado
 - **Perfil Dentista (v2)**: solo ou equipe; abre no Painel Hoje do consultório (Clínica › Hoje) com cadeira de hoje, aprovações pendentes e procedimentos em aberto; cada item abre o plano do paciente.
