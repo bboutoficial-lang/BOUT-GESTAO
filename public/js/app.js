@@ -139,8 +139,16 @@ function orderedNav() {
   const p = navPrefs();
   // Tarefas ficam dentro do Meu Dia (aba "Tarefas"); só aparecem no menu se o Meu Dia estiver desligado
   const items = MAIN_NAV.map(routeBy).filter(routeOk).filter(r => r.path !== 'tarefas' || !routeOk(routeBy('meu-dia')));
-  const idx = k => { const i = p.order.indexOf(k); return i < 0 ? 99 + MAIN_NAV.indexOf(k) : i; };
+  const base = defaultNav();
+  const idx = k => { const i = p.order.indexOf(k); return i < 0 ? 99 + base.indexOf(k) : i; };
   return items.sort((a, b) => idx(a.path) - idx(b.path));
+}
+// Menu pré-montado pela profissão: Início, o painel da profissão, os módulos do pacote, Clientes e Meu Dia; depois o resto.
+// A ordem que a pessoa escolher em Organizar menu vale por cima disso.
+function defaultNav() {
+  const pk = S.boot.pkg; if (!pk) return MAIN_NAV;
+  const pathOf = m => (ROUTES.find(r => r.module === m && MAIN_NAV.includes(r.path)) || {}).path;
+  return [...new Set(['inicio', ...[pk.home_module, ...pk.modules].filter(Boolean).map(pathOf).filter(Boolean), 'clientes', 'meu-dia', ...MAIN_NAV])];
 }
 
 export function renderShell() {
@@ -466,6 +474,41 @@ function openQuick(anchor, up) {
 }
 
 /* ---------- busca universal (Ctrl/⌘ + K) ---------- */
+// Palavras que as pessoas usam para procurar cada tela (sem acento). Ex.: "plano" acha Plano e pagamentos e Módulos.
+const SEARCH_KW = {
+  inicio: 'home painel dashboard indicadores resumo graficos', 'meu-dia': 'hoje dia lembretes pendencias do dia',
+  clientes: 'cliente contatos cadastro fregues paciente aluno tutor', tarefas: 'afazeres to do pendencias checklist',
+  agenda: 'agendamento agendar horario marcar consulta reserva calendario', crm: 'vendas funil negociacao negocios leads oportunidades pipeline comercial',
+  pdv: 'caixa vender venda balcao ponto de venda cupom frente de caixa', projetos: 'projeto cronograma entregas',
+  pessoas: 'funcionarios colaboradores rh recursos humanos ferias ponto folha cargos organograma', equipe: 'comissao profissionais ganhos repasse',
+  'meu-trabalho': 'comissao ganhos meus atendimentos', barbearia: 'barbeiro corte fila cadeira', estetica: 'beleza procedimentos salao',
+  personal: 'treino academia aluno fitness', pet: 'animal banho tosa veterinario', restaurante: 'comanda mesa cardapio cozinha delivery',
+  saude: 'clinica consulta paciente prontuario medico psicologo dentista', marketing: 'posts publicacoes redes sociais instagram campanhas',
+  os: 'ordem de servico oficina conserto orcamento manutencao', 'vendas-online': 'loja online ecommerce pedidos',
+  estoque: 'produtos mercadorias inventario compras fornecedores sku codigo de barras', financeiro: 'dinheiro contas caixa banco despesas receitas boletos lancamentos',
+  'fin-caixas': 'banco conta bancaria saldo carteira', 'fin-pagar': 'despesa boleto fornecedor pagamento conta a pagar', 'fin-receber': 'receita cobranca recebimento conta a receber',
+  'fin-fluxo': 'fluxo de caixa entradas saidas previsao', 'fin-dre': 'resultado lucro prejuizo demonstrativo', 'fin-contas': 'categorias plano de contas centro de custo',
+  atendimento: 'whatsapp instagram direct mensagens conversas inbox chat', automacoes: 'automatico regras gatilhos',
+  documentos: 'contratos propostas recibos orcamentos arquivos assinatura', ia: 'inteligencia artificial assistente perguntar',
+  modulos: 'monte seu app ligar desligar ativar funcionalidades recursos apps planos', profissoes: 'profissao segmento ramo perfil modelo',
+  universo: 'beneficios servicos bout', ajuda: 'suporte duvidas tutorial como fazer faq contato', 'conheca-a-bout': 'sobre empresa bout',
+  site: 'pagina site link bio', marca: 'white label logo personalizar', academia: 'cursos aulas videos treinamento',
+  consultoria: 'consultor especialista', juridico: 'advogado contrato processo', contabil: 'contador impostos nota fiscal',
+  live: 'ao vivo transmissao', admin: 'painel administracao',
+};
+const SEARCH_SETTINGS = [
+  ['empresa', 'Dados da empresa', 'building', 'settings.company', 'cnpj endereco razao social nome da empresa'],
+  ['aparencia', 'Aparência e identidade', 'palette', 'settings.appearance', 'cores tema logo modo escuro claro'],
+  ['menu', 'Organizar menu', 'sliders', null, 'ordem favoritos menu lateral'],
+  ['unidades', 'Unidades', 'map-pin', null, 'filiais lojas enderecos'],
+  ['equipe', 'Equipe e convites', 'users', 'team.manage', 'convidar usuarios membros acesso funcionario'],
+  ['funcoes', 'Funções e permissões', 'shield', 'roles.manage', 'permissoes cargos acesso'],
+  ['integracoes', 'Integrações', 'link', null, 'conectar whatsapp instagram email api'],
+  ['automacoes', 'Automações (configurar)', 'workflow', 'automations.view', 'regras automatico'],
+  ['seguranca', 'Senha e segurança', 'lock', null, 'senha trocar senha dois fatores 2fa autenticacao'],
+  ['plano', 'Plano e pagamentos', 'wallet', 'billing.manage', 'plano assinatura pagamento mensalidade fatura cobranca upgrade trocar cartao'],
+  ['auditoria', 'Registro de alterações', 'history', 'audit.view', 'historico log alteracoes quem mudou'],
+];
 function openCommand() {
   if ($('.cmdk')) return;
   closePop();
@@ -476,12 +519,17 @@ function openCommand() {
   const input = $('input', w), list = $('.cmdk-list', w);
   const prev = document.activeElement;
   const close = () => { w.remove(); prev && prev.focus && prev.focus(); };
-  const pages = ROUTES.filter(routeOk).map(r => ({ g: 'Páginas', t: r.hub ? `${label(routeBy(r.hub))} › ${label(r)}` : label(r), ic: r.icon, run: () => navigate(r.path) }));
-  const settings = [['empresa', 'Dados da empresa', 'building', 'settings.company'], ['aparencia', 'Aparência e identidade', 'palette', 'settings.appearance'], ['equipe', 'Equipe e convites', 'users', 'team.manage'], ['funcoes', 'Funções e permissões', 'shield', 'roles.manage'], ['unidades', 'Unidades', 'map-pin', null], ['seguranca', 'Senha e segurança', 'lock', null], ['auditoria', 'Registro de alterações', 'history', 'audit.view']]
-    .filter(s => !s[3] || can(s[3])).map(([k, t, ic]) => ({ g: 'Configurações', t, ic, run: () => navigate('configuracoes/' + k) }));
+  const pages = ROUTES.filter(routeOk).map(r => ({ g: 'Páginas', t: r.hub ? `${label(routeBy(r.hub))} › ${label(r)}` : label(r), k: SEARCH_KW[r.path], ic: r.icon, run: () => navigate(r.path) }));
+  // partes de dentro das páginas (abas do Financeiro) também aparecem na busca
+  const fin = routeBy('financeiro');
+  if (fin && routeOk(fin)) Object.entries(FIN_TITLE).filter(([k]) => k !== 'resumo').forEach(([k, t]) => pages.push({ g: 'Páginas', t: `${label(fin)} › ${t}`, k: SEARCH_KW['fin-' + k], ic: 'wallet', run: () => navigate('financeiro?aba=' + k) }));
+  const settings = SEARCH_SETTINGS.filter(s => !s[3] || can(s[3])).map(([k, t, ic, , kw]) => ({ g: 'Configurações', t, k: kw, ic, run: () => navigate('configuracoes/' + k) }));
   const actions = quickActions().map(a => ({ g: 'Ações rápidas', t: a.t, ic: a.ic, run: a.run }));
   let items = [], sel = 0, timer, ctrl;
   const norm = s => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+  // Cada palavra digitada precisa aparecer no nome ou nos sinônimos; plural vira singular ("planos" acha "plano")
+  const stem = w => w.length > 3 && w.endsWith('s') ? w.slice(0, -1) : w;
+  const score = (it, q, words) => { const t = norm(it.t), hay = t + ' ' + norm(it.k || ''); if (!words.every(w => hay.includes(w))) return -1; return t.startsWith(q) ? 0 : t.includes(q) ? 1 : words.every(w => t.includes(w)) ? 2 : 3; };
   const draw = () => {
     let g = '';
     list.innerHTML = items.length ? items.map((it, i) => { const head = it.g !== g ? `<div class="cmdk-g">${esc(it.g)}</div>` : ''; g = it.g; return `${head}<button class="cmdk-i ${i === sel ? 'sel' : ''}" data-i="${i}" role="option" aria-selected="${i === sel}">${icon(it.ic)}<span>${esc(it.t)}</span>${it.sub ? `<small>${esc(it.sub)}</small>` : ''}</button>`; }).join('')
@@ -489,8 +537,8 @@ function openCommand() {
     const s = $('.sel', list); s && s.scrollIntoView({ block: 'nearest' });
   };
   const update = () => {
-    const q = norm(input.value.trim());
-    const local = [...actions, ...pages, ...settings].filter(it => !q || norm(it.t).includes(q));
+    const q = norm(input.value.trim()), words = q.split(/\s+/).filter(Boolean).map(stem);
+    const local = !q ? [...actions, ...pages, ...settings] : [...actions, ...pages, ...settings].map(it => [score(it, q, words), it]).filter(x => x[0] >= 0).sort((a, b) => a[0] - b[0]).map(x => x[1]);
     items = local; sel = 0; draw();
     clearTimeout(timer);
     if (q.length >= 2) timer = setTimeout(async () => {
@@ -498,7 +546,8 @@ function openCommand() {
         ctrl && ctrl.abort(); ctrl = new AbortController();
         const r = await get('/search?q=' + encodeURIComponent(input.value.trim()), { signal: ctrl.signal });
         items = [...local, ...r.customers.map(c => ({ g: 'Clientes', t: c.name, sub: c.email || '', ic: 'user', run: () => navigate('clientes?id=' + c.id) })),
-          ...r.tasks.map(t => ({ g: 'Tarefas', t: t.title, sub: t.status === 'done' ? 'Concluída' : '', ic: 'check-square', run: () => navigate('tarefas?id=' + t.id) }))];
+          ...r.tasks.map(t => ({ g: 'Tarefas', t: t.title, sub: t.status === 'done' ? 'Concluída' : '', ic: 'check-square', run: () => navigate('tarefas?id=' + t.id) })),
+          ...(r.more || []).map(m => ({ g: m.g, t: m.t, sub: m.sub || '', ic: m.ic, run: () => navigate(m.href) }))];
         draw();
       } catch (_) {}
     }, 180);
@@ -544,5 +593,5 @@ async function areaReports(path, seq) {
 }
 
 // Organizar menu (Configurações › Menu): ordem e favoritos de cada pessoa
-const nav = { list: () => orderedNav().map(r => ({ path: r.path, title: label(r), icon: r.icon })), prefs: () => navPrefs(), save: async np => { await saveNav(np); renderShell(); markActive(); } };
+const nav = { list: () => orderedNav().map(r => ({ path: r.path, title: label(r), icon: r.icon })), prefs: () => navPrefs(), pkg: () => S.boot.pkg, save: async np => { await saveNav(np); renderShell(); markActive(); } };
 export const API = { S, can, moduleActive, navigate, refresh, route, label, logout, api, get, post, put, nav };

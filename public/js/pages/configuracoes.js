@@ -38,12 +38,15 @@ const head = (t, p) => `<div class="sec-h"><h3>${t}</h3>${p ? `<p>${p}</p>` : ''
 async function menu({ box, app }) {
   const draw = focus => {
     const L = app.nav.list(), p = app.nav.prefs();
-    box.innerHTML = `${head('Menu', 'Organize a ordem do menu lateral e marque seus favoritos. Vale só para você.')}
+    const pk = app.nav.pkg();
+    box.innerHTML = `${head('Menu', pk ? `Seu menu já vem montado para ${esc(pk.name)}${pk.second ? ' e ' + esc(pk.second) : ''}. Mude a ordem e marque favoritos como preferir: vale só para você.` : 'Organize a ordem do menu lateral e marque seus favoritos. Vale só para você.')}
+      ${p.order.length ? `<div class="row" style="margin-bottom:10px"><button class="btn" type="button" id="navReset">${icon('history')}${pk ? 'Voltar ao menu da profissão' : 'Voltar à ordem padrão'}</button></div>` : ''}
       ${L.length ? `<div class="card" style="padding:4px 16px">${L.map((r, i) => { const fav = p.favorites.includes(r.path); return `<div class="row" style="gap:8px;align-items:center;padding:8px 0;${i ? 'border-top:1px solid var(--border)' : ''}">${icon(r.icon)}<span class="grow">${esc(r.title)}</span>
         <button class="icon-btn" data-fav="${r.path}" aria-pressed="${fav}" aria-label="${fav ? 'Remover dos favoritos' : 'Adicionar aos favoritos'}: ${esc(r.title)}" title="${fav ? 'Remover dos favoritos' : 'Favoritar'}" style="${fav ? 'color:var(--primary-text)' : ''}">${icon('star')}</button>
         <button class="icon-btn" data-mv="${i}|-1" ${i === 0 ? 'disabled' : ''} aria-label="Subir ${esc(r.title)}">${icon('arrow-up')}</button>
         <button class="icon-btn" data-mv="${i}|1" ${i === L.length - 1 ? 'disabled' : ''} aria-label="Descer ${esc(r.title)}" style="transform:rotate(180deg)">${icon('arrow-up')}</button></div>`; }).join('')}</div>` : empty('grid', 'Nenhum item no menu')}
-      <p class="hint" style="margin-top:10px">Módulos, Universo BOUT, Configurações e Central de ajuda ficam fixos no rodapé do menu.</p>`;
+      <p class="hint" style="margin-top:10px">Módulos, Universo BOUT e Academy ficam no botão de três risquinhos no topo; Configurações e Central de ajuda, no menu do seu perfil.</p>`;
+    const rs = box.querySelector('#navReset'); if (rs) rs.onclick = async () => { await app.nav.save({ ...app.nav.prefs(), order: [] }); draw(); };
     box.querySelectorAll('[data-fav]').forEach(b => b.onclick = async () => { const np = app.nav.prefs(), k = b.dataset.fav; await app.nav.save({ ...np, favorites: np.favorites.includes(k) ? np.favorites.filter(x => x !== k) : [...np.favorites, k] }); draw(`[data-fav="${k}"]`); });
     box.querySelectorAll('[data-mv]').forEach(b => b.onclick = async () => { const [i, d] = b.dataset.mv.split('|').map(Number), order = L.map(r => r.path), j = i + d; if (j < 0 || j >= order.length) return; [order[i], order[j]] = [order[j], order[i]]; await app.nav.save({ ...app.nav.prefs(), order }); draw(`[data-mv="${j}|${d}"]`); });
     const f = focus && box.querySelector(focus); if (f && !f.disabled) f.focus();

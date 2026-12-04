@@ -43,6 +43,18 @@ function overdueNotifications(ctx) {
     notify(ctx.company.id, ctx.user.id, { kind: 'task_overdue', title: 'Tarefa atrasada', body: task.title, link: '#/tarefas', dedupe: `overdue:${task.id}:${t}` });
 }
 
+// Pacote da profissão da empresa (principal + segunda profissão): módulos na ordem do perfil e o painel próprio.
+// O menu de cada pessoa nasce nessa ordem (ex.: Barbearia → Início, Barbearia, Agenda, Financeiro, Estoque, Clientes).
+function professionPackage(cid) {
+  const cp = D.get('SELECT profile_key FROM company_profiles WHERE company_id=?', cid); if (!cp) return null;
+  const reg = profiles.registry(), p = reg.find(x => x.key === cp.profile_key); if (!p) return null;
+  const ans = D.get('SELECT answers_json FROM onboarding_answers WHERE company_id=?', cid);
+  let s2 = null; try { s2 = ans && JSON.parse(ans.answers_json).segment2; } catch (_) {}
+  const p2 = s2 && s2 !== p.key ? reg.find(x => x.key === s2) : null;
+  return { key: p.key, name: p.name, home_module: p.home_module || null, second: p2 ? p2.name : null,
+    modules: [...new Set([...p.modules.map(m => m.key), ...(p2 ? p2.modules.map(m => m.key) : [])])] };
+}
+
 on('GET', '/bootstrap', ctx => {
   const base = { user: { ...auth.pubUser(ctx.user), legalPro: require('./legal').isPro(ctx.user.id), accountingPro: require('./accounting').isPro(ctx.user.id), agendaPro: require('./agendas').isPro(ctx.user.id) }, companies: auth.userCompanies(ctx.user.id), canCreateCompany: process.env.ALLOW_SIGNUP === '1' || !!ctx.user.is_platform_admin };
   if (ctx.company && can(ctx, 'live.view')) base.liveNow = require('./live').liveNow(ctx.company.id);
@@ -67,6 +79,7 @@ on('GET', '/bootstrap', ctx => {
     unread: D.get('SELECT count(*) n FROM notifications WHERE company_id=? AND user_id=? AND read_at IS NULL', c.id, ctx.user.id).n,
     units: D.all('SELECT id, name, is_primary FROM units WHERE company_id=? AND archived_at IS NULL ORDER BY is_primary DESC, name', c.id),
     work: { owner: require('./earnings').isOwner(ctx), professional: require('./earnings').myResources(ctx).length > 0 },
+    pkg: professionPackage(c.id),
     mail: mail.configured(),
   };
 });
@@ -112,9 +125,11 @@ function recommend(ans, ctx) {
   if ((pf.billing || []).includes('orcamento') && !['health', 'aesthetics', 'pet', 'restaurant'].some(k => set.has(k))) set.add('operations');
   if (ans.team_mode === 'solo') set.delete('people');   // quem trabalha sozinho não precisa da gestão de equipe
   const mods = D.all('SELECT key, name, icon, status, description FROM modules ORDER BY sort');
+  // pacote da profissão (vem marcado e aparece primeiro); o resto vem das respostas
+  const pkg = new Set([...seg.modules, ...(seg2 ? seg2.modules : [])]);
   return {
-    theme: seg.theme,
-    modules: mods.filter(m => set.has(m.key)).map(m => ({ ...m, inPlan: ctx.modules.inPlan.has(m.key) })),
+    theme: seg.theme, name: seg.name, name2: seg2 ? seg2.name : null,
+    modules: mods.filter(m => set.has(m.key)).map(m => ({ ...m, inPlan: ctx.modules.inPlan.has(m.key), pkg: pkg.has(m.key) })).sort((a, b) => b.pkg - a.pkg),
   };
 }
 function readAnswers(b) {
@@ -933,10 +948,23 @@ on('PUT', '/preferences/:key', async (ctx, req, P) => {
 on('GET', '/search', (ctx, req) => {
   need(ctx);
   const term = (new URL(req.url, 'http://x').searchParams.get('q') || '').trim().slice(0, 80);
-  if (term.length < 2) return { customers: [], tasks: [] };
-  const like = `%${term}%`, out = { customers: [], tasks: [] };
+  if (term.length < 2) return { customers: [], tasks: [], more: [] };
+  const like = `%${term}%`, out = { customers: [], tasks: [], more: [] }, cid = ctx.company.id;
   if (can(ctx, 'customers.view')) out.customers = D.all('SELECT id, name, email FROM customers WHERE company_id=? AND archived_at IS NULL AND (name LIKE ? OR email LIKE ? OR phone LIKE ?) ORDER BY name LIMIT 6', ctx.company.id, like, like, like);
   if (can(ctx, 'tasks.view')) { const s = taskScope(ctx); out.tasks = D.all(`SELECT t.id, t.title, t.status FROM tasks t WHERE t.company_id=? AND t.archived_at IS NULL${s.sql} AND t.title LIKE ? ORDER BY t.updated_at DESC LIMIT 6`, ctx.company.id, ...s.args, like); }
+  // Busca em tudo que a pessoa pode ver (a permissão já considera o módulo ligado): produtos, fornecedores, lançamentos, negociações, OS, projetos, documentos e pessoas
+  const add = (g, ic, rows, fn) => rows.forEach(r => out.more.push({ g, ic, ...fn(r) }));
+  if (can(ctx, 'stock.view')) {
+    add('Produtos', 'package', D.all('SELECT id, name, sku FROM stk_products WHERE company_id=? AND archived_at IS NULL AND (name LIKE ? OR sku LIKE ? OR barcode LIKE ?) ORDER BY name LIMIT 5', cid, like, like, like), r => ({ t: r.name, sub: r.sku, href: 'estoque?id=' + r.id }));
+    add('Fornecedores', 'building', D.all('SELECT id, name, phone FROM stk_suppliers WHERE company_id=? AND archived_at IS NULL AND (name LIKE ? OR document LIKE ? OR email LIKE ?) ORDER BY name LIMIT 5', cid, like, like, like), r => ({ t: r.name, sub: r.phone || '', href: 'estoque' }));
+  }
+  if (can(ctx, 'finance.view')) add('Financeiro', 'wallet', D.all('SELECT id, kind, description, due_date, paid_date FROM fin_entries WHERE company_id=? AND canceled_at IS NULL AND description LIKE ? ORDER BY due_date DESC LIMIT 5', cid, like),
+    r => ({ t: r.description, sub: `${r.kind === 'income' ? 'A receber' : 'A pagar'} · ${r.paid_date ? 'pago' : 'vence ' + r.due_date.split('-').reverse().join('/')}`, href: 'financeiro?aba=' + (r.kind === 'income' ? 'receber' : 'pagar') }));
+  if (can(ctx, 'crm.view')) add('Negociações', 'kanban', D.all('SELECT id, title, lead_name FROM crm_deals WHERE company_id=? AND archived_at IS NULL AND (title LIKE ? OR lead_name LIKE ? OR lead_company LIKE ?) ORDER BY updated_at DESC LIMIT 5', cid, like, like, like), r => ({ t: r.title, sub: r.lead_name || '', href: 'crm?id=' + r.id }));
+  if (can(ctx, 'operations.view')) add('Ordens de serviço', 'wrench', D.all('SELECT id, number, title FROM ops_orders WHERE company_id=? AND archived_at IS NULL AND (title LIKE ? OR equipment LIKE ? OR CAST(number AS TEXT)=?) ORDER BY number DESC LIMIT 5', cid, like, like, term), r => ({ t: `OS ${r.number} · ${r.title}`, href: 'os' }));
+  if (can(ctx, 'projects.view')) add('Projetos', 'folder-kanban', D.all('SELECT id, name FROM prj_projects WHERE company_id=? AND archived_at IS NULL AND name LIKE ? ORDER BY name LIMIT 5', cid, like), r => ({ t: r.name, href: 'projetos?id=' + r.id }));
+  if (can(ctx, 'documents.view')) { const own = can(ctx, 'documents.restricted'); add('Documentos', 'file-text', D.all(`SELECT id, number, title FROM doc_documents WHERE company_id=? AND archived_at IS NULL AND title LIKE ?${own ? '' : ' AND (restricted=0 OR created_by=?)'} ORDER BY updated_at DESC LIMIT 5`, cid, like, ...(own ? [] : [ctx.user.id])), r => ({ t: r.title, sub: 'Nº ' + r.number, href: 'documentos?id=' + r.id })); }
+  if (can(ctx, 'people.view')) add('Pessoas', 'id-card', D.all('SELECT id, name FROM ppl_employees WHERE company_id=? AND archived_at IS NULL AND (name LIKE ? OR email LIKE ?) ORDER BY name LIMIT 5', cid, like, like), r => ({ t: r.name, href: 'pessoas' }));
   return out;
 });
 

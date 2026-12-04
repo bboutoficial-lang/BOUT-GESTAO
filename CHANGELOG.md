@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.77.0] · 04/12/2026 · Pesquisa que acha tudo e app pré-montado pela profissão
+### Adicionado
+- **Pesquisa que acha tudo:** além de clientes e tarefas, a busca do topo agora acha produtos (pelo nome, código ou código de barras), fornecedores, contas a pagar e a receber, negociações do CRM, ordens de serviço, projetos, documentos e pessoas da equipe. Cada pessoa só vê o que a função dela permite, e só da própria empresa.
+- A busca também acha as telas pelo jeito que as pessoas falam: "plano" leva a Plano e pagamentos, "senha" a Senha e segurança, "whatsapp" a Atendimento e Integrações, "contas a pagar" e "DRE" às abas do Financeiro. Funciona sem acento e no plural.
+- Todos os ajustes de Configurações aparecem na busca (Organizar menu, Integrações, Plano e pagamentos e os demais).
+- **App pré-montado pela profissão:** quem escolhe Barbearia, Psicólogo, Dentista etc. já recebe o menu na ordem da profissão (ex.: Barbearia: Início, Barbearia, Agenda, Financeiro, Estoque, Clientes). A ordem que a pessoa escolher em Organizar menu continua valendo por cima, e há o botão "Voltar ao menu da profissão".
+- No onboarding, a tela de módulos virou "Seu app de (profissão) já vem montado", com o pacote da profissão marcado e listado primeiro, separado do que veio pelas respostas.
+
 ## [0.76.1] · 04/12/2026 · Celular com um toque só e Organizar menu no fim da lateral
 ### Corrigido
 - **Celular:** tocar uma vez já abre (ex.: Financeiro no menu). Antes o iPhone gastava o 1º toque mostrando a estrela de favorito, que só aparecia "ao passar o mouse". Agora a estrela só aparece no hover em quem tem mouse; no toque, só a estrela já marcada fica visível. Os cartões do Universo também deixaram de exigir dois toques.

@@ -182,12 +182,13 @@ export default async function render({ root, app }) {
       root.querySelectorAll('[data-goal]').forEach(b => b.onclick = () => { goalsTouched = true; const k = b.dataset.goal; A.goals = A.goals.includes(k) ? A.goals.filter(x => x !== k) : [...A.goals, k]; b.classList.toggle('on'); b.setAttribute('aria-pressed', A.goals.includes(k)); });
     }
     if (step === 4) {
-      root.innerHTML = shell('Módulos recomendados', 'Com base no seu perfil. Nenhum segmento limita os módulos: você pode ativar outros quando quiser.', `${summary()}<div id="rl" class="stack"></div>`);
+      root.innerHTML = shell('Seu app já vem montado', 'Já marcamos tudo do pacote da sua profissão e o que combina com as suas respostas. Desmarque o que não quiser; depois é só ligar mais coisas em Módulos.', `${summary()}<div id="rl" class="stack"></div>`);
       try { rec = await post('/onboarding/recommend', A); } catch (e) { toastError(e); step = 3; return draw(); }
+      const h2 = $('h2', root) || $('h1', root); if (h2 && rec.name && A.segment !== 'outro') h2.textContent = `Seu app de ${rec.name}${rec.name2 ? ' e ' + rec.name2 : ''} já vem montado`;
       A.modules = rec.modules.filter(m => m.status === 'available' && m.inPlan).map(m => m.key).filter(k => !A._off || !A._off.includes(k));
       if (!A.theme) A.theme = rec.theme;
       const avail = rec.modules.filter(m => m.status === 'available'), soon = rec.modules.filter(m => m.status !== 'available');
-      $('#rl', root).innerHTML = `<div class="lib">${avail.map(m => `<label class="${m.inPlan ? '' : 'dis'}"><input type="checkbox" class="cb" data-mod="${m.key}" ${A.modules.includes(m.key) ? 'checked' : ''} ${m.inPlan ? '' : 'disabled'}>${icon(m.icon)}<span class="grow"><b>${esc(m.name)}</b><small>${esc(m.description)}</small></span>${m.inPlan ? badge('Pronto para usar', 'success') : badge('Fora do plano', 'warning')}</label>`).join('')}</div>
+      $('#rl', root).innerHTML = `<div class="lib">${avail.map(m => `<label class="${m.inPlan ? '' : 'dis'}"><input type="checkbox" class="cb" data-mod="${m.key}" ${A.modules.includes(m.key) ? 'checked' : ''} ${m.inPlan ? '' : 'disabled'}>${icon(m.icon)}<span class="grow"><b>${esc(m.name)}</b><small>${esc(m.description)}</small></span>${!m.inPlan ? badge('Fora do plano', 'warning') : m.pkg ? badge('Pacote da profissão', 'success') : badge('Pelas suas respostas', 'neutral')}</label>`).join('')}</div>
         ${soon.length ? `<p class="hint" style="margin-top:8px">Também combinam com a sua empresa e serão liberados quando ficarem prontos:</p><div class="chips">${soon.map(m => `<span class="badge">${icon(m.icon)}${esc(m.name)}</span>`).join('')}</div>` : ''}`;
       root.querySelectorAll('[data-mod]').forEach(i => i.onchange = () => {
         A._off = (A._off || []).filter(k => k !== i.dataset.mod); if (!i.checked) A._off.push(i.dataset.mod);
