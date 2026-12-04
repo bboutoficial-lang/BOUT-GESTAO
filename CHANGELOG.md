@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.83.0] · 04/12/2026 · Marketing: agenda individual, vídeo na publicação e publicação automática no Instagram
+### Adicionado
+- **Agenda individual** no Calendário do Marketing: escolha "Minha agenda", um responsável (ex.: o gestor de tráfego), "Todos" ou "Sem responsável". A visão Agenda lista por dia, com hora, ícone de vídeo, situação e "Publica sozinho" ou "Você publica". A escolha fica salva. Etapas e Mês usam o mesmo filtro.
+- **Foto e vídeo na publicação** (migration 076): envio em partes de 4 MB que continua de onde parou se a internet cair. Vídeo MP4 ou MOV até 300 MB. Foto vira JPG. O servidor confere o arquivo.
+- **Publicação automática no Instagram**: marque "Publicar sozinho no Instagram" e clique em Agendar. No minuto marcado, o BOUT publica Post, Carrossel (fotos), Reels ou Story pela API oficial da Meta, com o Instagram conectado no Atendimento, e guarda o link. Não publicou (sem permissão da Meta, sem Instagram conectado, mídia fora do padrão)? A publicação continua Agendada, mostra o motivo, avisa o responsável e os gestores e tem o botão "Tentar de novo". Nada é dado como publicado sem a resposta da Meta.
+- "Desagendar" volta a publicação para Aprovado.
+### Corrigido
+- **Agendar** usa a data e a hora da tela: o que foi digitado é salvo antes de mudar a situação. Antes, a data digitada e não salva era ignorada.
+- Botões do rodapé da publicação: quebram linha em vez de ficarem cortados (vale para todas as gavetas).
+
 ## [0.82.1] · 04/12/2026 · OS: autopeças monta o pedido com o próprio login; fluxo da oficina testado de ponta a ponta
 ### Adicionado
 - **Permissão "Montar o pedido das OS"** (`operations.parts`, migration 075). O papel **Estoquista** (autopeças) passa a ver as OS e a incluir, alterar e retirar peças e serviços, além de marcar "Pedido montado". Não abre OS, não executa, não entrega e não cobra. Gestor, Financeiro, Proprietário e Administrador também têm. Na autopeças, "Pôr na ordem de serviço" aparece para quem monta o pedido.

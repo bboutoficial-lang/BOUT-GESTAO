@@ -525,3 +525,7 @@ Usa as mesmas tabelas: `cm_channels` (`ext_user_id` = selling_partner_id), `cm_o
 
 ## OS: montar o pedido (migration 075)
 - Permissão `operations.parts` (módulo operations): incluir, alterar e retirar itens da OS e marcar "Pedido montado". Dada ao papel de sistema Estoquista (com `operations.view`) e a Proprietário, Administrador, Gestor e Financeiro.
+
+## Marketing: mídia e publicação automática (migration 076)
+- `mkt_posts`: `auto_publish` (0/1), `publish_state` (NULL, processing, error), `publish_error`, `publish_attempts`, `ig_container_id` (preparação na Meta), `publishing_at` (trava do agendador). Índices `mkt_posts_due` e `mkt_posts_assignee` (agenda individual).
+- `mkt_post_media`: foto (JPG) ou vídeo (MP4/MOV) da publicação, com `company_id`, `post_id`, `kind`, `size`, `received` e `status` (uploading/ready) do envio em partes e `token` (link público aleatório para a Meta baixar). O arquivo fica em `DATA_DIR/marketing-media/<id>.bin`. Retirar arquiva (`archived_at`).

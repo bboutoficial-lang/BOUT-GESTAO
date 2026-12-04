@@ -467,6 +467,8 @@ http.createServer(async (req, res) => {
       }
       // Página pública de agendamento (sem login; captcha e limite de tentativas)
       if (p.startsWith('/api/public/agenda/')) return await require('./server/schedule').publicApi(req, res, p);
+      // Foto e vídeo de publicação agendada: a Meta baixa por este link (código aleatório) para publicar no Instagram
+      if (p.startsWith('/api/public/midia/')) return await require('./server/marketing-media').publicApi(req, res, p);
       // Link público de aprovação de orçamento (BOUT Operations)
       if (p.startsWith('/api/public/os/')) return await require('./server/operations').publicApi(req, res, p);
       // Portal do paciente (BOUT Health)
@@ -500,8 +502,8 @@ http.createServer(async (req, res) => {
         if (req.method !== 'GET' && req.method !== 'HEAD') {
           const origin = req.headers.origin;
           if (origin && new URL(origin).host !== req.headers.host) return send(res, 403, { erro: 'Origem não permitida' });
-          // única exceção ao JSON: partes de vídeo da BOUT Academy (binário, só PUT, com cabeçalho próprio do app)
-          const videoChunk = req.method === 'PUT' && /^\/api\/v1\/(academy\/edit|admin\/academy)\/videos\/[0-9a-f-]{36}\/chunk$/.test(p) && req.headers['content-type'] === 'application/octet-stream' && req.headers['x-bout-upload'] === '1';
+          // única exceção ao JSON: partes de vídeo da BOUT Academy e da mídia do Marketing (binário, só PUT, com cabeçalho próprio do app)
+          const videoChunk = req.method === 'PUT' && (/^\/api\/v1\/(academy\/edit|admin\/academy)\/videos\/[0-9a-f-]{36}\/chunk$/.test(p) || /^\/api\/v1\/marketing\/media\/[0-9a-f-]{36}\/chunk$/.test(p)) && req.headers['content-type'] === 'application/octet-stream' && req.headers['x-bout-upload'] === '1';
           if (!videoChunk && !/application\/json/.test(req.headers['content-type'] || '') && req.headers['content-length'] !== '0' && req.method !== 'DELETE') return send(res, 415, { erro: 'Use JSON' });
         }
         try { return p.startsWith('/api/auth/') ? await ONE_AUTH.routes(req, res, p) : await ONE_API.handle(req, res, p); }

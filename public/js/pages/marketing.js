@@ -25,12 +25,51 @@ const monthEnd = d => { const [y, m] = d.split('-').map(Number); return new Date
 const addMonths = (d, n) => { const [y, m] = d.split('-').map(Number); return new Date(Date.UTC(y, m - 1 + n, 1)).toISOString().slice(0, 10); };
 
 /* ---------- publicação ---------- */
+// Foto: vira JPG (o Instagram só publica JPG) com até 1440 px de largura. Vídeo: MP4 ou MOV como está.
+async function toJpeg(file) {
+  let bmp; try { bmp = await createImageBitmap(file); } catch (_) { throw new Error('Não consegui abrir esta foto. Envie JPG, PNG ou WEBP.'); }
+  const k = Math.min(1, 1440 / bmp.width), c = document.createElement('canvas'); c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k);
+  c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
+  return new Promise((ok, no) => c.toBlob(b => (b ? ok(b) : no(new Error('Não consegui preparar a foto.'))), 'image/jpeg', 0.9));
+}
+// Envio em partes de 4 MB: se a internet cair, pergunta o que já chegou e continua dali
+async function uploadMedia(postId, file, onProgress) {
+  const ext = (file.name.split('.').pop() || '').toLowerCase(), video = /^video\//.test(file.type) || ['mp4', 'mov'].includes(ext);
+  let blob = file, mime, name = file.name;
+  if (video) { mime = file.type === 'video/quicktime' || ext === 'mov' ? 'video/quicktime' : file.type === 'video/mp4' || ext === 'mp4' ? 'video/mp4' : ''; if (!mime) throw new Error('Envie o vídeo em MP4 ou MOV.'); }
+  else { blob = await toJpeg(file); mime = 'image/jpeg'; name = name.replace(/\.[^.]+$/, '') + '.jpg'; }
+  const v = await post(`/marketing/posts/${postId}/media`, { name: name.slice(0, 160), mime, size: blob.size });
+  let at = 0, fails = 0; onProgress(0, blob.size);
+  while (at < blob.size) {
+    try {
+      const r = await fetch(`/api/v1/marketing/media/${v.id}/chunk?offset=${at}`, { method: 'PUT', credentials: 'same-origin', headers: { 'content-type': 'application/octet-stream', 'x-bout-upload': '1' }, body: blob.slice(at, at + v.chunk) });
+      const j = await r.json().catch(() => ({}));
+      if (r.status === 409 && typeof j.received === 'number') { at = j.received; continue; }
+      if (!r.ok) throw Object.assign(new Error(j.erro || 'Falha no envio'), { status: r.status });
+      at = j.received; fails = 0; onProgress(at, blob.size);
+    } catch (x) {
+      if (x.status) throw x;
+      if (++fails > 8) throw new Error('Sem conexão. Escolha o arquivo de novo mais tarde.');
+      await new Promise(res => setTimeout(res, 3000));
+      try { at = (await get(`/marketing/media/${v.id}`)).received; } catch (_) { /* tenta de novo */ }
+    }
+  }
+}
+const isVideo = p => p.video_count > 0 || ['reels', 'video'].includes(p.format);
+const autoBadge = p => (p.status !== 'scheduled' ? '' : !p.auto_publish ? badge('Você publica', 'neutral') : p.publish_state === 'error' ? badge('Não publicou', 'destructive') : p.publish_state === 'processing' ? badge('Publicando', 'accent') : badge('Publica sozinho', 'accent'));
+
 export async function openPost(app, id, onDone, preset = {}) {
   const S = await setup(true); let p = { channel: 'instagram', format: 'post', status: 'idea', ...preset };
   if (id) { try { p = await get('/marketing/posts/' + id); } catch (x) { return toastError(x); } }
-  const E = S.can.manage && p.status !== 'published', dis = E ? '' : 'disabled';
+  const E = S.can.manage && p.status !== 'published' && p.publish_state !== 'processing', dis = E ? '' : 'disabled', IG = S.instagram || {};
+  const pubNote = p.status === 'scheduled' && p.auto_publish
+    ? (p.publish_state === 'error' ? `<div class="callout warning"><span class="i">${icon('info')}</span><div style="flex:1"><b>A publicação não saiu no Instagram.</b> ${esc(p.publish_error || '')}${S.can.manage ? '<div style="margin-top:8px"><button class="btn primary sm" id="pRt">Tentar de novo</button></div>' : ''}</div></div>`
+      : p.publish_state === 'processing' ? `<div class="callout accent"><span class="i">${icon('clock')}</span><div>A Meta está processando o vídeo. Publica em instantes, sozinho.</div></div>`
+      : `<div class="callout accent"><span class="i">${icon('instagram')}</span><div>Publica sozinho ${IG.connected ? 'em <b>' + esc(IG.account) + '</b>' : 'no Instagram'} em <b>${fmtDateTime(p.planned_at)}</b>.</div></div>`)
+    : '';
   const d = drawer({ title: id ? p.title : 'Nova publicação', body: `<div class="stack">
     ${id ? `<div class="row" style="gap:6px;flex-wrap:wrap">${badge(p.status_label, PT[p.status])}${p.approved_by_name ? `<span class="hint">aprovado por ${esc(p.approved_by_name)} em ${fmtDateTime(p.approved_at)}</span>` : ''}${p.published_url ? `<a class="hint" href="${esc(p.published_url)}" target="_blank" rel="noopener">ver publicação</a>` : ''}</div>` : ''}
+    ${pubNote}
     ${p.review_note && ['draft', 'idea'].includes(p.status) ? `<div class="callout"><b>Ajustes pedidos:</b> ${esc(p.review_note)}</div>` : ''}
     <form id="pF" class="form-grid" novalidate>
       <label class="field full"><span>Título *</span><input class="input" name="title" maxlength="160" value="${esc(p.title)}" placeholder="Ex.: 3 erros ao escolher um contador" ${dis}></label>
@@ -38,27 +77,69 @@ export async function openPost(app, id, onDone, preset = {}) {
       <label class="field"><span>Formato</span><select class="select" name="format" ${dis}>${opts(Object.entries(S.formats), p.format)}</select></label>
       <label class="field"><span>Data e hora</span><input class="input" type="datetime-local" name="planned_at" value="${esc(p.planned_at)}" ${dis}></label>
       <label class="field"><span>Responsável</span><select class="select" name="assignee_user_id" ${dis}>${opts([['', '—'], ...S.users.map(u => [u.id, u.name])], p.assignee_user_id)}</select></label>
+      <div class="field full" id="pAu" ${p.channel === 'instagram' ? '' : 'hidden'}><label class="check"><input type="checkbox" name="auto_publish" ${p.auto_publish ? 'checked' : ''} ${dis}> <b>Publicar sozinho no Instagram na data e hora</b></label>
+        <span class="hint">${IG.connected ? `Sai em ${esc(IG.account)} quando estiver Agendado. Precisa da foto ou do vídeo anexado abaixo.` : 'Conecte o Instagram da empresa em Atendimento › Configurar para usar.'}</span></div>
       <label class="field full"><span>Campanha</span><select class="select" name="campaign_id" ${dis}>${opts([['', '—'], ...S.campaigns.filter(c => !c.archived_at || c.id === p.campaign_id).map(c => [c.id, c.name])], p.campaign_id)}</select></label>
+      <div class="field full"><span>Foto ou vídeo</span><div id="pMd">${id ? '<p class="hint">Carregando…</p>' : '<p class="hint">Salve a publicação para anexar a foto ou o vídeo.</p>'}</div></div>
       <label class="field full"><span>Roteiro</span><textarea class="textarea" name="script" maxlength="8000" rows="8" placeholder="Gancho, desenvolvimento, chamada para ação, cenas…" ${dis}>${esc(p.script)}</textarea></label>
       <label class="field full"><span>Legenda</span><textarea class="textarea" name="caption" maxlength="4000" rows="4" ${dis}>${esc(p.caption)}</textarea></label>
     </form>
     ${id && E && ['approved', 'scheduled'].includes(p.status) ? '<p class="hint">Se mudar título, roteiro ou legenda, a publicação volta para aprovação.</p>' : ''}</div>`,
-    footer: `${id && S.can.manage ? `<button class="btn secondary" id="pArc">${icon('archive')}Arquivar</button>` : ''}<span class="grow"></span>${id ? statusButtons(S, p) : ''}${E ? '<button class="btn primary" id="pSv">Salvar</button>' : '<button class="btn secondary" data-close>Fechar</button>'}` });
+    footer: `${id && S.can.manage ? `<button class="btn secondary" id="pArc">${icon('archive')}Arquivar</button>` : ''}<span class="grow"></span>${id && E ? statusButtons(S, p) : ''}${E ? '<button class="btn primary" id="pSv">Salvar</button>' : '<button class="btn secondary" data-close>Fechar</button>'}` });
   const f = $('#pF', d.el), done = () => { d.close(); changed(); onDone && onDone(); };
+  const body = () => ({ title: f.title.value, channel: f.channel.value, format: f.format.value, planned_at: f.planned_at.value || null, assignee_user_id: f.assignee_user_id.value || null, campaign_id: f.campaign_id.value || null,
+    script: f.script.value, caption: f.caption.value, auto_publish: f.channel.value === 'instagram' && f.auto_publish.checked });
+  const first = JSON.stringify(body());
+  f.channel.onchange = () => { $('#pAu', d.el).hidden = f.channel.value !== 'instagram'; };
+  // Salva o que foi digitado (data, legenda, publicar sozinho) antes de mudar a situação: o Agendar usa a data da tela
+  const save = async () => { const r = id ? await put('/marketing/posts/' + id, body()) : await post('/marketing/posts', body()); return r; };
   const sv = $('#pSv', d.el);
   if (sv) sv.onclick = async ev => {
-    const b = { title: f.title.value, channel: f.channel.value, format: f.format.value, planned_at: f.planned_at.value || null, assignee_user_id: f.assignee_user_id.value || null, campaign_id: f.campaign_id.value || null, script: f.script.value, caption: f.caption.value };
     busy(ev.currentTarget, true);
-    try { const r = id ? await put('/marketing/posts/' + id, b) : await post('/marketing/posts', b); toast(r.back_to_review ? 'Salvo · voltou para aprovação' : 'Publicação salva'); done(); }
+    try { const r = await save(); toast(r.back_to_review ? 'Salvo · voltou para aprovação' : 'Publicação salva'); done(); }
     catch (x) { toastError(x); } finally { busy(ev.currentTarget, false); }
   };
   const ar = $('#pArc', d.el); if (ar) ar.onclick = async () => { if (!await confirmDialog({ title: 'Arquivar publicação', message: 'Sai do calendário. Fica guardada no histórico.', confirm: 'Arquivar' })) return; try { await put('/marketing/posts/' + id, { archive: true }); done(); } catch (x) { toastError(x); } };
-  $$('[data-to]', d.el).forEach(b => b.onclick = () => moveTo(p, b.dataset.to, done));
+  $$('[data-to]', d.el).forEach(b => b.onclick = async ev => {
+    if (E && JSON.stringify(body()) !== first) {
+      busy(ev.currentTarget, true);
+      try { const r = await save(); if (r.back_to_review) { toast('Salvo · voltou para aprovação'); return done(); } p = await get('/marketing/posts/' + id); }
+      catch (x) { return toastError(x); } finally { busy(ev.currentTarget, false); }
+    }
+    moveTo(p, b.dataset.to, done);
+  });
+  const rt = $('#pRt', d.el); if (rt) rt.onclick = async ev => {
+    busy(ev.currentTarget, true);
+    try { const r = await post(`/marketing/posts/${id}/publish-retry`, {}); toast(r.status === 'published' ? 'Publicado no Instagram' : r.publish_state === 'error' ? 'Ainda não saiu: veja o motivo' : r.publish_state === 'processing' ? 'A Meta está processando o vídeo' : 'Na fila: publica no horário'); done(); }
+    catch (x) { toastError(x); } finally { busy(ev.currentTarget, false); }
+  };
+  if (id) media();
+  async function media() {
+    const box = $('#pMd', d.el);
+    let r; try { r = await get(`/marketing/posts/${id}/media`); } catch (x) { box.innerHTML = `<p class="hint">${esc(x.message)}</p>`; return; }
+    const src = m => `/api/v1/marketing/media/${m.id}/file`;
+    box.innerHTML = `${r.rows.length ? `<div class="mk-media">${r.rows.map(m => `<figure class="mk-m">${m.status !== 'ready' ? `<div class="mk-m-x hint">Envio parado em ${Math.floor(m.received / m.size * 100)}%</div>` : m.kind === 'image' ? `<img src="${src(m)}" alt="${esc(m.name)}" loading="lazy">` : `<video src="${src(m)}" controls preload="metadata" playsinline></video>`}
+      <figcaption><span title="${esc(m.name)}">${icon(m.kind === 'video' ? 'video' : 'camera')}${esc(m.name)}</span>${E ? `<button type="button" class="icon-btn" data-mx="${m.id}" aria-label="Retirar ${esc(m.name)}">${icon('trash')}</button>` : ''}</figcaption></figure>`).join('')}</div>` : (E ? '' : '<p class="hint">Sem foto ou vídeo.</p>')}
+      ${E ? `<label class="btn secondary sm">${icon('upload')}Anexar foto ou vídeo<input type="file" id="pUp" hidden accept="image/jpeg,image/png,image/webp,video/mp4,video/quicktime,.mp4,.mov" multiple></label>
+      <p class="hint" id="pMp">Reels e vídeo: MP4 ou MOV, 9:16, até ${esc(r.max_video_label)}. Foto: vira JPG. Carrossel: de 2 a 10 fotos.</p>` : ''}`;
+    $$('[data-mx]', box).forEach(b => b.onclick = async () => {
+      if (!await confirmDialog({ title: 'Retirar arquivo', message: 'O arquivo sai desta publicação (fica guardado no histórico).', confirm: 'Retirar' })) return;
+      try { await post(`/marketing/media/${b.dataset.mx}/archive`, {}); media(); } catch (x) { toastError(x); }
+    });
+    const up = $('#pUp', box); if (up) up.onchange = async () => {
+      const files = [...up.files], hint = $('#pMp', box); up.disabled = true;
+      try {
+        for (const [i, file] of files.entries()) await uploadMedia(id, file, (at, size) => { hint.textContent = `Enviando ${files.length > 1 ? `${i + 1} de ${files.length}: ` : ''}${file.name} · ${size ? Math.floor(at / size * 100) : 0}%`; });
+        toast(files.length > 1 ? 'Arquivos anexados' : 'Arquivo anexado'); changed();
+      } catch (x) { toastError(x); }
+      media();
+    };
+  }
 }
 const LABEL = { draft: 'Escrever roteiro', review: 'Enviar para aprovação', approved: 'Aprovar', scheduled: 'Agendar', published: 'Marcar como publicado', idea: 'Voltar para ideia', canceled: 'Cancelar' };
 function statusButtons(S, p) {
   return S.post_next[p.status].filter(to => (p.status === 'review' && ['approved', 'draft'].includes(to) ? S.can.approve : S.can.manage))
-    .map(to => `<button class="btn ${['approved', 'published', 'review'].includes(to) ? 'primary' : 'secondary'}" data-to="${to}">${p.status === 'review' && to === 'draft' ? 'Pedir ajustes' : LABEL[to]}</button>`).join('');
+    .map(to => `<button class="btn ${['approved', 'published', 'review', 'scheduled'].includes(to) ? 'primary' : 'secondary'}" data-to="${to}">${p.status === 'review' && to === 'draft' ? 'Pedir ajustes' : p.status === 'scheduled' && to === 'approved' ? 'Desagendar' : LABEL[to]}</button>`).join('');
 }
 async function moveTo(p, to, done) {
   if (p.status === 'review' && to === 'draft') {
@@ -71,8 +152,12 @@ async function moveTo(p, to, done) {
     $('[data-ok]', m.el).onclick = async () => { try { await post(`/marketing/posts/${p.id}/status`, { status: 'published', url: $('#url', m.el).value.trim() || null }); m.close(); toast('Publicado'); done(); } catch (x) { toastError(x); } };
     return;
   }
+  if (to === 'scheduled' && !p.planned_at) return toastError(new Error('Defina a data e a hora da publicação e clique em Agendar de novo.'));
   if (to === 'canceled' && !await confirmDialog({ title: 'Cancelar publicação', message: `Cancelar "${p.title}"?`, confirm: 'Cancelar publicação', tone: 'destructive' })) return;
-  try { await post(`/marketing/posts/${p.id}/status`, { status: to }); toast(LABEL[to]); done(); } catch (x) { toastError(x); }
+  try {
+    await post(`/marketing/posts/${p.id}/status`, { status: to });
+    toast(to === 'scheduled' ? `Agendado para ${fmtDateTime(p.planned_at)}${p.auto_publish ? ' · publica sozinho' : ''}` : p.status === 'scheduled' && to === 'approved' ? 'Desagendado' : LABEL[to]); done();
+  } catch (x) { toastError(x); }
 }
 
 /* ---------- campanha ---------- */
@@ -149,7 +234,7 @@ export async function openCampaign(app, id, onDone) {
 export default async function render({ root, query, app, route }) {
   let S; try { S = await setup(true); } catch (e) { root.innerHTML = errorBox(e, false); return; }
   const TABS = [['calendario', 'Calendário', 'calendar'], ['ideias', 'Ideias com IA', 'sparkles'], ['campanhas', 'Campanhas', 'megaphone'], ['planejamento', 'Planejamento', 'target'], ['instagram', 'Instagram', 'instagram'], ['relatorios', 'Relatórios', 'bar-chart'], ['integracoes', 'Integrações', 'link']];
-  const st = { tab: TABS.some(t => t[0] === query.get('aba')) ? query.get('aba') : 'calendario', view: 'board', month: monthStart(localToday()), from: monthStart(localToday()), to: localToday(), ideas: null, based: null, form: { focus: '', channel: '', format: '', count: '3' } };
+  const st = { tab: TABS.some(t => t[0] === query.get('aba')) ? query.get('aba') : 'calendario', view: localStorage.getItem('bout.mkt.view') || 'agenda', month: monthStart(localToday()), from: monthStart(localToday()), to: localToday(), ideas: null, based: null, form: { focus: '', channel: '', format: '', count: '3' } };
   root.innerHTML = `<div class="ph"><div><h2>${esc(app.label(route))}</h2><p>Calendário editorial, campanhas, investimento e resultados com números reais.</p></div>
     <div class="actions">${S.can.manage ? `<button class="btn secondary" id="nC">${icon('plus')}Nova campanha</button><button class="btn primary" id="nP">${icon('plus')}Nova publicação</button>` : ''}</div></div>
     <div class="seg fin-tabs" style="margin-bottom:18px">${TABS.map(([k, t, ic]) => `<button data-tab="${k}">${icon(ic)}${t}</button>`).join('')}</div><div id="mkB">${skeleton(6)}</div>`;
@@ -160,28 +245,47 @@ export default async function render({ root, query, app, route }) {
     try { S = await setup(true); await ({ calendario, ideias, campanhas, planejamento, instagram, relatorios, integracoes })[st.tab](); } catch (e) { box.innerHTML = errorBox(e); const r = $('[data-retry]', box); if (r) r.onclick = show; }
   }
   async function calendario() {
-    const from = st.month, to = monthEnd(st.month), r = await get(`/marketing/posts?from=${from}&to=${to}`), now = new Date(Date.now() - new Date().getTimezoneOffset() * 6e4).toISOString().slice(0, 16);
+    // Agenda de cada responsável: "Minha agenda" para quem cria; quem aprova começa vendo todos (a escolha fica salva)
+    if (st.who === undefined) st.who = localStorage.getItem('bout.mkt.who') ?? (S.can.approve ? '' : 'me');
+    const T = localToday(), shift = (d, n) => new Date(Date.parse(d + 'T12:00:00Z') + n * 864e5).toISOString().slice(0, 10);
+    const ag = st.view === 'agenda', from = ag ? shift(T, -30) : st.month, to = ag ? shift(T, 120) : monthEnd(st.month);
+    const r = await get(`/marketing/posts?from=${from}&to=${to}${st.who ? '&assignee=' + encodeURIComponent(st.who) : ''}`), now = new Date(Date.now() - new Date().getTimezoneOffset() * 6e4).toISOString().slice(0, 16);
     const late = p => p.planned_at && p.planned_at < now && !['published', 'canceled'].includes(p.status);
-    const card = p => `<div class="crm-card" data-p="${p.id}" tabindex="0"><b>${esc(p.title)}</b><span class="hint">${esc(p.channel_label)} · ${esc(p.format_label)}${p.planned_at ? ' · ' + fmtDateTime(p.planned_at) : ' · sem data'}</span>${p.campaign ? `<span class="hint">${esc(p.campaign)}</span>` : ''}<div class="row" style="gap:4px;flex-wrap:wrap">${late(p) ? badge('Atrasada', 'destructive') : ''}${p.assignee ? `<span class="hint">${esc(p.assignee)}</span>` : ''}</div></div>`;
+    const card = p => `<div class="crm-card" data-p="${p.id}" tabindex="0"><b>${esc(p.title)}</b><span class="hint">${esc(p.channel_label)} · ${esc(p.format_label)}${p.planned_at ? ' · ' + fmtDateTime(p.planned_at) : ' · sem data'}</span>${p.campaign ? `<span class="hint">${esc(p.campaign)}</span>` : ''}<div class="row" style="gap:4px;flex-wrap:wrap">${late(p) ? badge('Atrasada', 'destructive') : ''}${autoBadge(p)}${p.assignee ? `<span class="hint">${esc(p.assignee)}</span>` : ''}</div></div>`;
     const mL = new Date(st.month + 'T12:00:00').toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' }), mLabel = mL.charAt(0).toUpperCase() + mL.slice(1);
+    const whoName = st.who === 'me' ? 'Minha agenda' : st.who === 'none' ? 'Sem responsável' : st.who ? ((S.users.find(u => u.id === st.who) || {}).name || 'Responsável') : 'Todos';
+    const newBtn = S.can.manage ? `<button class="btn primary" id="nP2">${icon('plus')}Nova publicação</button>` : '';
     let body;
-    if (!r.rows.length) body = empty('calendar', 'Nada planejado neste mês', 'Crie ideias, escreva roteiros e mande para aprovação.', S.can.manage ? `<button class="btn primary" id="nP2">${icon('plus')}Nova publicação</button>` : '');
+    if (ag) {
+      const day = d => { const w = new Date(d + 'T12:00:00').toLocaleDateString('pt-BR', { weekday: 'long', day: '2-digit', month: '2-digit' }); return d === T ? 'Hoje' : d === shift(T, 1) ? 'Amanhã' : w.charAt(0).toUpperCase() + w.slice(1); };
+      const row = p => `<div class="mk-ag" data-p="${p.id}" tabindex="0"><b class="mk-ag-t">${p.planned_at ? p.planned_at.slice(11, 16) : '—'}</b><span class="mk-ag-i">${icon(isVideo(p) ? 'video' : 'camera')}</span>
+        <div class="mk-ag-b"><b>${esc(p.title)}</b><span class="hint">${esc(p.channel_label)} · ${esc(p.format_label)}${st.who !== 'me' && p.assignee ? ' · ' + esc(p.assignee) : ''}${p.campaign ? ' · ' + esc(p.campaign) : ''}</span></div>
+        <div class="mk-ag-s">${badge(late(p) ? 'Atrasada' : p.status_label, late(p) ? 'destructive' : PT[p.status])}${autoBadge(p)}</div></div>`;
+      const lateL = r.rows.filter(late), next = r.rows.filter(p => p.planned_at && !late(p) && p.planned_at.slice(0, 10) >= T && p.status !== 'canceled'), undated = r.rows.filter(p => !p.planned_at && !['published', 'canceled'].includes(p.status));
+      const days = [...new Set(next.map(p => p.planned_at.slice(0, 10)))];
+      body = !lateL.length && !next.length && !undated.length ? empty('calendar', st.who === 'me' ? 'Sua agenda está livre' : 'Nada na agenda', 'Crie a publicação, escolha a data e a hora, anexe o vídeo, marque "Publicar sozinho" e clique em Agendar.', newBtn)
+        : `${lateL.length ? `<section class="mk-ag-d"><h4>Atrasadas</h4>${lateL.map(row).join('')}</section>` : ''}${days.map(dd => `<section class="mk-ag-d"><h4>${day(dd)}</h4>${next.filter(p => p.planned_at.slice(0, 10) === dd).map(row).join('')}</section>`).join('')}${undated.length ? `<section class="mk-ag-d"><h4>Sem data</h4>${undated.map(row).join('')}</section>` : ''}`;
+    } else if (!r.rows.length) body = empty('calendar', 'Nada planejado neste mês', 'Crie ideias, escreva roteiros e mande para aprovação.', newBtn);
     else if (st.view === 'board') body = `<div class="crm-board">${COLS.map(s => `<div class="crm-col"><header><b>${esc(S.post_statuses[s])}</b><span class="hint">${r.rows.filter(p => p.status === s).length}</span></header>${r.rows.filter(p => p.status === s).map(card).join('')}</div>`).join('')}</div>`;
     else {
       const [y, m] = st.month.split('-').map(Number), first = new Date(Date.UTC(y, m - 1, 1)).getUTCDay(), days = new Date(Date.UTC(y, m, 0)).getUTCDate(), cells = [];
       for (let i = 0; i < first; i++) cells.push('<div></div>');
       for (let dd = 1; dd <= days; dd++) { const ds = `${st.month.slice(0, 8)}${String(dd).padStart(2, '0')}`, L = r.rows.filter(p => p.planned_at && p.planned_at.slice(0, 10) === ds);
-        cells.push(`<div class="card" style="min-height:92px;padding:6px;${ds === localToday() ? 'box-shadow:inset 0 0 0 2px var(--primary)' : ''}"><div class="hint" style="font-weight:600">${dd}</div>${L.map(p => `<div data-p="${p.id}" style="cursor:pointer;font-size:12px;margin-top:3px;display:flex;gap:4px;align-items:center">${badge(p.status_label, late(p) ? 'destructive' : PT[p.status])}<span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(p.title)}</span></div>`).join('')}</div>`); }
+        cells.push(`<div class="card" style="min-height:92px;padding:6px;${ds === localToday() ? 'box-shadow:inset 0 0 0 2px var(--primary)' : ''}"><div class="hint" style="font-weight:600">${dd}</div>${L.map(p => `<div data-p="${p.id}" style="cursor:pointer;font-size:12px;margin-top:3px;display:flex;gap:4px;align-items:center">${badge(p.planned_at.slice(11, 16), late(p) ? 'destructive' : PT[p.status])}<span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(p.title)}</span></div>`).join('')}</div>`); }
       const undated = r.rows.filter(p => !p.planned_at);
       body = `<div style="display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px">${['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'].map(w => `<div class="hint" style="text-align:center">${w}</div>`).join('')}${cells.join('')}</div>${undated.length ? `<p class="hint" style="margin-top:12px">Sem data: ${undated.map(p => `<a href="javascript:void 0" data-p="${p.id}">${esc(p.title)}</a>`).join(', ')}</p>` : ''}`;
     }
-    box.innerHTML = `<div class="toolbar"><button class="btn secondary sm" id="mPrev" aria-label="Mês anterior">‹</button><b>${esc(mLabel)}</b><button class="btn secondary sm" id="mNext" aria-label="Próximo mês">›</button><span class="grow"></span>
-      <div class="seg"><button data-v="board" class="${st.view === 'board' ? 'on' : ''}">Etapas</button><button data-v="month" class="${st.view === 'month' ? 'on' : ''}">Mês</button></div></div>${body}`;
-    $('#mPrev', box).onclick = () => { st.month = addMonths(st.month, -1); calendario(); };
-    $('#mNext', box).onclick = () => { st.month = addMonths(st.month, 1); calendario(); };
-    $$('[data-v]', box).forEach(b => b.onclick = () => { st.view = b.dataset.v; calendario(); });
+    const whoOpts = [['', 'Todos'], ['me', 'Minha agenda'], ...S.users.filter(u => u.id !== S.me).map(u => [u.id, u.name]), ['none', 'Sem responsável']];
+    box.innerHTML = `<div class="toolbar mk-tb"><label class="mk-who" title="Agenda de quem">${icon('user')}<select class="select" id="mWho" aria-label="Agenda de">${opts(whoOpts, st.who)}</select></label>
+      ${ag ? `<b>${esc(whoName)}</b><span class="hint">próximos dias</span>` : `<button class="btn secondary sm" id="mPrev" aria-label="Mês anterior">‹</button><b>${esc(mLabel)}</b><button class="btn secondary sm" id="mNext" aria-label="Próximo mês">›</button>`}<span class="grow"></span>
+      <div class="seg"><button data-v="agenda" class="${ag ? 'on' : ''}">Agenda</button><button data-v="board" class="${st.view === 'board' ? 'on' : ''}">Etapas</button><button data-v="month" class="${st.view === 'month' ? 'on' : ''}">Mês</button></div></div>${body}`;
+    const pv = $('#mPrev', box); if (pv) pv.onclick = () => { st.month = addMonths(st.month, -1); calendario(); };
+    const nx = $('#mNext', box); if (nx) nx.onclick = () => { st.month = addMonths(st.month, 1); calendario(); };
+    $('#mWho', box).onchange = e => { st.who = e.target.value; localStorage.setItem('bout.mkt.who', st.who); calendario(); };
+    $$('[data-v]', box).forEach(b => b.onclick = () => { st.view = b.dataset.v; localStorage.setItem('bout.mkt.view', st.view); calendario(); });
     $$('[data-p]', box).forEach(el => { const go = () => openPost(app, el.dataset.p, calendario); el.onclick = go; el.onkeydown = e => { if (e.key === 'Enter') go(); }; });
-    const n2 = $('#nP2', box); if (n2) n2.onclick = () => openPost(app, null, calendario);
+    const preset = st.who === 'me' ? { assignee_user_id: S.me } : st.who && st.who !== 'none' ? { assignee_user_id: st.who } : {};
+    const n2 = $('#nP2', box); if (n2) n2.onclick = () => openPost(app, null, calendario, preset);
   }
   // Ideias e roteiros de vídeo criados pela BOUT IA a partir do CRM (o que vende, de onde vêm os clientes, por que se perde)
   async function ideias() {

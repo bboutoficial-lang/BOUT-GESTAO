@@ -24,6 +24,8 @@ const JOBS = {
   'ai-agent-catchup': { every: 10 * 6e4, async run() { const r = require('./agent').catchUp(); return `${r.kicked} retomada(s) e ${r.resumed} volta(s) automática(s)`; } },
   // Instagram: renova o acesso das contas conectadas antes de vencer (60 dias)
   'instagram-tokens': { every: hours(24), async run() { return require('./instagram').refreshAll(); } },
+  // BOUT Marketing: publica no Instagram o que foi agendado para publicar sozinho (também conferido a cada minuto)
+  'marketing-publish': { every: 10 * 6e4, async run() { return require('./marketing-media').publishDue(); } },
   // BOUT Live: avisos de 1 hora e de 30 minutos antes (também conferidos a cada minuto, fora do histórico)
   'live-reminders': { every: 10 * 6e4, async run() { return `${require('./live').remind()} aviso(s)`; } },
   // Processa eventos de pagamento pendentes e confere no gateway cobranças em aberto (cobre webhooks perdidos)
@@ -133,6 +135,8 @@ function start(dataDir) {
   setInterval(agentTick, Number(process.env.AGENT_CATCHUP_MS || 6e4)).unref();
   // Lembretes da live precisam de precisão de minuto ("falta 1 hora", "faltam 30 minutos")
   setInterval(() => { try { require('./live').remind(); } catch (e) { console.error('[jobs] lembretes da live', e.message); } }, 6e4).unref();
+  // Publicações agendadas no Instagram saem no minuto marcado
+  setInterval(() => require('./marketing-media').publishDue().catch(e => console.error('[jobs] publicação no Instagram', e.message)), Number(process.env.MKT_PUBLISH_MS || 6e4)).unref();
 }
 function init(dataDir) { DATA_DIR = dataDir; }
 

@@ -73,6 +73,7 @@ function crmInsights(ctx) {
 }
 
 function register(on) {
+  const MM = require('./marketing-media'); MM.register(on);
   on('GET', '/marketing/setup', ctx => {
     need(ctx, 'marketing.view'); const cid = ctx.company.id;
     return { today: today(), channels: CHANNELS, objectives: OBJECTIVES, campaign_statuses: CSTATUS, formats: FORMATS, post_statuses: PSTATUS, post_next: PNEXT, integrations: INTEGRATIONS,
@@ -82,7 +83,8 @@ function register(on) {
       accounts: ctx.modules.active.has('finance') ? D.all('SELECT id, name FROM fin_accounts WHERE company_id=? AND archived_at IS NULL ORDER BY name', cid) : [],
       can: { manage: can(ctx, 'marketing.manage'), approve: can(ctx, 'marketing.approve'), spend: can(ctx, 'marketing.spend'), finance: ctx.modules.active.has('finance'), crm: ctx.modules.active.has('crm') },
       ai: (() => { const ai = require('./ai'); return ai.configured() ? { ready: true, left: ai.credits(cid).left } : { ready: false, left: 0 }; })(),
-      instagram: (() => { const ch = require('./instagram').igChannel(cid); return ch ? { connected: true, account: ch.display_phone } : { connected: false }; })() };
+      instagram: (() => { const ch = require('./instagram').igChannel(cid); return ch ? { connected: true, account: ch.display_phone } : { connected: false }; })(),
+      me: ctx.user.id, auto_formats: MM.AUTO_FORMATS };
   });
 
   /* ----- planejamento estratégico ----- */
@@ -191,7 +193,7 @@ function register(on) {
   const readPost = (ctx, b) => {
     const o = { campaign_id: b.campaign_id || null, title: V.str(b.title, { name: 'Título', required: true, max: 160 }), channel: V.oneOf(b.channel, Object.keys(CHANNELS), 'Canal', 'instagram'),
       format: V.oneOf(b.format, Object.keys(FORMATS), 'Formato', 'post'), planned_at: b.planned_at ? String(b.planned_at).slice(0, 16) : null, script: V.str(b.script, { name: 'Roteiro', max: 8000 }),
-      caption: V.str(b.caption, { name: 'Legenda', max: 4000 }), assignee_user_id: userOk(ctx, b.assignee_user_id) };
+      caption: V.str(b.caption, { name: 'Legenda', max: 4000 }), assignee_user_id: userOk(ctx, b.assignee_user_id), auto_publish: V.bool(b.auto_publish) ? 1 : 0 };
     if (o.planned_at && (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(o.planned_at) || Number.isNaN(Date.parse(o.planned_at + ':00Z')))) fail(400, 'Data da publicação inválida');
     if (o.campaign_id) campaign(ctx, o.campaign_id);
     return o;
@@ -201,7 +203,9 @@ function register(on) {
     const from = V.date(q.get('from'), 'De'), to = V.date(q.get('to'), 'Até');
     if (from && to) { where += ' AND (p.planned_at IS NULL OR substr(p.planned_at,1,10) BETWEEN ? AND ?)'; a.push(from, to); }
     if (q.get('status') && PSTATUS[q.get('status')]) { where += ' AND p.status=?'; a.push(q.get('status')); }
-    return { rows: D.all(`SELECT p.id, p.campaign_id, p.title, p.channel, p.format, p.planned_at, p.status, p.assignee_user_id, p.review_note, p.published_url, u.name AS assignee, c.name AS campaign
+    const who = q.get('assignee'); if (who) { where += who === 'none' ? ' AND p.assignee_user_id IS NULL' : ' AND p.assignee_user_id=?'; if (who !== 'none') a.push(who === 'me' ? ctx.user.id : who); }
+    return { rows: D.all(`SELECT p.id, p.campaign_id, p.title, p.channel, p.format, p.planned_at, p.status, p.assignee_user_id, p.review_note, p.published_url, p.auto_publish, p.publish_state, p.publish_error, u.name AS assignee, c.name AS campaign,
+        (SELECT count(*) FROM mkt_post_media f WHERE f.post_id=p.id AND f.archived_at IS NULL AND f.status='ready') AS media_count, (SELECT count(*) FROM mkt_post_media f WHERE f.post_id=p.id AND f.archived_at IS NULL AND f.kind='video' AND f.status='ready') AS video_count
       FROM mkt_posts p LEFT JOIN users u ON u.id=p.assignee_user_id LEFT JOIN mkt_campaigns c ON c.id=p.campaign_id WHERE ${where} ORDER BY p.planned_at IS NULL, p.planned_at LIMIT 500`, ...a)
       .map(p => ({ ...p, status_label: PSTATUS[p.status], channel_label: CHANNELS[p.channel], format_label: FORMATS[p.format] })) };
   });
@@ -215,10 +219,14 @@ function register(on) {
     need(ctx, 'marketing.manage'); const old = post(ctx, P.id), b = await readJson(req);
     if (b.archive !== undefined) { D.run('UPDATE mkt_posts SET archived_at=?, updated_at=? WHERE id=?', b.archive ? D.now() : null, D.now(), old.id); LOG(ctx, req, b.archive ? 'archive' : 'restore', 'mkt_post', old.id); return { ok: true }; }
     if (old.status === 'published') fail(409, 'Publicação já publicada não pode ser alterada');
+    if (old.publish_state === 'processing') fail(409, 'A Meta está processando esta publicação. Aguarde um instante.');
     const o = readPost(ctx, b), cols = Object.keys(o);
     // conteúdo alterado depois de aprovado volta para revisão
     const contentChanged = ['script', 'caption', 'title'].some(k => (old[k] || null) !== (o[k] || null));
     const back = contentChanged && ['approved', 'scheduled'].includes(old.status);
+    // agendada para publicar sozinha: confere de novo (data, canal, formato, mídia) e recomeça sem o erro antigo
+    if (!back && old.status === 'scheduled' && o.auto_publish) MM.assertReady(ctx.company.id, { ...old, ...o });
+    MM.resetPublish(old.id);
     D.run(`UPDATE mkt_posts SET ${cols.map(k => k + '=?').join(',')}, status=?, approved_by=?, approved_at=?, updated_at=? WHERE id=?`, ...cols.map(k => o[k]), back ? 'review' : old.status, back ? null : old.approved_by, back ? null : old.approved_at, D.now(), old.id);
     LOG(ctx, req, 'update', 'mkt_post', old.id, audit.diff(old, o)); return { ok: true, back_to_review: back };
   });
@@ -229,11 +237,14 @@ function register(on) {
     const note = V.str(b.note, { name: 'Comentário', max: 1000 });
     if (p.status === 'review' && to === 'draft' && !note) fail(400, 'Explique o que precisa mudar');
     if (to === 'scheduled' && !p.planned_at) fail(400, 'Defina a data da publicação antes de agendar');
+    if (to === 'scheduled' && p.auto_publish) MM.assertReady(ctx.company.id, p);
+    if (p.publish_state === 'processing') fail(409, 'A Meta está processando esta publicação. Aguarde um instante.');
     const url = to === 'published' ? V.str(b.url, { name: 'Link da publicação', max: 500 }) : p.published_url;
     if (url && !/^https?:\/\//i.test(url)) fail(400, 'O link precisa começar com http');
     D.run('UPDATE mkt_posts SET status=?, review_note=?, approved_by=?, approved_at=?, published_url=?, published_at=?, updated_at=? WHERE id=?', to,
       p.status === 'review' ? note : p.review_note, to === 'approved' ? ctx.user.id : (to === 'draft' || to === 'idea' ? null : p.approved_by), to === 'approved' ? D.now() : (to === 'draft' || to === 'idea' ? null : p.approved_at),
       url || null, to === 'published' ? D.now() : p.published_at, D.now(), p.id);
+    MM.resetPublish(p.id);
     LOG(ctx, req, 'status_' + to, 'mkt_post', p.id, { status: [p.status, to], ...(note ? { comentario: note } : {}) }); return { ok: true };
   });
 
