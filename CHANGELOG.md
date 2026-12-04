@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.46.3] · 03/12/2026 · Tema claro e escuro sem pular
+### Corrigido
+- **Configurações › Aparência e identidade**: ao trocar entre Claro, Escuro e Automático, qualquer outro clique na tela (como em "Modo escuro" nas Cores, num rótulo ou num texto) fazia o tema voltar sozinho para o modo em que o app estava. Os botões de modo usavam o mesmo marcador que o app põe na página para indicar o modo atual. Agora o modo escolhido só muda pelos botões Claro, Escuro e Automático.
 ## [0.46.2] · 03/12/2026 · Tema Personalizado com paleta própria
 ### Alterado
 - **Configurações › Aparência e identidade**: o tema **Personalizado** fica sempre na lista de temas ("Novo personalizado" quando já existe um). Escolhido, cada cor (fundo, textos, cards, menu lateral, principal, secundária e destaque) é trocada uma a uma.

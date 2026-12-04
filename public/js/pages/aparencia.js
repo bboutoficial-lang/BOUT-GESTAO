@@ -51,7 +51,7 @@ export default async function render({ box, app }) {
     $('#cancel', box).disabled = !dirty();
     $('#dirty', box).hidden = !dirty();
   }
-  const redraw = () => { drawThemes(); drawColors(); drawPreview(); box.querySelectorAll('[data-mode]').forEach(b => b.classList.toggle('on', b.dataset.mode === draft.colorMode)); box.querySelectorAll('[data-em]').forEach(b => b.classList.toggle('on', b.dataset.em === editMode)); box.querySelectorAll('[data-pm]').forEach(b => b.classList.toggle('on', b.dataset.pm === pvMode)); $('#delT', box).hidden = !(draft.custom && !draft.isNew && draft.themeId !== saved.themeId); };
+  const redraw = () => { drawThemes(); drawColors(); drawPreview(); box.querySelectorAll('[data-cm]').forEach(b => b.classList.toggle('on', b.dataset.cm === draft.colorMode)); box.querySelectorAll('[data-em]').forEach(b => b.classList.toggle('on', b.dataset.em === editMode)); box.querySelectorAll('[data-pm]').forEach(b => b.classList.toggle('on', b.dataset.pm === pvMode)); $('#delT', box).hidden = !(draft.custom && !draft.isNew && draft.themeId !== saved.themeId); };
 
   // Ao editar uma cor de um tema predefinido, nasce um tema personalizado (o original nunca muda)
   function ensureEditable() {
@@ -96,7 +96,7 @@ export default async function render({ box, app }) {
           <div class="field"><span>Ícone da empresa</span><div class="logo-drop"><span class="logo-box" id="icPrev"></span><div class="stack" style="gap:6px"><label class="btn secondary sm">${icon('upload')}Enviar<input type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml" id="icIn" hidden></label><button class="btn ghost sm" id="icRm" type="button">Remover</button></div></div></div>
         </div><p class="hint">PNG, JPG, WEBP ou SVG. Imagens grandes são reduzidas automaticamente.</p></section>
       <section class="card stack"><div class="card-h" style="margin:0">${icon('palette')}<h3>Tema</h3><span class="hint">Tema claro, escuro ou automático</span></div>
-        <div class="seg" role="group" aria-label="Modo de cor">${[['light', 'Claro', 'sun'], ['dark', 'Escuro', 'moon'], ['auto', 'Automático', 'monitor']].map(([k, t, ic]) => `<button data-mode="${k}">${icon(ic)}${t}</button>`).join('')}</div>
+        <div class="seg" role="group" aria-label="Modo de cor">${[['light', 'Claro', 'sun'], ['dark', 'Escuro', 'moon'], ['auto', 'Automático', 'monitor']].map(([k, t, ic]) => `<button data-cm="${k}">${icon(ic)}${t}</button>`).join('')}</div>
         <div class="themes" id="ths"></div>
         <div class="row" style="flex-wrap:wrap"><button class="btn secondary sm" id="dup">${icon('copy')}Duplicar tema</button><button class="btn danger-ghost sm" id="delT" hidden>${icon('trash')}Excluir tema</button><button class="btn ghost sm" id="rst" style="margin-left:auto">${icon('rotate-ccw')}Restaurar padrão BOUT</button></div></section>
       <section class="card stack"><div class="card-h" style="margin:0">${icon('sliders')}<h3>Cores</h3><div class="seg" style="margin-left:auto" role="group" aria-label="Editar cores do modo">${[['light', 'Modo claro'], ['dark', 'Modo escuro']].map(([k, t]) => `<button data-em="${k}">${t}</button>`).join('')}</div></div>
@@ -149,7 +149,7 @@ export default async function render({ box, app }) {
       Object.assign(draft, { themeId: t.id, name: t.name, custom: t.custom, isNew: false, light: clone(t.light), dark: clone(t.dark) });
       return full();
     }
-    const md = e.target.closest('[data-mode]'); if (md) { draft.colorMode = md.dataset.mode; if (draft.colorMode !== 'auto') pvMode = editMode = draft.colorMode; return redraw(); }
+    const md = e.target.closest('[data-cm]'); if (md) { draft.colorMode = md.dataset.cm; if (draft.colorMode !== 'auto') pvMode = editMode = draft.colorMode; return redraw(); }
     const em = e.target.closest('[data-em]'); if (em) { editMode = pvMode = em.dataset.em; return redraw(); }
     const pm = e.target.closest('[data-pm]'); if (pm) { pvMode = pm.dataset.pm; return redraw(); }
   });
