@@ -190,7 +190,7 @@ function echo(ch, ev, at) {
       I.addMsg(cid, conv.id, { direction: 'out', body, external_id: m.mid, delivery: 'sent', at });
       D.run("UPDATE ibx_conversations SET status=CASE WHEN status='resolved' THEN status ELSE 'pending' END, first_response_at=COALESCE(first_response_at, ?), unread=0, last_message_at=?, last_preview=?, updated_at=? WHERE id=?", at, at, I.preview(body), D.now(), conv.id);
       if (!conv.ai_paused && require('./agent').activeFor(cid)) {
-        D.run("UPDATE ibx_conversations SET ai_paused=1, ai_note='Respondida pelo app do Instagram' WHERE id=?", conv.id);
+        D.run("UPDATE ibx_conversations SET ai_paused=1, ai_note='Respondida pelo app do Instagram', ai_paused_by='human', ai_paused_at=? WHERE id=?", D.now(), conv.id);
         I.event(cid, conv.id, null, 'Funcionário IA pausado: alguém respondeu pelo app do Instagram');
       }
     });

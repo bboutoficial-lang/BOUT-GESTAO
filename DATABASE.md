@@ -402,3 +402,7 @@ Usa as mesmas tabelas: `cm_channels` (`ext_user_id` = selling_partner_id), `cm_o
 | `fit_schedule` | `company_id` | Treinos previstos (aluno, data, treino); base do indicador concluídos ÷ previstos |
 | `fit_executions` | `company_id` | Execução de um treino num dia (versão da ficha, origem aluno/personal, em andamento/concluída) |
 | `fit_execution_sets` | `company_id` | Cada série: prescrito (congelado) e feito lado a lado, salvo em; única por execução, exercício e série |
+
+## Funcionário IA 24 horas (v0.49.2, migration 052)
+- `agent_settings`: + `resume_after_min` (5 a 1440; nulo = a IA só volta quando alguém devolver).
+- `ibx_conversations`: + `ai_paused_by` (human = equipe respondeu; ai = IA passou para a equipe; limit = créditos/mensagens demais; manual = botão "Pausar IA") e `ai_paused_at`.

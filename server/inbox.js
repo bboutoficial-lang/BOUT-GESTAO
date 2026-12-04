@@ -337,7 +337,7 @@ function register(on) {
         t, ctx.user.id, t, preview(body), t, c.id);
       // Uma pessoa respondeu pelo canal: o funcionário IA para nesta conversa (dá para devolver depois)
       if (c.channel_id && !c.ai_paused && require('./agent').activeFor(cid)) {
-        D.run('UPDATE ibx_conversations SET ai_paused=1, ai_note=? WHERE id=?', `${ctx.user.name} assumiu a conversa`, c.id);
+        D.run("UPDATE ibx_conversations SET ai_paused=1, ai_note=?, ai_paused_by='human', ai_paused_at=? WHERE id=?", `${ctx.user.name} assumiu a conversa`, D.now(), c.id);
         event(cid, c.id, ctx.user.id, `Funcionário IA pausado: ${ctx.user.name} assumiu a conversa`);
       }
       return mid;

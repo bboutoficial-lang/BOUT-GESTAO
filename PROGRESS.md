@@ -89,6 +89,7 @@ Atualizado em 02/12/2026 (etapa 2 + ajuste do primeiro acesso).
 - [x] **Perfil Esteticista / BOUT Estética** (03/12/2026): avaliação → proposta → pacote com saldo de sessões e financeiro separados, sala e equipamento com alternativas, imagens com autorização por finalidade, importação conferida, painel Hoje e indicador realizadas ÷ vendidas (migration 050). Integrações mostram WhatsApp e Instagram Direct reais. v0.48.0
 - [x] **Perfil Personal trainer / BOUT Personal** (03/12/2026): fichas A/B com versão, treinos previstos, link do aluno com registro por série (salvo no servidor / aguardando envio, sem duplicar), prescrito × feito, painel Hoje e indicador concluídos ÷ previstos (migration 051). v0.49.0
 - [x] **WhatsApp pelo login da Meta** (03/12/2026): "Entrar com o Facebook" no Atendimento cria o canal do WhatsApp sozinho e liga o recebimento. Depende de META_APP_ID, META_APP_SECRET e WA_CONFIG_ID/META_CONFIG_ID no Render e do endereço de retorno liberado no app da Meta. v0.49.1
+- [x] **Funcionário IA 24 horas** (03/12/2026): retomada a cada minuto das mensagens sem resposta e volta automática da IA quando a equipe assume e não responde no tempo escolhido (migration 052). v0.49.2
 - [x] Rotinas automáticas: conciliação, mensalidades, fim de assinatura, lembretes, avisos de tarefas, backup diário, limpeza; deploy automático e `/healthz`
 
 \* Dependem de `RESEND_API_KEY` e `MAIL_FROM`. Sem isso, a tela informa que o envio não está configurado e os convites geram link para copiar.

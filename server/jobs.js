@@ -20,6 +20,8 @@ const JOBS = {
   'automations': { every: hours(1), async run() { return require('./automations').runAll(); } },
   // Funcionário IA: follow-ups, lembretes de horário e de pagamento e resumo do dia ao dono (cada um uma vez só)
   'ai-agent': { every: 10 * 6e4, async run() { return require('./agent').runAll(); } },
+  // Funcionário IA 24 h (também roda a cada minuto fora desta lista): mensagens sem resposta e volta automática
+  'ai-agent-catchup': { every: 10 * 6e4, async run() { const r = require('./agent').catchUp(); return `${r.kicked} retomada(s) e ${r.resumed} volta(s) automática(s)`; } },
   // Instagram: renova o acesso das contas conectadas antes de vencer (60 dias)
   'instagram-tokens': { every: hours(24), async run() { return require('./instagram').refreshAll(); } },
   // BOUT Live: avisos de 1 hora e de 30 minutos antes (também conferidos a cada minuto, fora do histórico)
@@ -124,6 +126,11 @@ function start(dataDir) {
   if (process.env.JOBS_ENABLED === '0') return console.log('[jobs] rotinas automáticas desligadas (JOBS_ENABLED=0)');
   setTimeout(() => tick().catch(e => console.error('[jobs]', e)), 30e3).unref();
   setInterval(() => tick().catch(e => console.error('[jobs]', e)), 10 * 6e4).unref();
+  // Funcionário IA 24 h: a cada minuto retoma mensagens de cliente sem resposta e devolve à IA as conversas que a equipe
+  // assumiu e deixou sem resposta pelo tempo escolhido (e logo depois de o servidor subir, após uma publicação)
+  const agentTick = () => { try { require('./agent').catchUp(); } catch (e) { console.error('[jobs] funcionário IA', e.message); } };
+  setTimeout(agentTick, Number(process.env.AGENT_CATCHUP_FIRST_MS || 20e3)).unref();
+  setInterval(agentTick, Number(process.env.AGENT_CATCHUP_MS || 6e4)).unref();
   // Lembretes da live precisam de precisão de minuto ("falta 1 hora", "faltam 30 minutos")
   setInterval(() => { try { require('./live').remind(); } catch (e) { console.error('[jobs] lembretes da live', e.message); } }, 6e4).unref();
 }

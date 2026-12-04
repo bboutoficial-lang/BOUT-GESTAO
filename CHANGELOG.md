@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.49.2] · 03/12/2026 · Funcionário IA 24 horas
+### Adicionado
+- **Funcionário IA 24 horas, sem depender do app aberto**: ele roda no servidor; a tela agora mostra "Ligado 24 horas: responde mesmo com o app, o celular e o computador desligados".
+- **Retomada automática**: a cada minuto (e logo depois de o servidor subir após uma atualização), mensagem de cliente que ficou sem resposta é respondida. Cada mensagem é retomada uma vez só.
+- **Volta automática da IA** (Atendimento › Funcionário IA): "Quando a equipe assumir uma conversa e não responder o cliente": nunca (padrão), 15 min, 30 min, 1 h ou 2 h. Se o cliente escrever de novo e ninguém da equipe responder no tempo escolhido (à noite, por exemplo), a IA volta a atender e a conversa registra o motivo. O botão "Pausar IA" e as pausas por limite (créditos, mensagens demais) continuam valendo até alguém devolver.
+### Técnico
+- Migration `052_agent_247`: `agent_settings.resume_after_min`; `ibx_conversations.ai_paused_by` (human, ai, limit, manual) e `ai_paused_at` (pausas existentes classificadas pelo motivo). Rotina `ai-agent-catchup` (também a cada minuto fora da lista). Testes em `tests/agent-247.test.js`.
 ## [0.49.1] · 03/12/2026 · WhatsApp Business pelo login da Meta
 ### Adicionado
 - **Atendimento › Configurar › WhatsApp Business oficial › Entrar com o Facebook**: a empresa entra na conta da Meta, escolhe a conta do WhatsApp Business e o número, e o BOUT cria o canal sozinho (número, conta e acesso guardados criptografados) e liga o recebimento das mensagens. Antes só dava para conectar colando os dados do número (continua disponível em "Colar os dados do número").

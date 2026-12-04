@@ -44,7 +44,7 @@ const META_STATUS = { APPROVED: 'approved', PENDING: 'pending', IN_APPEAL: 'pend
 
 /* ---------- configurações ---------- */
 const DEF = { enabled: 0, name: 'Assistente', tone: 'friendly', knowledge: null, payment_info: null, can_book: 1, can_charges: 0, send_summary: 1, reminders: 1, reminder_hours: 24,
-  followups: 1, charge_reminders: 0, daily_report: 1, report_hour: 19, owner_phone: null, menu: null };
+  followups: 1, charge_reminders: 0, daily_report: 1, report_hour: 19, owner_phone: null, menu: null, resume_after_min: null };
 const settingsOf = cid => ({ ...DEF, ...(D.get('SELECT * FROM agent_settings WHERE company_id=?', cid) || {}) });
 const menuOf = s => String(s.menu || '').split('\n').map(x => x.trim()).filter(Boolean).slice(0, 10);
 // Pergunta + opções numeradas: é o que fica no histórico (a IA lembra o que ofereceu) e o texto de reserva se o WhatsApp recusar os botões
@@ -271,7 +271,8 @@ async function sendOut(cid, c, text, kind, opts) {
 function handoff(cid, c, reason) {
   const I = IB();
   D.tx(() => {
-    D.run("UPDATE ibx_conversations SET ai_paused=1, ai_note=?, status=CASE WHEN status='resolved' THEN status ELSE 'open' END, updated_at=? WHERE id=?", reason.slice(0, 300), D.now(), c.id);
+    const by = /créditos|muitas mensagens/.test(reason) ? 'limit' : 'ai';   // limite de créditos/mensagens não volta sozinho
+    D.run("UPDATE ibx_conversations SET ai_paused=1, ai_note=?, ai_paused_by=?, ai_paused_at=?, status=CASE WHEN status='resolved' THEN status ELSE 'open' END, updated_at=? WHERE id=?", reason.slice(0, 300), by, D.now(), D.now(), c.id);
     I.event(cid, c.id, null, `Funcionário IA passou para a equipe: ${reason}`);
   });
   const to = c.assignee_user_id && I.activeMember(cid, c.assignee_user_id) ? [c.assignee_user_id] : I.managers(cid);
@@ -298,7 +299,7 @@ function resumeOnPick(cid, convId) {
   const ops = offer ? optionsIn(offer.body) : [];
   if (!ops.includes(pick.body.trim()) || /pessoa|atendente|humano|equipe/i.test(pick.body)) return;
   D.tx(() => {
-    D.run('UPDATE ibx_conversations SET ai_paused=0, ai_note=NULL, updated_at=? WHERE id=?', D.now(), convId);
+    D.run('UPDATE ibx_conversations SET ai_paused=0, ai_note=NULL, ai_paused_by=NULL, ai_paused_at=NULL, updated_at=? WHERE id=?', D.now(), convId);
     IB().event(cid, convId, null, `O cliente escolheu "${pick.body.trim().slice(0, 60)}": o funcionário IA voltou a atender`);
   });
 }
@@ -444,6 +445,41 @@ async function runCompany(cid, ch) {
   }
   return sent;
 }
+// Atendimento 24 horas, sem depender de ninguém com o app aberto (roda no servidor a cada minuto):
+// 1) mensagem de cliente sem resposta (ex.: o servidor reiniciou entre a chegada e a resposta) → a IA responde agora;
+// 2) a equipe assumiu (ou a IA pediu ajuda) e o cliente escreveu e ficou sem resposta pelo tempo escolhido → a IA volta.
+// Pausa pelo botão "Pausar IA" e pausa por limite (créditos, mensagens demais) nunca voltam sozinhas.
+const caught = new Map();   // conversa → última mensagem do cliente já retomada pela rotina
+const grace = () => { const n = Number(process.env.AGENT_CATCHUP_GRACE_MS); return Number.isFinite(n) && n >= 0 && process.env.AGENT_CATCHUP_GRACE_MS !== undefined ? n : 20e3; };
+function catchUp() {
+  if (caught.size > 5000) caught.clear();
+  let kicked = 0, resumed = 0;
+  const now = Date.now(), iso = ms => new Date(ms).toISOString();
+  for (const { company_id: cid, resume_after_min: rmin } of D.all('SELECT company_id, resume_after_min FROM agent_settings WHERE enabled=1')) {
+    if (!activeFor(cid)) continue;
+    const rows = D.all(`SELECT c.id, c.ai_paused, c.ai_paused_by, c.ai_paused_at,
+        (SELECT max(rowid) FROM ibx_messages m WHERE m.conversation_id=c.id AND m.direction='in') AS in_r,
+        (SELECT max(rowid) FROM ibx_messages m WHERE m.conversation_id=c.id AND m.direction='out') AS out_r,
+        (SELECT created_at FROM ibx_messages m WHERE m.conversation_id=c.id AND m.direction='in' ORDER BY rowid DESC LIMIT 1) AS in_at
+      FROM ibx_conversations c JOIN ibx_channels ch ON ch.id=c.channel_id
+      WHERE c.company_id=? AND c.archived_at IS NULL AND ch.status='active' AND ch.archived_at IS NULL AND c.last_message_at >= ?`, cid, iso(now - 24 * 36e5));
+    for (const r of rows) {
+      if (!r.in_r || (r.out_r && r.out_r > r.in_r) || !r.in_at) continue;            // última mensagem é do cliente
+      if (Date.parse(r.in_at) > now - grace() || timers.has(r.id) || running.has(r.id)) continue;   // a resposta normal ainda está a caminho
+      // cada mensagem do cliente é retomada uma vez só (se a IA decidir não responder, a rotina não insiste)
+      if (!r.ai_paused) { if (Date.parse(r.in_at) >= now - 6 * 36e5 && caught.get(r.id) !== r.in_r) { caught.set(r.id, r.in_r); kick(cid, r.id); kicked++; } continue; }
+      if (!rmin || !['human', 'ai'].includes(r.ai_paused_by)) continue;
+      if (!r.ai_paused_at || r.in_at <= r.ai_paused_at || Date.parse(r.in_at) > now - rmin * 6e4) continue;   // o cliente escreveu depois da pausa e esperou o tempo todo
+      D.tx(() => {
+        D.run('UPDATE ibx_conversations SET ai_paused=0, ai_note=NULL, ai_paused_by=NULL, ai_paused_at=NULL, updated_at=? WHERE id=? AND ai_paused=1', D.now(), r.id);
+        IB().event(cid, r.id, null, `O funcionário IA voltou a atender: o cliente ficou ${rmin >= 60 ? `${rmin / 60} h` : `${rmin} min`} sem resposta da equipe`);
+      });
+      caught.set(r.id, r.in_r); kick(cid, r.id); resumed++;
+    }
+  }
+  return { kicked, resumed };
+}
+
 async function runAll() {
   let n = 0;
   for (const { company_id } of D.all('SELECT company_id FROM agent_settings WHERE enabled=1')) {
@@ -506,18 +542,20 @@ function register(on) {
       knowledge: b.knowledge === undefined ? cur.knowledge : V.str(b.knowledge, { name: 'O que o funcionário IA precisa saber', max: 8000 }),
       payment_info: b.payment_info === undefined ? cur.payment_info : V.str(b.payment_info, { name: 'Como pagar', max: 300 }),
       can_book: bit('can_book'), can_charges: bit('can_charges'), send_summary: bit('send_summary'), reminders: bit('reminders'), reminder_hours: int('reminder_hours', 'Lembrete (horas antes)', 1, 72),
-      followups: bit('followups'), charge_reminders: bit('charge_reminders'), daily_report: bit('daily_report'), report_hour: int('report_hour', 'Hora do resumo do dia', 6, 23), owner_phone: phone, menu };
+      followups: bit('followups'), charge_reminders: bit('charge_reminders'), daily_report: bit('daily_report'), report_hour: int('report_hour', 'Hora do resumo do dia', 6, 23), owner_phone: phone, menu,
+      // volta automática: 0/vazio = nunca (a IA só volta quando alguém devolver)
+      resume_after_min: b.resume_after_min === undefined ? cur.resume_after_min : (!b.resume_after_min || Number(b.resume_after_min) === 0 ? null : (() => { const n = Number(b.resume_after_min); if (!Number.isInteger(n) || n < 5 || n > 1440) fail(400, 'Volta automática: entre 5 minutos e 24 horas'); return n; })()) };
     if (o.enabled && !cur.enabled) {
       if (!ai.configured()) fail(503, 'A BOUT IA ainda não foi configurada neste servidor. Fale com a equipe BOUT.');
       if (!D.get("SELECT 1 FROM ibx_channels WHERE company_id=? AND archived_at IS NULL AND status='active'", cid)) fail(409, 'Conecte o WhatsApp oficial ou o Instagram (Atendimento › Configurar) antes de ligar o funcionário IA.');
       if (!ai.credits(cid).limit) fail(402, 'Seu plano não inclui créditos da BOUT IA. Fale com a equipe BOUT para liberar.');
     }
     if (o.charge_reminders && !o.payment_info) fail(400, 'Para lembrar pagamentos, escreva em "Como pagar" a forma de pagamento (ex.: chave Pix).');
-    D.run(`INSERT INTO agent_settings (company_id, enabled, name, tone, knowledge, payment_info, can_book, can_charges, send_summary, reminders, reminder_hours, followups, charge_reminders, daily_report, report_hour, owner_phone, menu, updated_by, updated_at)
-      VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(company_id) DO UPDATE SET enabled=excluded.enabled, name=excluded.name, tone=excluded.tone, knowledge=excluded.knowledge, payment_info=excluded.payment_info,
+    D.run(`INSERT INTO agent_settings (company_id, enabled, name, tone, knowledge, payment_info, can_book, can_charges, send_summary, reminders, reminder_hours, followups, charge_reminders, daily_report, report_hour, owner_phone, menu, resume_after_min, updated_by, updated_at)
+      VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(company_id) DO UPDATE SET enabled=excluded.enabled, name=excluded.name, tone=excluded.tone, knowledge=excluded.knowledge, payment_info=excluded.payment_info,
       can_book=excluded.can_book, can_charges=excluded.can_charges, send_summary=excluded.send_summary, reminders=excluded.reminders, reminder_hours=excluded.reminder_hours, followups=excluded.followups,
-      charge_reminders=excluded.charge_reminders, daily_report=excluded.daily_report, report_hour=excluded.report_hour, owner_phone=excluded.owner_phone, menu=excluded.menu, updated_by=excluded.updated_by, updated_at=excluded.updated_at`,
-      cid, o.enabled, o.name, o.tone, o.knowledge, o.payment_info, o.can_book, o.can_charges, o.send_summary, o.reminders, o.reminder_hours, o.followups, o.charge_reminders, o.daily_report, o.report_hour, o.owner_phone, o.menu, ctx.user.id, D.now());
+      charge_reminders=excluded.charge_reminders, daily_report=excluded.daily_report, report_hour=excluded.report_hour, owner_phone=excluded.owner_phone, menu=excluded.menu, resume_after_min=excluded.resume_after_min, updated_by=excluded.updated_by, updated_at=excluded.updated_at`,
+      cid, o.enabled, o.name, o.tone, o.knowledge, o.payment_info, o.can_book, o.can_charges, o.send_summary, o.reminders, o.reminder_hours, o.followups, o.charge_reminders, o.daily_report, o.report_hour, o.owner_phone, o.menu, o.resume_after_min, ctx.user.id, D.now());
     LOG(ctx, req, 'settings', 'ai_agent', cid, audit.diff({ enabled: cur.enabled, can_book: cur.can_book, can_charges: cur.can_charges, followups: cur.followups, reminders: cur.reminders, charge_reminders: cur.charge_reminders },
       { enabled: o.enabled, can_book: o.can_book, can_charges: o.can_charges, followups: o.followups, reminders: o.reminders, charge_reminders: o.charge_reminders }));
     return { ok: true };
@@ -558,7 +596,7 @@ function register(on) {
     const c = D.get('SELECT * FROM ibx_conversations WHERE id=? AND company_id=? AND archived_at IS NULL', P.id, cid); if (!c) fail(404, 'Conversa não encontrada');
     if (!c.channel_id) fail(409, 'O funcionário IA só atende conversas do WhatsApp');
     const paused = V.bool(b.paused) ? 1 : 0;
-    D.run('UPDATE ibx_conversations SET ai_paused=?, ai_note=?, updated_at=? WHERE id=?', paused, paused ? `Pausado por ${ctx.user.name}` : null, D.now(), c.id);
+    D.run('UPDATE ibx_conversations SET ai_paused=?, ai_note=?, ai_paused_by=?, ai_paused_at=?, updated_at=? WHERE id=?', paused, paused ? `Pausado por ${ctx.user.name}` : null, paused ? 'manual' : null, paused ? D.now() : null, D.now(), c.id);
     IB().event(cid, c.id, ctx.user.id, paused ? `Funcionário IA pausado por ${ctx.user.name}` : `${ctx.user.name} devolveu a conversa para o funcionário IA`);
     LOG(ctx, req, paused ? 'ai_pause' : 'ai_resume', 'inbox_conversation', c.id);
     if (!paused) onInbound(cid, c.id);
@@ -585,4 +623,4 @@ function register(on) {
   });
 }
 
-module.exports = { register, onInbound, activeFor, runAll, PURPOSES };
+module.exports = { register, onInbound, activeFor, runAll, catchUp, PURPOSES };
