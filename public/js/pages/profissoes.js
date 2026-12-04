@@ -28,8 +28,9 @@ export default async function render({ root, app }) {
       const st = m.alwaysOn ? badge('Sempre ativo', 'neutral') : m.active ? badge('No seu app', 'success') : !m.inPlan ? badge('Fora do plano', 'warning') : badge(mine ? 'Tirado' : 'Não usa', 'muted');
       const act = manage && !m.alwaysOn && m.status === 'available' && (m.active || m.inPlan)
         ? `<button class="btn ${m.active ? 'ghost' : 'secondary'} sm" data-mod="${esc(k)}" data-on="${m.active ? 1 : 0}">${m.active ? `${icon('eye-off')}Tirar` : `${icon('plus')}${mine ? 'Voltar' : 'Usar'}`}</button>` : '';
-      return `<div class="row" style="gap:10px;padding:9px 0;border-top:1px solid var(--border);align-items:center;flex-wrap:wrap">
-        <span class="mod-ic" style="flex:none">${icon(m.icon)}</span><span class="grow" style="min-width:150px"><b style="font-weight:600">${esc(nm(k))}</b><span class="hint" style="display:block">${esc(m.description || '')}</span></span>${st}${act}</div>`;
+      // colunas fixas (ícone, texto, situação, botão): selos e botões ficam alinhados em todas as linhas e cards
+      return `<div class="pf-it"><span class="mod-ic">${icon(m.icon)}</span><span class="pf-tx"><b>${esc(nm(k))}</b><span title="${esc(m.description || '')}">${esc(m.description || '')}</span></span>
+        <span class="pf-st">${st}</span><span class="pf-act">${act}</span></div>`;
     };
     const keysOf = p => p.modules.map(m => m.key);
     const mineKeys = new Set(cur ? keysOf(cur) : []);
@@ -37,15 +38,15 @@ export default async function render({ root, app }) {
     const fromOthers = [...new Set(profs.flatMap(keysOf))].filter(k => !mineKeys.has(k) && mod[k] && mod[k].active && !mod[k].alwaysOn);
     const others = profs.filter(p => !cur || p.key !== cur.key).filter(p => !q || p.name.toLowerCase().includes(q) || p.modules.some(m => nm(m.key).toLowerCase().includes(q)));
     box.innerHTML = `
-      <section class="card" style="margin-bottom:16px"><div class="card-h">${icon('briefcase')}<h3>${cur ? `Sua profissão: ${esc(cur.name)}` : 'Sua profissão'}</h3>${cur ? `<span class="hint">versão ${cur.version}</span>` : ''}</div>
-        ${cur ? `<p class="hint" style="margin:0 0 6px">O que vem com ${esc(cur.name.toLowerCase())}. Tire o que esta empresa não usa; dá para voltar quando quiser.</p>${keysOf(cur).map(k => item(k, true)).join('')}`
+      <section class="card pf-card" style="margin-bottom:20px"><div class="card-h">${icon('briefcase')}<h3>${cur ? `Sua profissão: ${esc(cur.name)}` : 'Sua profissão'}</h3>${cur ? `<span class="hint">versão ${cur.version}</span>` : ''}</div>
+        ${cur ? `<p class="hint" style="margin:-6px 0 8px">O que vem com ${esc(cur.name.toLowerCase())}. Tire o que esta empresa não usa; dá para voltar quando quiser.</p>${keysOf(cur).map(k => item(k, true)).join('')}`
           : `<p class="hint" style="margin:0">A empresa ainda não tem profissão. ${app.can('settings.company') ? 'Escolha em <a href="#/configuracoes/empresa" style="color:var(--primary-text);font-weight:600">Configurações › Empresa</a>.' : 'Peça ao responsável para escolher em Configurações › Empresa.'}</p>`}
-        ${fromOthers.length ? `<h3 style="font-size:13px;color:var(--muted-foreground);font-weight:600;margin:16px 0 4px">Pegos de outras profissões</h3>${fromOthers.map(k => item(k, false)).join('')}` : ''}
-        ${manage ? '' : '<p class="hint" style="margin:10px 0 0">Só quem gerencia os módulos da empresa pode tirar ou pegar módulos.</p>'}
+        ${fromOthers.length ? `<h3 class="pf-sub">Pegos de outras profissões</h3>${fromOthers.map(k => item(k, false)).join('')}` : ''}
+        ${manage ? '' : '<p class="hint" style="margin:12px 0 0">Só quem gerencia os módulos da empresa pode tirar ou pegar módulos.</p>'}
       </section>
-      <div class="toolbar" style="margin-bottom:12px"><h3 style="font-size:15px;margin:0">Todas as profissões</h3><input class="input" id="pfQ" type="search" placeholder="Buscar profissão ou módulo" value="${esc(q)}" aria-label="Buscar profissão ou módulo" style="max-width:280px;margin-left:auto"></div>
-      <div class="grid" id="pfAll" style="grid-template-columns:repeat(auto-fill,minmax(min(100%,320px),1fr));align-items:start">
-        ${others.map(p => `<section class="card"><div class="card-h">${icon('briefcase')}<h3>${esc(p.name)}</h3><span class="hint">${p.modules.length} ${p.modules.length === 1 ? 'módulo' : 'módulos'}</span></div>${keysOf(p).map(k => item(k, false)).join('')}</section>`).join('') || '<p class="hint">Nenhuma profissão encontrada.</p>'}
+      <div class="toolbar"><h3 style="font-size:15px;margin:0">Todas as profissões</h3><input class="input" id="pfQ" type="search" placeholder="Buscar profissão ou módulo" value="${esc(q)}" aria-label="Buscar profissão ou módulo" style="max-width:280px;margin-left:auto"></div>
+      <div class="grid pf-grid" id="pfAll">
+        ${others.map(p => `<section class="card pf-card"><div class="card-h">${icon('briefcase')}<h3>${esc(p.name)}</h3><span class="hint">${p.modules.length} ${p.modules.length === 1 ? 'módulo' : 'módulos'}</span></div>${keysOf(p).map(k => item(k, false)).join('')}</section>`).join('') || '<p class="hint">Nenhuma profissão encontrada.</p>'}
       </div>`;
     const qi = $('#pfQ', box);
     qi.oninput = () => { q = qi.value.trim().toLowerCase(); const pos = qi.selectionStart; draw(); const n = $('#pfQ', box); n.focus(); n.setSelectionRange(pos, pos); };

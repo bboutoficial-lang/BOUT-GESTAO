@@ -248,7 +248,7 @@ export default async function render({ root, query, app, route }) {
   async function resumo() {
     const s = await get('/finance/summary?month=' + state.month);
     const pct = (a, b) => (b ? Math.min(100, Math.round((a / b) * 100)) : 0);
-    const g = s.goal, lst = (l, kind, emptyT) => l.length ? `<div class="list">${l.map(x => `<a href="#" data-open="${x.id}"><span class="t1">${esc(x.description)}${x.customer ? `<span class="hint"> · ${esc(x.customer)}</span>` : ''}</span><span class="hint">${fmtDate(x.due_date)}</span><b class="num ${kind === 'expense' ? '' : 'up'}">${brl(x.amount_cents)}</b></a>`).join('')}</div>` : `<p class="hint" style="padding:8px 0">${emptyT}</p>`;
+    const g = s.goal, lst = (l, kind, emptyT) => l.length ? `<div class="list">${l.map(x => `<a href="#" data-open="${x.id}"><span class="t1">${esc(x.description)}${x.customer ? `<span class="hint"> · ${esc(x.customer)}</span>` : ''}</span><span class="hint">${fmtDate(x.due_date)}</span><b class="num ${kind === 'expense' ? '' : 'up'}">${brl(x.amount_cents)}</b></a>`).join('')}</div>` : empty(kind === 'expense' ? 'arrow-up-right' : 'arrow-down-right', emptyT);
     const mx = Math.max(1, ...s.top_expenses.map(x => x.cents));
     box.innerHTML = `<div class="toolbar"><label class="fin-inl"><span>Mês</span><input class="input" type="month" id="mon" value="${s.month}"></label><span class="hint">Previsto = pelo vencimento · Realizado = pago ou recebido no mês</span></div>
       <div class="dash">
@@ -530,16 +530,19 @@ export default async function render({ root, query, app, route }) {
   async function contas() {
     const S = await loadSetup(true);
     const act = (path, x) => M ? `<button class="icon-btn" data-ed="${path}|${x.id}" aria-label="Editar">${icon('edit')}</button><button class="icon-btn" data-ar="${path}|${x.id}|${x.archived_at ? 1 : 0}" aria-label="${x.archived_at ? 'Restaurar' : 'Arquivar'}" title="${x.archived_at ? 'Restaurar' : 'Arquivar'}">${icon(x.archived_at ? 'rotate-ccw' : 'archive')}</button>` : '';
-    const catList = kind => S.categories.filter(c => c.kind === kind).map(c => `<div class="${c.archived_at ? 'muted-row' : ''}"><span class="t1">${esc(c.name)}</span>${kind === 'expense' ? badge(c.nature === 'variable' ? 'Variável' : 'Fixa', c.nature === 'variable' ? 'accent' : 'neutral') : ''}${c.archived_at ? badge('Arquivada', 'muted') : ''}${act('categories', c)}</div>`).join('');
+    const catList = kind => S.categories.filter(c => c.kind === kind).map(c => `<div class="${c.archived_at ? 'muted-row' : ''}"><span class="t1">${esc(c.name)}</span>${kind === 'expense' ? badge(c.nature === 'variable' ? 'Variável' : 'Fixa', c.nature === 'variable' ? 'accent fin-nat' : 'neutral fin-nat') : ''}${c.archived_at ? badge('Arquivada', 'muted') : ''}${act('categories', c)}</div>`).join('');
     box.innerHTML = `<div class="dash">
       <section class="card w4"><div class="card-h">${icon('wallet')}<h3>Contas</h3>${M ? `<button class="btn secondary sm" id="tr" style="margin-left:auto">${icon('arrow-up-right')}Transferir</button><button class="btn primary sm" data-add="accounts">${icon('plus')}Nova conta</button>` : ''}</div>
         <div class="list">${S.accounts.map(a => `<div class="${a.archived_at ? 'muted-row' : ''}"><span class="t1"><b style="font-weight:550">${esc(a.name)}</b> <span class="hint">· ${ACC[a.kind]}${a.archived_at ? ' · arquivada' : ''}</span></span><b class="num ${a.balance_cents < 0 ? 'dn' : ''}">${brl(a.balance_cents)}</b>${act('accounts', a)}</div>`).join('')}</div>
         ${S.transfers.length ? `<details style="margin-top:12px"><summary class="hint">Transferências recentes</summary><div class="list">${S.transfers.map(t => `<div class="${t.canceled_at ? 'muted-row' : ''}"><span class="t1">${fmtDateFull(t.date)} · ${esc(t.from_name)} → ${esc(t.to_name)}${t.description ? ' · ' + esc(t.description) : ''}</span><b class="num">${brl(t.amount_cents)}</b>${t.canceled_at ? badge('Cancelada', 'muted') : M ? `<button class="btn ghost sm" data-trc="${t.id}">Cancelar</button>` : ''}</div>`).join('')}</div></details>` : ''}</section>
+    </div>
+    <div class="fin-cats"><div>
       <section class="card w2"><div class="card-h">${icon('arrow-down-right')}<h3>Categorias de receita</h3>${M ? `<button class="btn ghost sm" data-add="categories|income" style="margin-left:auto">${icon('plus')}Nova</button>` : ''}</div><div class="list">${catList('income')}</div></section>
-      <section class="card w2"><div class="card-h">${icon('arrow-up-right')}<h3>Categorias de despesa</h3>${M ? `<button class="btn ghost sm" data-add="categories|expense" style="margin-left:auto">${icon('plus')}Nova</button>` : ''}</div><div class="list">${catList('expense')}</div></section>
       <section class="card w2"><div class="card-h">${icon('layers')}<h3>Centros de custo</h3>${M ? `<button class="btn ghost sm" data-add="cost-centers" style="margin-left:auto">${icon('plus')}Novo</button>` : ''}</div>
         ${S.cost_centers.length ? `<div class="list">${S.cost_centers.map(c => `<div class="${c.archived_at ? 'muted-row' : ''}"><span class="t1">${esc(c.name)}</span>${c.archived_at ? badge('Arquivado', 'muted') : ''}${act('cost-centers', c)}</div>`).join('')}</div>` : '<p class="hint">Opcional: separe resultados por área, projeto ou loja.</p>'}</section>
-    </div>`;
+    </div><div>
+      <section class="card w2"><div class="card-h">${icon('arrow-up-right')}<h3>Categorias de despesa</h3>${M ? `<button class="btn ghost sm" data-add="categories|expense" style="margin-left:auto">${icon('plus')}Nova</button>` : ''}</div><div class="list">${catList('expense')}</div></section>
+    </div></div>`;
   }
   function openSimple(path, item, kind) {
     const isAcc = path === 'accounts', isCat = path === 'categories';

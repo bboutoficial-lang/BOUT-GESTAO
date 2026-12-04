@@ -795,3 +795,25 @@ a.uv-card:hover,a.uv-card:focus-visible{transform:translateY(-2px);box-shadow:va
 .pop-hx{display:flex;align-items:center;justify-content:space-between;gap:8px;padding-right:4px}
 .pop-hx .icon-btn{width:30px;height:30px}
 @media (max-width:760px){.cmdk-in kbd{display:none}}
+/* Profissões: linhas de módulo em colunas fixas (ícone, texto, situação, botão), todas alinhadas; cards da mesma fileira com a mesma altura */
+.pf-grid{grid-template-columns:repeat(auto-fill,minmax(min(100%,340px),1fr))}
+.pf-card{container-type:inline-size;display:flex;flex-direction:column}
+.pf-it{display:grid;grid-template-columns:36px minmax(0,1fr) 112px 92px;grid-template-areas:"ic tx st act";column-gap:12px;row-gap:4px;align-items:center;min-height:58px;padding:8px 0;border-top:1px solid var(--border)}
+.pf-it .mod-ic{grid-area:ic;width:36px;height:36px;border-radius:10px}
+.pf-tx{grid-area:tx;min-width:0}
+.pf-tx b{display:block;font-weight:600;font-size:13.5px;line-height:1.3}
+.pf-tx span{display:block;color:var(--muted-foreground);font-size:12.5px;line-height:1.4;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pf-st{grid-area:st;justify-self:end}
+.pf-act{grid-area:act;justify-self:stretch}
+.pf-act .btn{width:100%}
+.pf-sub{font-size:13px;color:var(--muted-foreground);font-weight:600;margin:18px 0 6px}
+@container (max-width:520px){.pf-it{grid-template-columns:36px minmax(0,1fr) 92px;grid-template-areas:"ic tx act" "ic st act"}.pf-st{justify-self:start}}
+/* Painéis (.dash): card largo que ocupa duas fileiras centraliza o estado vazio, em vez de deixar o texto no topo e um buraco embaixo */
+.dash>.card.w2{display:flex;flex-direction:column}
+.dash>.card.w2>.empty,.dash>.card.w2>p.hint:last-child:nth-child(2){flex:1;display:grid;place-content:center;justify-items:center;text-align:center;margin:0}
+/* Financeiro › Contas e categorias: colunas independentes (lista curta não estica até a altura da longa) */
+.fin-cats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin-top:16px;align-items:start}
+.fin-cats>div{display:grid;gap:16px;align-content:start}
+@media (max-width:760px){.fin-cats{grid-template-columns:minmax(0,1fr)}}
+/* selo Fixa/Variável com a mesma largura: os botões das linhas ficam alinhados */
+.badge.fin-nat{min-width:66px;justify-content:center}

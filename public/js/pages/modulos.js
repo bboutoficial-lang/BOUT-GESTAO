@@ -56,7 +56,7 @@ export default async function render({ root, app }) {
       <p>${esc(m.description)}</p>
       <ul>${m.features.map(f => `<li>${esc(f)}</li>`).join('')}</ul>
       ${m.dependsOn.length ? `<div class="chips"><span class="hint">Depende de:</span>${m.dependsOn.map(k => badge(nameOf(k))).join('')}</div>` : ''}
-      ${m.requiredBy.length ? `<div class="chips"><span class="hint">Usado por:</span>${m.requiredBy.map(k => badge(nameOf(k))).join('')}</div>` : ''}
+      ${m.requiredBy.length ? `<div class="chips"><span class="hint">Usado por:</span>${m.requiredBy.slice(0, 4).map(k => badge(nameOf(k))).join('')}${m.requiredBy.length > 4 ? `<span class="badge" title="${esc(m.requiredBy.slice(4).map(nameOf).join(', '))}">+${m.requiredBy.length - 4}</span>` : ''}</div>` : ''}
       <div class="mod-f"><span class="grow">${m.minPlan ? `A partir do ${esc(m.minPlan)}` : ''}</span>
         ${can('modules.manage') || can('settings.appearance') ? `<button class="btn ghost sm" data-rename="${m.key}" title="Renomear no menu">${icon('edit')}Nome</button>` : ''}
         ${toggle ? `<label class="switch" title="${m.active ? 'Desativar' : 'Ativar'}"><input type="checkbox" data-toggle="${m.key}" ${m.active ? 'checked' : ''} aria-label="${m.active ? 'Desativar' : 'Ativar'} ${esc(m.name)}"><i></i></label>` : ''}

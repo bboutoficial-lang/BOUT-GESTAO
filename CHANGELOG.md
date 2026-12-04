@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.75.1] · 04/12/2026 · Alinhamento e espaçamento dos cards
+### Corrigido
+- **Profissões**: cada módulo numa linha com colunas fixas (ícone, nome e descrição, situação, botão). Selos e botões ficam alinhados em todas as linhas e cards, a descrição ocupa uma linha (texto completo ao passar o mouse) e cards da mesma fileira têm a mesma altura, sem buracos.
+- **Financeiro › Resumo**: "A pagar" e "A receber" vazios mostram o aviso centralizado, como no Início, em vez de texto no topo e espaço em branco.
+- **Financeiro › Contas e categorias**: receita e centros de custo empilhados de um lado e despesa do outro; a lista curta não estica mais até a altura da longa. Selos Fixa e Variável com a mesma largura.
+- **Módulos**: "Usado por" mostra até 4 etiquetas e "+N" com o resto ao passar o mouse, para os cards não ficarem enormes.
+- Painéis (Financeiro, Agenda, CRM, Estoque, PDV, Vendas online, Marca): card largo sem dados centraliza o aviso de vazio.
+- Varredura de 40 páginas e suas abas, no notebook e no celular, sem outros cards desalinhados.
+
 ## [0.75.0] · 04/12/2026 · Relatórios dentro de cada área
 ### Alterado
 - **Relatórios saíram do menu e foram para dentro de cada área**: botão **Relatórios** no topo do Financeiro, Agenda, PDV, OS, Tarefas, Meu Dia, CRM e Marketing. Abre só os relatórios daquela área, com PDF e Excel.
