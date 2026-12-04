@@ -5,6 +5,7 @@ import { $, esc, icon, empty, errorBox, skeleton, toast, toastError, busy, opts,
 const SECTIONS = [
   ['empresa', 'Empresa', 'building', 'settings.company'],
   ['aparencia', 'Aparência e identidade', 'palette', 'settings.appearance'],
+  ['menu', 'Menu', 'sliders', null],
   ['unidades', 'Unidades', 'map-pin', null],
   ['equipe', 'Equipe e convites', 'users', 'team.manage'],
   ['funcoes', 'Funções e permissões', 'shield', 'roles.manage'],
@@ -27,11 +28,28 @@ export default async function render({ root, rest, app }) {
     if (cur === 'aparencia') return await (await import('./aparencia.js')).default(ctx);
     if (cur === 'plano') return await (await import('./plano.js')).default(ctx);
     if (cur === 'automacoes') return await (await import('./automacoes.js')).default({ root: box, app, route: { path: 'automacoes', title: 'Automações', module: 'automations' } });
-    return await ({ empresa, unidades, equipe, funcoes, seguranca, auditoria, integracoes })[cur](ctx);
+    return await ({ empresa, unidades, equipe, funcoes, seguranca, auditoria, integracoes, menu })[cur](ctx);
   } catch (e) { box.innerHTML = errorBox(e, false); }
 }
 
 const head = (t, p) => `<div class="sec-h"><h3>${t}</h3>${p ? `<p>${p}</p>` : ''}</div>`;
+
+/* ---------- menu: ordem e favoritos (de cada pessoa) ---------- */
+async function menu({ box, app }) {
+  const draw = focus => {
+    const L = app.nav.list(), p = app.nav.prefs();
+    box.innerHTML = `${head('Menu', 'Organize a ordem do menu lateral e marque seus favoritos. Vale só para você.')}
+      ${L.length ? `<div class="card" style="padding:4px 16px">${L.map((r, i) => { const fav = p.favorites.includes(r.path); return `<div class="row" style="gap:8px;align-items:center;padding:8px 0;${i ? 'border-top:1px solid var(--border)' : ''}">${icon(r.icon)}<span class="grow">${esc(r.title)}</span>
+        <button class="icon-btn" data-fav="${r.path}" aria-pressed="${fav}" aria-label="${fav ? 'Remover dos favoritos' : 'Adicionar aos favoritos'}: ${esc(r.title)}" title="${fav ? 'Remover dos favoritos' : 'Favoritar'}" style="${fav ? 'color:var(--primary-text)' : ''}">${icon('star')}</button>
+        <button class="icon-btn" data-mv="${i}|-1" ${i === 0 ? 'disabled' : ''} aria-label="Subir ${esc(r.title)}">${icon('arrow-up')}</button>
+        <button class="icon-btn" data-mv="${i}|1" ${i === L.length - 1 ? 'disabled' : ''} aria-label="Descer ${esc(r.title)}" style="transform:rotate(180deg)">${icon('arrow-up')}</button></div>`; }).join('')}</div>` : empty('grid', 'Nenhum item no menu')}
+      <p class="hint" style="margin-top:10px">Módulos, Universo BOUT, Configurações e Central de ajuda ficam fixos no rodapé do menu.</p>`;
+    box.querySelectorAll('[data-fav]').forEach(b => b.onclick = async () => { const np = app.nav.prefs(), k = b.dataset.fav; await app.nav.save({ ...np, favorites: np.favorites.includes(k) ? np.favorites.filter(x => x !== k) : [...np.favorites, k] }); draw(`[data-fav="${k}"]`); });
+    box.querySelectorAll('[data-mv]').forEach(b => b.onclick = async () => { const [i, d] = b.dataset.mv.split('|').map(Number), order = L.map(r => r.path), j = i + d; if (j < 0 || j >= order.length) return; [order[i], order[j]] = [order[j], order[i]]; await app.nav.save({ ...app.nav.prefs(), order }); draw(`[data-mv="${j}|${d}"]`); });
+    const f = focus && box.querySelector(focus); if (f && !f.disabled) f.focus();
+  };
+  draw();
+}
 
 /* ---------- integrações: conexão direta pelo login oficial de cada serviço ---------- */
 const PFS = [['mercadolivre', 'ml', 'Mercado Livre', 'ml_configured', 'shopping-bag'], ['shopee', 'shopee', 'Shopee', 'shopee_configured', 'shopping-bag'], ['amazon', 'amazon', 'Amazon', 'amazon_configured', 'shopping-bag']];

@@ -14,7 +14,7 @@ const readFile = f => new Promise((res, rej) => { const r = new FileReader(); r.
 export default async function render({ root, query, app, route }) {
   const PRO = route.path === 'juridico-pro', API = PRO ? '/legal-pro/requests/' : '/legal/requests/';
   let L, tab = 'casos';
-  root.innerHTML = `<div class="ph"><div><h2>${esc(app.label(route))}</h2><p>${PRO ? 'Casos encaminhados pela BOUT para profissionais habilitados.' : 'Peça ajuda jurídica a advogados habilitados, receba a proposta e acompanhe tudo em um lugar.'}</p></div><div class="row" id="lgAct"></div></div>
+  root.innerHTML = `<div class="ph"><div><h2>${esc(app.label(route))}</h2><p>${PRO ? 'Casos encaminhados pela BOUT para profissionais habilitados.' : 'Peça ajuda jurídica a advogados habilitados, receba a proposta e acompanhe tudo em um lugar.'}</p></div><div class="row" style="gap:8px;flex-wrap:wrap">${PRO ? '' : `<a class="btn secondary" href="#/parceiros?marcar=legal">${icon('calendar')}Agendar com advogado</a>`}<div class="row" id="lgAct"></div></div></div>
     <div id="lgTabs"></div><div id="lgB">${skeleton(5)}</div>`;
   const box = $('#lgB', root);
   const disc = d => `<div class="card" style="padding:12px 16px;margin-bottom:16px"><div class="row" style="gap:10px;align-items:flex-start">${icon('scale')}<span class="hint" style="margin:0">${esc(d)}</span></div></div>`;

@@ -206,6 +206,11 @@ export default async function render({ root, query, app, route }) {
     const d = new Date(st.date + 'T12:00:00'), first = new Date(d.getFullYear(), d.getMonth(), 1, 12).toISOString().slice(0, 10);
     const a = startOfWeek(first); return [a, addDays(a, 41)];
   }
+  // Compromissos BOUT do período: só leitura aqui; cada um abre na área de origem (Universo BOUT)
+  function boutStrip(list) {
+    if (!list || !list.length) return '';
+    return `<div class="bout-strip"><b>${icon('orbit')}Compromissos BOUT</b>${list.map(x => `<span class="bout-ev"><a href="${esc(x.href)}"><span class="num">${x.starts_at.slice(8, 10)}/${x.starts_at.slice(5, 7)} ${x.starts_at.slice(11, 16)}</span> ${esc(x.label)} · ${esc(x.title)}${x.where ? `<span class="hint"> · ${esc(x.where)}</span>` : ''}</a>${x.url ? ` <a class="btn ghost sm" href="${esc(x.url)}" target="_blank" rel="noopener noreferrer">${icon('video')}Entrar</a>` : ''}</span>`).join('')}</div>`;
+  }
   async function agenda() {
     const [from, to] = range();
     const P = profs(S);
@@ -218,7 +223,7 @@ export default async function render({ root, query, app, route }) {
         ${S.can.all && S.resources.filter(x => !x.archived_at).length > 1 ? `<select class="select" id="rf" style="width:auto" aria-label="Filtrar agenda">${opts([['', 'Todos os profissionais'], ...S.resources.filter(x => !x.archived_at).map(x => [x.id, `${x.name}${x.kind !== 'professional' ? ' (' + KINDS[x.kind].toLowerCase() + ')' : ''}`])], st.res)}</select>` : ''}
       </div>
       ${!P.length ? `<div class="callout warning" style="margin-bottom:14px">${icon('alert-triangle')}<span>${S.can.settings ? 'Cadastre os profissionais em <b>Configurar</b> para começar a agendar.' : 'Você ainda não está ligado(a) a um profissional da agenda. Peça para o administrador fazer isso em Agenda › Configurar.'}</span></div>` : ''}
-      <div id="cal"></div>`;
+      ${boutStrip(r.bout)}<div id="cal"></div>`;
     const cal = $('#cal', box);
     if (st.view === 'month') return month(cal, r, from);
     if (st.view === 'list') return list(cal, r, from, to);

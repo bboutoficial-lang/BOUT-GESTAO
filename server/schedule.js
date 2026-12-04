@@ -324,7 +324,7 @@ function register(on) {
     if (q.get('canceled') !== '1') where += " AND a.status<>'canceled'";
     const appointments = D.all(`${APPT_SELECT} WHERE ${where} ORDER BY a.starts_at`, ...args);
     const blocks = D.all('SELECT b.id, b.kind, b.starts_at, b.ends_at, b.reason, b.resource_id, r.name AS resource FROM sch_blocks b LEFT JOIN sch_resources r ON r.id=b.resource_id WHERE b.company_id=? AND b.archived_at IS NULL AND b.starts_at < ? AND b.ends_at > ? ORDER BY b.starts_at', cid, ts(addDays(to, 1), 0), ts(from, 0));
-    return { from, to, appointments, blocks, scope: sc ? 'mine' : 'all', now: nowLocal() };
+    return { from, to, appointments, blocks, scope: sc ? 'mine' : 'all', now: nowLocal(), bout: require('./universe').agendaItems(ctx, from, to) };
   });
   on('GET', '/schedule/appointments/:id', (ctx, req, P) => {
     need(ctx, 'schedule.view');

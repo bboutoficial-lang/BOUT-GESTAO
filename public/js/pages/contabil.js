@@ -15,7 +15,7 @@ const TT = { open: 'warning', in_progress: 'accent', done: 'success', canceled: 
 
 export default async function render({ root, query, app, route }) {
   const PRO = route.path === 'contabil-pro';
-  root.innerHTML = `<div class="ph"><div><h2>${esc(app.label(route))}</h2><p>${PRO ? 'Empresas que você atende pelo BOUT, convites e pedidos de proposta.' : 'Tudo o que você troca com o seu contador em um lugar: documentos, guias, prazos e conversas.'}</p></div></div><div id="acB">${skeleton(5)}</div>`;
+  root.innerHTML = `<div class="ph"><div><h2>${esc(app.label(route))}</h2><p>${PRO ? 'Empresas que você atende pelo BOUT, convites e pedidos de proposta.' : 'Tudo o que você troca com o seu contador em um lugar: documentos, guias, prazos e conversas.'}</p></div>${PRO ? '' : `<a class="btn secondary" href="#/parceiros?marcar=accounting">${icon('calendar')}Agendar com contador</a>`}</div><div id="acB">${skeleton(5)}</div>`;
   const box = $('#acB', root);
   const disc = d => `<div class="card" style="padding:12px 16px;margin-bottom:16px"><div class="row" style="gap:10px;align-items:flex-start">${icon('calculator')}<span class="hint" style="margin:0">${esc(d)}</span></div></div>`;
   const fail = e => { box.innerHTML = errorBox(e); const r = $('[data-retry]', box); if (r) r.onclick = start; };

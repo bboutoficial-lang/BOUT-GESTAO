@@ -63,7 +63,8 @@ function register(on) {
     need(ctx, 'live.view'); expire(); const r = planRank(ctx.company.id), n = nowLocal();
     const all = D.all("SELECT * FROM lv_events WHERE status<>'canceled' ORDER BY starts_at DESC LIMIT 300").map(e => out(e, r));
     const seen = new Set(D.all('SELECT event_id FROM lv_views WHERE company_id=? AND user_id=?', ctx.company.id, ctx.user.id).map(x => x.event_id));
-    return { live: all.filter(e => e.status === 'live'), upcoming: all.filter(e => e.status === 'scheduled' && e.starts_at >= addMin(n, -180)).reverse(),
+    const reg = new Set(D.all('SELECT event_id FROM lv_registrations WHERE company_id=? AND user_id=?', ctx.company.id, ctx.user.id).map(x => x.event_id));
+    return { live: all.filter(e => e.status === 'live').map(e => ({ ...e, registered: reg.has(e.id) })), upcoming: all.filter(e => e.status === 'scheduled' && e.starts_at >= addMin(n, -180)).reverse().map(e => ({ ...e, registered: reg.has(e.id) })),
       recordings: all.filter(e => e.status === 'ended').map(e => ({ ...e, seen: seen.has(e.id) })), plans: PLANS, now: n };
   });
   on('GET', '/live/:id', (ctx, req, P) => {
@@ -77,6 +78,16 @@ function register(on) {
     const t = D.now();
     D.run('INSERT INTO lv_views (company_id, user_id, event_id, kind, first_at, last_at) VALUES (?,?,?,?,?,?) ON CONFLICT(company_id, user_id, event_id, kind) DO UPDATE SET last_at=excluded.last_at', ctx.company.id, ctx.user.id, e.id, kind, t, t);
     return { ok: true };
+  });
+  // Inscrição na live: a live entra na Agenda de quem se inscreveu (Universo BOUT). Repetir não duplica.
+  on('POST', '/live/:id/register', async (ctx, req, P) => {
+    need(ctx, 'live.view'); expire(); const b = await readJson(req), on_ = V.bool(b.on !== false);
+    const e = D.get("SELECT * FROM lv_events WHERE id=? AND status IN ('scheduled','live')", P.id); if (!e) fail(404, 'Live não encontrada ou já encerrada');
+    if (planRank(ctx.company.id) < RANK[e.min_plan]) fail(403, `Disponível a partir do plano ${PLANS[e.min_plan]}`);
+    const r = on_ ? D.run('INSERT OR IGNORE INTO lv_registrations (company_id, user_id, event_id, created_at) VALUES (?,?,?,?)', ctx.company.id, ctx.user.id, e.id, D.now())
+      : D.run('DELETE FROM lv_registrations WHERE company_id=? AND user_id=? AND event_id=?', ctx.company.id, ctx.user.id, e.id);
+    if (r.changes) audit.log({ companyId: ctx.company.id, userId: ctx.user.id, action: on_ ? 'register' : 'unregister', entity: 'lv_event', entityId: e.id, changes: null, ip: ipOf(req) });
+    return { registered: !!on_ };
   });
   on('GET', '/live-history', ctx => {
     need(ctx, 'live.view');

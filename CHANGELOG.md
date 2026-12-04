@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.74.0] · 04/12/2026 · Universo BOUT
+### Adicionado
+- **Universo BOUT** no menu lateral: uma central com BOUT Consulting, BOUT Academy, BOUT Live, BOUT Legal e BOUT Accounting, três cards por linha no notebook e um por linha no celular. Cada card mostra o que importa agora (próxima reunião, curso para continuar, próxima live, solicitações em aberto, contador) e abre a página do serviço.
+  - Card fora do plano mostra o plano que libera; módulo desligado leva a Módulos; sem permissão, explica que o acesso depende do responsável.
+- **Meus serviços e solicitações**: serviços contratados, consultorias, solicitações, orçamentos, documentos e valores combinados, lidos das próprias áreas, sem duplicar nada. A BOUT não cobra por esses serviços: os honorários são combinados direto com o profissional.
+- **Benefícios da minha assinatura**: o que o plano inclui em cada serviço (consultorias do período, cursos, lives liberadas) e o uso do plano.
+- **Indicador de live**: ponto vermelho pulsante ao lado do Universo BOUT no menu e no card BOUT Live, só quando uma live está de fato no ar e liberada para o plano.
+- **Inscrição nas lives**: a live inscrita entra na Agenda de quem se inscreveu e sai ao cancelar.
+- **Compromissos BOUT na Agenda**: reuniões de consultoria, reuniões com advogado e contador parceiros e lives inscritas aparecem acima do calendário, com o botão Entrar quando há link.
+- **Configurações › Menu**: ordem do menu e favoritos (antes "Organizar menu" no rodapé).
+### Alterado
+- BOUT Consulting, BOUT Legal e BOUT Accounting voltam a abrir para a empresa, pelo Universo BOUT, com as telas que já existiam (diagnóstico, metas, planos de ação, entregas, solicitações, propostas e documentos com sigilo). BOUT Legal e BOUT Accounting ganharam o atalho para agendar com o profissional.
+- O botão BOUT TV e o botão de Profissionais saíram do topo: o conteúdo deles está no Universo BOUT.
+- Rodapé do menu: Módulos, Universo BOUT, Configurações e Central de ajuda. Profissões abre por Módulos e Conheça a BOUT pela Central de ajuda. Os módulos ativos continuam no menu.
+
 ## [0.73.0] · 04/12/2026 · Agendas, financeiro da equipe e comissões
 ### Adicionado
 - **Meu trabalho** (para quem atende): Hoje, Minha agenda (dia e semana, horários de atendimento, bloqueios) e Meus ganhos (extrato do mês com prevista, aguardando aprovação, aprovada a pagar e paga, previsão dos próximos agendamentos, fechamentos e CSV). Cada pessoa vê só a própria agenda e os próprios ganhos.

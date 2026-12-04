@@ -992,6 +992,7 @@ require('./agendas').register(on);
 require('./website').register(on);
 require('./academy').register(on);
 require('./live').register(on);
+require('./universe').register(on);
 // TV do topo: o que está no ar, a próxima live e o curso para continuar (só do que a empresa tem e a pessoa pode ver)
 on('GET', '/tv', ctx => {
   const aca = ctx.modules.active.has('academy') && can(ctx, 'academy.view'), lv = ctx.modules.active.has('live') && can(ctx, 'live.view');

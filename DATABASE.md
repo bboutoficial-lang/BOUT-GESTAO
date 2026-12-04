@@ -496,3 +496,7 @@ Usa as mesmas tabelas: `cm_channels` (`ext_user_id` = selling_partner_id), `cm_o
 - `com_entries`: lançamentos (commission|adjustment) com a regra aplicada congelada em `rule_json`; `event_key` único por empresa garante que repetir o evento não duplica; status accrued|approved|paid|void.
 - `com_closings`: fechamento por profissional; `fin_entry_id` quando o Financeiro está ativo; `paid_on`/`paid_ref`.
 - `com_disputes`: contestações do profissional, visíveis só à proprietária.
+
+## Universo BOUT (v0.74.0, migration 070)
+- `lv_registrations` (company_id, user_id, event_id): inscrição de cada pessoa numa live. A live inscrita aparece na Agenda dessa pessoa; cancelar a inscrição apaga só esta linha.
+- O Universo BOUT não tem outras tabelas: "Meus serviços", "Benefícios" e os compromissos BOUT da Agenda são lidos de `cns_*`, `lgl_*`, `acc_*`, `ptn_*`, `lv_*`, `aca_*` e `plan_benefits` (`server/universe.js`).

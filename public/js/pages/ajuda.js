@@ -13,7 +13,7 @@ const FAQ = [
 
 export default async function render({ root }) {
   const mac = /Mac|iPhone|iPad/.test(navigator.platform);
-  root.innerHTML = `<div class="ph"><div><h2>Central de ajuda</h2><p>Atalhos e respostas sobre o BOUT Business.</p></div></div>
+  root.innerHTML = `<div class="ph"><div><h2>Central de ajuda</h2><p>Atalhos e respostas sobre o BOUT Business.</p></div><a class="btn secondary" href="#/conheca-a-bout">${icon('info')}Conheça a BOUT</a></div>
     <div class="grid" style="grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);align-items:start" id="hg">
       <section class="card"><div class="card-h">${icon('help-circle')}<h3>Perguntas frequentes</h3></div>
         ${FAQ.map(([q, a]) => `<details style="border-bottom:1px solid var(--border);padding:12px 0"><summary style="cursor:pointer;font-weight:550">${esc(q)}</summary><p class="muted" style="margin-top:8px">${esc(a)}</p></details>`).join('')}</section>

@@ -9,7 +9,7 @@ const player = (url, title) => `<div style="position:relative;aspect-ratio:16/9;
 
 export default async function render({ root, query, app, route }) {
   const BOUT = route.path === 'live-bout';
-  root.innerHTML = `<div class="ph"><div><h2>${esc(app.label(route))}</h2><p>${BOUT ? 'Agende as lives, cole o link da transmissão e inicie quando estiver no ar de verdade.' : 'Lives exclusivas da BOUT para assinantes, com gravações para assistir depois.'}</p></div><div class="row" id="lvAct"></div></div><div id="lvB">${skeleton(5)}</div>`;
+  root.innerHTML = `<div class="ph"><div><h2>${esc(app.label(route))}</h2><p>${BOUT ? 'Agende as lives, cole o link da transmissão e inicie quando estiver no ar de verdade.' : 'Lives, mentorias coletivas, palestras e workshops da BOUT, com gravações para assistir depois. Inscreva-se para a live entrar na sua Agenda.'}</p></div><div class="row" id="lvAct"></div></div><div id="lvB">${skeleton(5)}</div>`;
   const box = $('#lvB', root);
   const fail = e => { box.innerHTML = errorBox(e); const r = $('[data-retry]', box); if (r) r.onclick = show; };
   async function show() { box.innerHTML = skeleton(5); try { BOUT ? await admin() : await viewer(); } catch (e) { fail(e); } }
@@ -18,7 +18,7 @@ export default async function render({ root, query, app, route }) {
   async function viewer() {
     const L = await get('/live'), H = await get('/live-history');
     const row = e => `<div class="row" style="gap:10px;align-items:center;padding:10px 0;border-bottom:1px solid var(--border);flex-wrap:wrap">${icon('radio')}<span class="grow"><b style="font-weight:600">${esc(e.title)}</b> <span class="hint">${dt(e.starts_at)}${e.host ? ' · ' + esc(e.host) : ''} · ${e.duration_min} min</span></span>
-      ${e.locked ? badge('Plano ' + e.min_plan_label.replace('BOUT ', ''), 'warning') : e.status === 'ended' ? (e.has_recording ? `<button class="btn secondary sm" data-open="${e.id}">${e.seen ? 'Assistir de novo' : 'Assistir gravação'}</button>` : '<span class="hint">gravação em breve</span>') : `<button class="btn ghost sm" data-open="${e.id}">Detalhes</button>`}</div>`;
+      ${e.locked ? badge('Plano ' + e.min_plan_label.replace('BOUT ', ''), 'warning') : e.status === 'ended' ? (e.has_recording ? `<button class="btn secondary sm" data-open="${e.id}">${e.seen ? 'Assistir de novo' : 'Assistir gravação'}</button>` : '<span class="hint">gravação em breve</span>') : `${e.status === 'scheduled' ? `<button class="btn ${e.registered ? 'secondary' : 'primary'} sm" data-reg="${e.id}" data-on="${e.registered ? 0 : 1}" aria-pressed="${!!e.registered}">${e.registered ? icon('check') + 'Inscrito' : 'Inscrever-me'}</button> ` : ''}<button class="btn ghost sm" data-open="${e.id}">Detalhes</button>`}</div>`;
     box.innerHTML = `${L.live.length ? L.live.map(e => `<div class="card" style="margin-bottom:16px;border-color:var(--destructive)"><div class="row" style="gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:10px"><span class="badge destructive">● AO VIVO</span><h3 style="margin:0;font-size:17px" class="grow">${esc(e.title)}</h3>${e.host ? `<span class="hint">com ${esc(e.host)}</span>` : ''}</div>
         ${e.locked ? `<p class="hint">${icon('lock')} Esta live faz parte do plano ${esc(e.min_plan_label)}.</p>` : e.embed_url ? player(e.embed_url, e.title) : ''}${e.description ? `<p style="margin:10px 0 0">${esc(e.description)}</p>` : ''}</div>`).join('') : ''}
       <div class="card" style="margin-bottom:16px"><h3 style="font-size:15px;margin:0 0 6px">Próximas lives</h3>${L.upcoming.length ? L.upcoming.map(row).join('') : '<p class="hint" style="margin:0">Nenhuma live agendada no momento. Você recebe um aviso no sino quando a BOUT marcar a próxima.</p>'}</div>
@@ -26,6 +26,7 @@ export default async function render({ root, query, app, route }) {
       <div class="card"><h3 style="font-size:15px;margin:0 0 6px">Meu histórico</h3>${H.rows.length ? `<div class="list">${H.rows.map(h => `<a href="#" data-open="${h.id}"><span class="t1">${esc(h.title)}</span><span class="hint">${h.kind === 'live' ? 'ao vivo' : 'gravação'}</span><b class="num">${fmtDateTime(h.last_at)}</b></a>`).join('')}</div>` : '<p class="hint" style="margin:0">Você ainda não assistiu a nenhuma live.</p>'}</div>`;
     if (L.live.some(e => !e.locked)) L.live.filter(e => !e.locked).forEach(e => post(`/live/${e.id}/watch`, {}).catch(() => {}));
     $$('[data-open]', box).forEach(b => b.onclick = e => { e.preventDefault(); openEvent(b.dataset.open); });
+    $$('[data-reg]', box).forEach(b => b.onclick = async () => { busy(b, true); try { const r = await post(`/live/${b.dataset.reg}/register`, { on: b.dataset.on === '1' }); toast(r.registered ? 'Inscrição feita: a live está na sua Agenda e você recebe os lembretes' : 'Inscrição cancelada', { tone: 'success' }); show(); } catch (x) { toastError(x); busy(b, false); } });
   }
   async function openEvent(id) {
     let e; try { e = await get('/live/' + id); } catch (x) { toastError(x); return; }

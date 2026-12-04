@@ -31,10 +31,11 @@ export const ROUTES = [
   { path: 'automacoes', title: 'Automações', icon: 'workflow', module: 'automations', perm: 'automations.view', load: () => import('./pages/automacoes.js') },
   { path: 'relatorios', title: 'Relatórios', icon: 'bar-chart', module: 'reports', perm: 'reports.view', load: () => import('./pages/relatorios.js') },
   { path: 'documentos', title: 'Documentos', icon: 'file-text', module: 'documents', perm: 'documents.view', load: () => import('./pages/documentos.js') },
-  // A consultoria é conduzida só pela BOUT: a empresa vê as prioridades no Início; a tela completa fica no painel BOUT
-  { path: 'consultoria', title: 'Consultoria', icon: 'handshake', admin: true, load: () => import('./pages/consultoria.js') },
+  // Serviços BOUT: abrem pelo Universo BOUT (sem item próprio no menu; o menu marca o Universo BOUT)
+  { path: 'consultoria', title: 'BOUT Consulting', icon: 'handshake', module: 'consulting', perm: 'consulting.view', hub: 'universo', load: () => import('./pages/consultoria.js') },
   { path: 'ia', title: 'BOUT IA', icon: 'sparkles', module: 'intelligence', perm: 'ai.use', load: () => import('./pages/ia.js') },
   { path: 'modulos', title: 'Módulos', icon: 'grid', fixed: true, load: () => import('./pages/modulos.js') },
+  { path: 'universo', title: 'Universo BOUT', icon: 'orbit', fixed: true, load: () => import('./pages/universo.js') },
   { path: 'profissoes', title: 'Profissões', icon: 'layers', fixed: true, load: () => import('./pages/profissoes.js') },
   { path: 'configuracoes', title: 'Configurações', icon: 'settings', fixed: true, load: () => import('./pages/configuracoes.js') },
   { path: 'ajuda', title: 'Central de ajuda', icon: 'help-circle', fixed: true, load: () => import('./pages/ajuda.js') },
@@ -42,17 +43,17 @@ export const ROUTES = [
   { path: 'admin', title: 'Painel BOUT', icon: 'shield', admin: true, load: () => import('./pages/admin.js') },
   // Jurídico e contábil: o profissional parceiro atende fora do BOUT; aqui ficam só agenda (com o link) e relatórios.
   // As telas antigas ficam só para a equipe BOUT (cadastro de advogados e contadores e histórico).
-  { path: 'parceiros', title: 'Profissionais', icon: 'briefcase', partners: true, load: () => import('./pages/parceiros.js') },
+  { path: 'parceiros', title: 'Agendas e relatórios', icon: 'briefcase', partners: true, hub: 'universo', load: () => import('./pages/parceiros.js') },
   { path: 'parceiros-pro', title: 'Meus clientes (parceiro)', icon: 'briefcase', partnerPro: true, load: () => import('./pages/parceiros.js') },
   { path: 'minha-agenda', title: 'Minha agenda', icon: 'calendar', agendaPro: true, load: () => import('./pages/minha-agenda.js') },
-  { path: 'juridico', title: 'Jurídico', icon: 'scale', admin: true, load: () => import('./pages/juridico.js') },
+  { path: 'juridico', title: 'BOUT Legal', icon: 'scale', module: 'legal', perm: 'legal.view', hub: 'universo', load: () => import('./pages/juridico.js') },
   { path: 'juridico-pro', title: 'Advocacia', icon: 'scale', admin: true, hub: 'profissionais-bout', load: () => import('./pages/juridico.js') },
-  { path: 'contabil', title: 'Contabilidade', icon: 'calculator', admin: true, load: () => import('./pages/contabil.js') },
+  { path: 'contabil', title: 'BOUT Accounting', icon: 'calculator', module: 'accounting', perm: 'accounting.view', hub: 'universo', load: () => import('./pages/contabil.js') },
   { path: 'contabil-pro', title: 'Contábeis', icon: 'calculator', admin: true, hub: 'profissionais-bout', load: () => import('./pages/contabil.js') },
   { path: 'site', title: 'Página da empresa', icon: 'globe', module: 'website', perm: 'website.view', load: () => import('./pages/website.js') },
-  { path: 'academia', title: 'BOUT Academy', icon: 'graduation-cap', module: 'academy', perm: 'academy.view', load: () => import('./pages/academia.js') },
+  { path: 'academia', title: 'BOUT Academy', icon: 'graduation-cap', module: 'academy', perm: 'academy.view', hub: 'universo', load: () => import('./pages/academia.js') },
   { path: 'academia-bout', title: 'BOUT Academy (catálogo)', icon: 'graduation-cap', admin: true, load: () => import('./pages/academia.js') },
-  { path: 'live', title: 'Lives', icon: 'radio', module: 'live', perm: 'live.view', load: () => import('./pages/live.js') },
+  { path: 'live', title: 'BOUT Live', icon: 'radio', module: 'live', perm: 'live.view', hub: 'universo', load: () => import('./pages/live.js') },
   { path: 'live-bout', title: 'Lives BOUT (agenda)', icon: 'radio', admin: true, load: () => import('./pages/live.js') },
   { path: 'marca', title: 'Marca própria', icon: 'badge-check', module: 'white_label', perm: 'white_label.manage', load: () => import('./pages/marca.js') },
   { path: 'consultoria-bout', title: 'Consultoria', icon: 'handshake', admin: true, hub: 'profissionais-bout', load: () => import('./pages/consultoria.js') },
@@ -151,7 +152,7 @@ export function renderShell() {
   const name = br.displayName || b.company.name;
   const logo = br.logo ? `<img src="${esc(br.logo)}" alt="">` : br.icon ? `<img src="${esc(br.icon)}" alt="">` : BOUT_MARK;
   const nav = orderedNav(), favs = p.favorites.map(routeBy).filter(r => r && routeOk(r));
-  const item = (r, opts = {}) => `<a class="nav-item" href="#/${r.path}" data-path="${r.path}" title="${esc(label(r))}">${icon(r.icon)}<span class="nl">${esc(label(r))}</span>${r.path === 'live' && b.liveNow ? '<span class="badge destructive" style="margin-left:auto">AO VIVO</span>' : ''}${opts.fav !== false
+  const item = (r, opts = {}) => `<a class="nav-item" href="#/${r.path}" data-path="${r.path}" title="${esc(label(r))}">${icon(r.icon)}<span class="nl">${esc(label(r))}</span>${r.path === 'universo' && b.liveNow ? '<span class="live-dot" title="Live acontecendo agora" aria-label="Live acontecendo agora" style="margin-left:auto"></span>' : ''}${opts.fav !== false
     ? `<button class="fav ${p.favorites.includes(r.path) ? 'on' : ''}" data-fav="${r.path}" aria-label="${p.favorites.includes(r.path) ? 'Remover dos favoritos' : 'Adicionar aos favoritos'}">${icon('star')}</button>
        <span class="mv"><button data-mv="${r.path}|-1" aria-label="Mover para cima">${icon('chevron-up')}</button><button data-mv="${r.path}|1" aria-label="Mover para baixo">${icon('chevron-down')}</button></span>` : ''}</a>`;
   const showMfaBanner = b.company.requireMfaAdmins && ['owner', 'admin'].includes(b.role.key) && !b.user.mfa;
@@ -166,8 +167,7 @@ export function renderShell() {
         <div class="sb-sec">Menu</div>${nav.map(r => item(r)).join('') || '<p class="hint" style="padding:0 10px">Nenhum módulo liberado para você.</p>'}
       </nav>
       <div class="sb-foot">
-        ${['modulos', 'profissoes', 'marca', 'ajuda', 'conheca-a-bout', 'minha-agenda', 'parceiros-pro', 'live-bout', 'configuracoes', 'admin'].map(routeBy).filter(routeOk).map(r => item(r, { fav: false })).join('')}
-        <button class="nav-item btnlike" id="orgBtn" title="Organizar menu">${icon('sliders')}<span class="nl">Organizar menu</span></button>
+        ${['modulos', 'universo', 'configuracoes', 'ajuda', 'marca', 'minha-agenda', 'parceiros-pro', 'live-bout', 'admin'].map(routeBy).filter(routeOk).map(r => item(r, { fav: false })).join('')}
         ${S.boot.whiteLabel && S.boot.whiteLabel.hide_bout ? '' : `<div class="pw">${BOUT_MARK}<span>Powered by BOUT</span></div>`}
       </div>
     </aside>
@@ -177,8 +177,6 @@ export function renderShell() {
         <button class="icon-btn mob-only" id="menuBtn" aria-label="Abrir menu">${icon('menu')}</button>
         <button class="icon-btn collapse-btn" id="colBtn" aria-label="${p.collapsed ? 'Expandir menu' : 'Recolher menu'}" title="Recolher menu">${icon('panel-left')}</button>
         <h1 id="pageTitle"></h1>
-        ${partnerSvcs().length ? `<button class="icon-btn" id="ptnBtn" aria-label="${partnerSvcs().map(x => x[1]).join(' e ')}: reuniões e relatórios" title="${partnerSvcs().map(x => x[1]).join(' e ')}: reuniões e relatórios">${icon('briefcase')}</button>` : ''}
-        ${routeOk(routeBy('academia')) || routeOk(routeBy('live')) ? `<button class="icon-btn" id="tvBtn" aria-label="BOUT TV: BOUT Academy e lives" title="BOUT TV: BOUT Academy e lives">${icon('monitor')}${b.liveNow ? '<span class="dot" title="Live acontecendo agora"></span>' : ''}</button>` : ''}
         <button class="search-btn" id="searchBtn" aria-label="Buscar (Ctrl+K)">${icon('search')}<span>Buscar ou ir para…</span><kbd>${/Mac|iPhone|iPad/.test(navigator.platform) ? '⌘' : 'Ctrl'} K</kbd></button>
         <button class="icon-btn" id="avBtn" hidden aria-label="Aula em vídeo desta área" title="Aula em vídeo desta área">${icon('video')}</button>
         ${['academia-bout', 'profissionais-bout'].map(routeBy).filter(routeOk).map(r => `<a class="icon-btn" href="#/${r.path}" data-top="${r.path}" aria-label="${esc(label(r))}" title="${esc(label(r))}">${icon(r.icon)}</a>`).join('')}
@@ -213,8 +211,6 @@ export function renderShell() {
   $('#sb').addEventListener('click', e => { if (e.target.closest('a.nav-item') && !e.target.closest('button')) closeMenu(); });
   $('#colBtn').onclick = () => { const np = { ...navPrefs(), collapsed: !navPrefs().collapsed }; shell.classList.toggle('collapsed', np.collapsed); saveNav(np); };
   $('#searchBtn').onclick = () => openCommand();
-  const tv = $('#tvBtn'); if (tv) tv.onclick = e => openTv(e.currentTarget);
-  const pt = $('#ptnBtn'); if (pt) pt.onclick = e => openPartners(e.currentTarget);
   const st = $('#searchTab'); if (st) st.onclick = () => openCommand();
   $('#bellBtn').onclick = e => openNotifications(e.currentTarget);
   $('#meBtn').onclick = e => openMe(e.currentTarget);
@@ -222,7 +218,6 @@ export function renderShell() {
   const qa = $('#qaBtn'); if (qa) qa.onclick = e => openQuick(e.currentTarget);
   const qt = $('#qaTab'); if (qt) qt.onclick = e => openQuick(e.currentTarget, true);
   const rv = $('#resendV'); if (rv) rv.onclick = async () => { try { await post('/api/auth/verify/resend'); toast('Link reenviado. Confira seu e-mail.', { tone: 'success' }); } catch (x) { toastError(x); } };
-  $('#orgBtn').onclick = () => { const sb = $('#sb'); sb.classList.toggle('organizing'); $('#orgBtn .nl').textContent = sb.classList.contains('organizing') ? 'Concluir organização' : 'Organizar menu'; };
   $('#sb').addEventListener('click', e => {
     const f = e.target.closest('[data-fav]');
     if (f) { e.preventDefault(); e.stopPropagation(); const np = navPrefs(); const k = f.dataset.fav; np.favorites = np.favorites.includes(k) ? np.favorites.filter(x => x !== k) : [...np.favorites, k]; saveNav(np).then(() => { renderShell(); markActive(); }); return; }
@@ -232,7 +227,7 @@ export function renderShell() {
       const [k, d] = m.dataset.mv.split('|'); const order = orderedNav().map(r => r.path); const i = order.indexOf(k), j = i + Number(d);
       if (j < 0 || j >= order.length) return;
       [order[i], order[j]] = [order[j], order[i]];
-      saveNav({ ...navPrefs(), order }).then(() => { renderShell(); markActive(); $('#sb').classList.add('organizing'); $('#orgBtn .nl').textContent = 'Concluir organização'; const nb = $(`[data-mv="${k}|${d}"]`); nb && nb.focus(); });
+      saveNav({ ...navPrefs(), order }).then(() => { renderShell(); markActive(); const nb = $(`[data-mv="${k}|${d}"]`); nb && nb.focus(); });
     }
   });
 }
@@ -361,40 +356,6 @@ function closePop() {
 }
 
 // BOUT TV: BOUT Academy e lives num botão do topo (no lugar de dois itens do menu)
-async function openTv(anchor) {
-  const p = popover(anchor, `<div class="pop-h">BOUT TV</div><div id="tvL">${skeleton(2)}</div>`, { align: 'left' });
-  const dt = x => `${x.slice(8, 10)}/${x.slice(5, 7)} às ${x.slice(11, 16)}`;
-  try {
-    const t = await get('/tv'), box = $('#tvL', p); if (!box) return;
-    box.innerHTML = `${t.live_now ? `<a class="pop-item" href="#/live?id=${encodeURIComponent(t.live_now.id)}">${icon('radio')}<span class="grow"><b>Ao vivo agora</b><small>${esc(t.live_now.title)}</small></span><span class="badge destructive">AO VIVO</span></a>` : ''}
-      ${!t.live_now && t.live_next ? `<a class="pop-item" href="#/live?id=${encodeURIComponent(t.live_next.id)}">${icon('calendar')}<span class="grow">Próxima live<small>${esc(t.live_next.title)} · ${dt(t.live_next.starts_at)}</small></span></a>` : ''}
-      ${t.continue ? `<a class="pop-item" href="#/academia?curso=${encodeURIComponent(t.continue.id)}">${icon('graduation-cap')}<span class="grow">Continuar de onde parou<small>${esc(t.continue.title)}</small></span></a>` : ''}
-      ${(t.live_now || t.live_next || t.continue) ? '<div class="pop-sep"></div>' : ''}
-      ${t.academy ? `<a class="pop-item" href="#/academia">${icon('graduation-cap')}<span class="grow">BOUT Academy${t.started ? `<small>${t.completed} de ${t.started} concluído${t.started > 1 ? 's' : ''}</small>` : ''}</span></a>` : ''}
-      ${t.live ? `<a class="pop-item" href="#/live">${icon('radio')}<span class="grow">Lives e gravações</span></a>` : ''}`;
-    box.addEventListener('click', e => { if (e.target.closest('a')) closePop(); });
-  } catch (x) { const box = $('#tvL', p); if (box) box.innerHTML = `<p class="hint" style="padding:8px 12px">${esc(x.message)}</p>`; }
-}
-
-// Jurídico e contábil: próxima reunião (com o link enviado pelo profissional) e último relatório
-async function openPartners(anchor) {
-  const p = popover(anchor, `<div id="ptL">${skeleton(2)}</div>`, { align: 'right' });
-  const dt = x => `${x.slice(8, 10)}/${x.slice(5, 7)} às ${x.slice(11, 16)}`;
-  try {
-    const svcs = partnerSvcs().map(x => x[0]), hasPtn = svcs.some(s => s !== 'consulting');
-    const [A, R] = await Promise.all([get('/agendas'), hasPtn ? get('/partners') : Promise.resolve({ services: [] })]), box = $('#ptL', p); if (!box) return;
-    const meet = n => (n.meeting_url ? `<a class="pop-item" href="${esc(n.meeting_url)}" target="_blank" rel="noopener noreferrer">${icon('video')}<span class="grow"><b>Entrar na reunião</b><small>${esc(n.title)} · ${dt(n.starts_at)}</small></span>${n.now ? '<span class="badge destructive">AGORA</span>' : ''}</a>`
-      : `<a class="pop-item" href="#/parceiros">${icon('calendar')}<span class="grow">Próxima reunião<small>${esc(n.title)} · ${dt(n.starts_at)} · link em breve</small></span></a>`);
-    box.innerHTML = A.kinds.map(k => {
-      const s = R.services.find(x => x.service === k.kind), n = k.kind === 'consulting' ? A.consulting[0] : s && s.upcoming[0], r = s && s.reports[0], who = k.kind === 'consulting' ? (n ? n.professional : null) : k.chosen && k.chosen.name;
-      return `<div class="pop-h">${esc(k.label)}${who ? ` · ${esc(who)}` : ''}</div>
-        ${n ? meet(n) : `<a class="pop-item" href="#/parceiros?marcar=${k.kind}">${icon('calendar')}<span class="grow">Marcar reunião<small>Escolha o ${esc(k.pro_label.toLowerCase())} e o horário</small></span></a>`}
-        ${r ? `<a class="pop-item" href="#/parceiros">${icon('file-text')}<span class="grow">Último relatório<small>${esc(r.title)}</small></span></a>` : ''}`;
-    }).join('<div class="pop-sep"></div>') + `<div class="pop-sep"></div><a class="pop-item" href="#/parceiros">${icon('briefcase')}<span class="grow">Agendas e relatórios</span></a>`;
-    box.addEventListener('click', e => { if (e.target.closest('a')) closePop(); });
-  } catch (x) { const box = $('#ptL', p); if (box) box.innerHTML = `<p class="hint" style="padding:8px 12px">${esc(x.message)}</p>`; }
-}
-
 function openCompanies(anchor) {
   const b = S.boot;
   popover(anchor, `<div class="pop-h">Suas empresas</div>${b.companies.map(c => `<button class="pop-item ${c.id === b.company.id ? 'on' : ''}" data-co="${c.id}">${icon('building')}<span class="grow">${esc(c.name)}<small>${esc(c.role)}</small></span>${c.id === b.company.id ? icon('check', 'check') : ''}</button>`).join('')}
@@ -532,4 +493,6 @@ function openCommand() {
   update(); input.focus();
 }
 
-export const API = { S, can, moduleActive, navigate, refresh, route, label, logout, api, get, post, put };
+// Organizar menu (Configurações › Menu): ordem e favoritos de cada pessoa
+const nav = { list: () => orderedNav().map(r => ({ path: r.path, title: label(r), icon: r.icon })), prefs: () => navPrefs(), save: async np => { await saveNav(np); renderShell(); markActive(); } };
+export const API = { S, can, moduleActive, navigate, refresh, route, label, logout, api, get, post, put, nav };
