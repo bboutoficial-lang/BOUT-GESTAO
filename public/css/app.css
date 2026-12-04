@@ -789,3 +789,9 @@ a.uv-card:hover,a.uv-card:focus-visible{transform:translateY(-2px);box-shadow:va
 @media (max-width:1024px){.uv-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media (max-width:640px){.uv-grid,.uv-links,.uv-ben{grid-template-columns:1fr}.uv-card{min-height:0}}
 @media (prefers-reduced-motion:reduce){.live-dot{animation:none}.uv-card,.uv-link{transition:none}a.uv-card:hover{transform:none}}
+
+/* fechar a busca e as ações rápidas (no celular não há Esc) */
+.cmdk-x{flex:none}
+.pop-hx{display:flex;align-items:center;justify-content:space-between;gap:8px;padding-right:4px}
+.pop-hx .icon-btn{width:30px;height:30px}
+@media (max-width:760px){.cmdk-in kbd{display:none}}

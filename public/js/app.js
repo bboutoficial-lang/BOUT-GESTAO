@@ -268,7 +268,7 @@ export async function route() {
     page.innerHTML = `<div class="page">${empty('lock', 'Página indisponível', r.module && S.boot.blocked ? 'O acesso está pausado até o pagamento da mensalidade em atraso.' : r.module && !moduleActive(r.module) ? 'Este módulo não está ativo na sua empresa.' : 'Você não tem permissão para acessar esta página.', `<a class="btn secondary" href="#/${defaultRoute()}">Voltar ao início</a>`)}</div>`;
     $('#pageTitle').textContent = label(r); markActive(); return;
   }
-  const hubR = r.hub && routeBy(r.hub);
+  const hubR = r.hub && routeBy(r.hub) && routeBy(r.hub).tabs ? routeBy(r.hub) : null;
   $('#pageTitle').textContent = hubR ? label(hubR) : label(r); areaBtn(path);
   document.title = `${label(r)} · ${(S.boot.branding && S.boot.branding.displayName) || S.boot.company.name}`;
   markActive();
@@ -438,9 +438,9 @@ function quickActions() {
 }
 function openQuick(anchor, up) {
   const L = quickActions();
-  popover(anchor, `<div class="pop-h">Ações rápidas</div>${L.map(a => `<button class="pop-item" data-qa="${a.k}">${icon(a.ic)}${esc(a.t)}</button>`).join('')}
+  popover(anchor, `<div class="pop-h pop-hx">Ações rápidas<button class="icon-btn" type="button" data-px aria-label="Fechar ações rápidas" title="Fechar">${icon('x')}</button></div>${L.map(a => `<button class="pop-item" data-qa="${a.k}">${icon(a.ic)}${esc(a.t)}</button>`).join('')}
     <div class="pop-sep"></div><a class="pop-item" href="#/modulos">${icon('grid')}<span class="grow">Mais ações chegam com novos módulos<small>Vendas, despesas, agendamentos, propostas e produtos</small></span></a>`, { align: up ? 'left' : 'right', onMount: p => {
-    p.addEventListener('click', e => { const b = e.target.closest('[data-qa]'); if (b) { closePop(); L.find(a => a.k === b.dataset.qa).run(); } else if (e.target.closest('a')) closePop(); });
+    p.addEventListener('click', e => { if (e.target.closest('[data-px]')) { closePop(); anchor.focus(); return; } const b = e.target.closest('[data-qa]'); if (b) { closePop(); L.find(a => a.k === b.dataset.qa).run(); } else if (e.target.closest('a')) closePop(); });
   } });
 }
 
@@ -450,7 +450,7 @@ function openCommand() {
   closePop();
   const w = document.createElement('div');
   w.className = 'cmdk';
-  w.innerHTML = `<div class="cmdk-box" role="dialog" aria-label="Buscar"><div class="cmdk-in">${icon('search')}<input placeholder="Buscar páginas, clientes, tarefas ou ações…" aria-label="Buscar" autocomplete="off"><kbd>Esc</kbd></div><div class="cmdk-list" role="listbox"></div></div>`;
+  w.innerHTML = `<div class="cmdk-box" role="dialog" aria-label="Buscar"><div class="cmdk-in">${icon('search')}<input placeholder="Buscar páginas, clientes, tarefas ou ações…" aria-label="Buscar" autocomplete="off"><kbd>Esc</kbd><button class="icon-btn cmdk-x" type="button" aria-label="Fechar busca" title="Fechar">${icon('x')}</button></div><div class="cmdk-list" role="listbox"></div></div>`;
   document.body.append(w);
   const input = $('input', w), list = $('.cmdk-list', w);
   const prev = document.activeElement;
@@ -489,7 +489,7 @@ function openCommand() {
     if (e.key === 'ArrowUp') { e.preventDefault(); sel = Math.max(0, sel - 1); draw(); }
     if (e.key === 'Enter' && items[sel]) { e.preventDefault(); const it = items[sel]; close(); it.run(); }
   });
-  w.addEventListener('click', e => { if (e.target === w) return close(); const b = e.target.closest('[data-i]'); if (b) { const it = items[+b.dataset.i]; close(); it.run(); } });
+  w.addEventListener('click', e => { if (e.target === w || e.target.closest('.cmdk-x')) return close(); const b = e.target.closest('[data-i]'); if (b) { const it = items[+b.dataset.i]; close(); it.run(); } });
   update(); input.focus();
 }
 
