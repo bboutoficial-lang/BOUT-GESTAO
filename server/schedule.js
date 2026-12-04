@@ -658,4 +658,4 @@ function aiReschedule(cid, customerId, apptId, date, time) {
   return { remarcado: true, id, servico: a.title, era: fmtBr(a.starts_at), quando: fmtBr(start), profissional: r.name, situacao: s.auto_confirm ? 'confirmado' : 'marcado' };
 }
 
-module.exports = { register, publicApi, ensureSetup, freeSlots, nowLocal, hoursFor, pubServices, pubResources, aiSlots, aiBook, aiUpcoming, aiCancel, aiReschedule, fmtBr };
+module.exports = { register, publicApi, ensureSetup, freeSlots, nowLocal, hoursFor, pubServices, pubResources, aiSlots, aiBook, aiUpcoming, aiCancel, aiReschedule, fmtBr, readAppt, insertAppt };

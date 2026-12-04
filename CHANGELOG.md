@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.48.0] · 03/12/2026 · Perfil Esteticista (BOUT Estética) e Integrações com a situação real
+### Adicionado
+- **BOUT Estética** (módulo novo, plano Growth): avaliação do profissional → proposta com número de sessões → pacote. Cada pacote tem **saldo de sessões** (só a sessão realizada baixa; reagendar não gasta) **separado do saldo financeiro** (pagamentos, lançados no Financeiro).
+- Cada sessão ocupa **profissional, sala e equipamento** na Agenda. No conflito, o app mostra **alternativas**: outro aparelho livre, outra sala livre e os próximos horários livres do dia.
+- **Imagens só com autorização do cliente por finalidade** (acompanhamento, divulgação, ensino), revogável; só os profissionais veem; toda visualização fica registrada.
+- **Importação conferida** de outro sistema (pacotes e créditos, sessões e imagens): contagem por tipo, motivo de cada falha, reprocessar só o item rejeitado e "liberar a clínica para operar" depois de conferir (até lá, aviso na tela).
+- **Painel Hoje**: salas ocupadas agora, sessões do dia e pacotes a vencer em 15 dias (cada cartão abre o registro filtrado).
+- **Indicador "Sessões realizadas ÷ sessões vendidas"** por pacote e no total, com período e unidade ("sem base no período" quando não há venda) e receita recebida no período (sem contar saldos importados).
+- Papéis: recepção agenda sala, vende e recebe; profissional avalia, conclui sessão e vê imagens; gestor vê receita e indicadores; importação só para quem tem permissão.
+- **Perfil Esteticista (versão 2 do perfil de estética)**: abre no painel Hoje da Estética.
+### Corrigido
+- **Configurações › Integrações**: o WhatsApp aparecia como "Atendimento desligado" mesmo conectado (a tela consultava um endereço que não existe). Agora mostra a situação real do **WhatsApp** e do **Instagram Direct** (Conectado com o número/conta, Com problema com o motivo, Não conectado, ou Aguardando liberação da BOUT quando faltam as chaves da Meta no servidor).
+### Técnico
+- Migration `050_aesthetics` (est_evaluations, est_packages, est_sessions, est_payments, est_image_consents, est_images, est_imports, est_import_items). `server/aesthetics.js`, página `estetica.js` (`#/estetica`). Testes em `tests/aesthetics.test.js`.
 ## [0.47.0] · 03/12/2026 · Perfil Barbeiro
 ### Adicionado
 - **Perfil Barbeiro (versão 2 do perfil de barbearia)**: no primeiro acesso, solo ou equipe, e o app abre direto na **Fila de hoje** (painel Hoje). Categorias de receita iniciais: Cortes e barba, Clube de assinatura.

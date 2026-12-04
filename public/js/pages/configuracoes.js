@@ -38,7 +38,7 @@ const PFS = [['mercadolivre', 'ml', 'Mercado Livre', 'ml_configured', 'shopping-
 async function integracoes({ box, app }) {
   const { can, moduleActive } = app;
   const C = moduleActive('commerce') && can('commerce.view') ? await get('/commerce/setup') : null;
-  const I = moduleActive('inbox') && can('inbox.view') ? await get('/inbox/setup').catch(() => null) : null;
+  const I = moduleActive('inbox') && can('inbox.view') ? await get('/inbox').catch(() => null) : null;
   const row = (ic, name, desc, status, actions = '') => `<div class="row" style="gap:12px;align-items:center;padding:12px 0;border-bottom:1px solid var(--border);flex-wrap:wrap">${icon(ic)}
     <span class="grow" style="min-width:200px"><b style="font-weight:600">${name}</b><small class="hint" style="display:block">${desc}</small></span>${status}${actions}</div>`;
   const off = mod => `${badge(mod + ' desligado', 'neutral')}<a class="btn secondary sm" href="#/modulos">Ligar em Módulos</a>`;
@@ -51,18 +51,23 @@ async function integracoes({ box, app }) {
     return row(ic, label, 'Clique em Conectar: o site abre, você entra na sua conta e autoriza. Volta pronto.', badge('Não conectado', 'warning'),
       can('commerce.settings') ? `<button class="btn primary sm" data-ion="${kind}|${slug}|${label}|${ch ? ch.id : ''}">Conectar</button>` : '');
   };
-  const wa = () => {
-    if (!I) return row('message-circle', 'WhatsApp Business', 'Conversas do WhatsApp no Atendimento do BOUT.', off('Atendimento'));
-    const ch = (I.channels || []).find(c => c.status === 'active');
-    return row('message-circle', 'WhatsApp Business', ch ? `Número ${esc(ch.display_phone || ch.name || '')}` : 'Conversas do WhatsApp no Atendimento do BOUT.', ch ? badge('Conectado', 'success') : badge('Não conectado', 'warning'),
-      `<a class="btn ${ch ? 'secondary' : 'primary'} sm" href="#/atendimento?aba=configurar">${ch ? 'Gerenciar' : 'Conectar'}</a>`);
+  // situação real dos canais do Atendimento (WhatsApp e Instagram Direct), com o erro do canal quando houver
+  const chan = kind => (I && I.channels || []).filter(c => (c.kind || 'whatsapp') === kind);
+  const chRow = (ic, name, desc, kind, ready = true) => {
+    if (!I) return row(ic, name, desc, off('Atendimento'));
+    const L = chan(kind), ch = L.find(c => c.status === 'active') || L[0], ok = ch && ch.status === 'active';
+    if (!ok && !ready) return row(ic, name, desc, badge('Aguardando liberação da BOUT', 'neutral'));
+    return row(ic, name, ok ? `${kind === 'instagram' ? 'Conta' : 'Número'} ${esc(ch.display_phone || ch.name || '')}` : ch && ch.last_error ? `<span class="dn">${esc(ch.last_error)}</span>` : desc,
+      ok ? badge('Conectado', 'success') : badge(ch ? 'Com problema' : 'Não conectado', 'warning'), `<a class="btn ${ok ? 'secondary' : 'primary'} sm" href="#/atendimento?aba=configurar">${ok ? 'Gerenciar' : ch ? 'Ver o problema' : 'Conectar'}</a>`);
   };
+  const wa = () => chRow('message-circle', 'WhatsApp Business', 'Conversas do WhatsApp no Atendimento do BOUT.', 'whatsapp')
+    + chRow('instagram', 'Instagram Direct', 'Mensagens do Direct no Atendimento do BOUT, com o Funcionário IA.', 'instagram', !!(I && I.instagram && I.instagram.configured));
   const soon = (ic, name, desc) => row(ic, name, desc, badge('Em desenvolvimento', 'neutral'));
   box.innerHTML = `<div class="sec">${head('Integrações', 'Ligue o BOUT direto às suas contas. Você autoriza no próprio site do serviço; nenhuma senha passa pelo BOUT.')}
     <div class="card"><h3 style="font-size:15px;margin:0 0 2px">Lojas e marketplaces</h3>${PFS.map(shop).join('')}</div>
     <div class="card" style="margin-top:16px"><h3 style="font-size:15px;margin:0 0 2px">Mensagens</h3>${wa()}</div>
     <div class="card" style="margin-top:16px"><h3 style="font-size:15px;margin:0 0 2px">Próximas conexões diretas</h3>
-      ${soon('megaphone', 'Instagram e Facebook', 'Publicar as campanhas do Marketing direto nas redes e ver os resultados.')}
+      ${soon('megaphone', 'Publicar no Instagram e no Facebook', 'Publicar as campanhas do Marketing direto nas redes e ver os resultados.')}
       ${soon('utensils', 'iFood', 'Pedidos do iFood entrando no BOUT com baixa no estoque e no financeiro.')}
       ${soon('utensils', '99Food', 'Pedidos da 99Food entrando no BOUT.')}</div></div>`;
   box.onclick = async e => {

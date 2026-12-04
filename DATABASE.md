@@ -381,3 +381,14 @@ Usa as mesmas tabelas: `cm_channels` (`ext_user_id` = selling_partner_id), `cm_o
 - `brb_barbers`: + `chair` (cadeira).
 - `brb_tickets`: + `started_by` (quem chamou), `queue_pos` (ordem da fila organizada pelo atendente; nulo = ordem de chegada); índice `brb_tickets_queue`.
 - `brb_plans`: + `pending_json`, `pending_from` (mês em que as regras novas passam a valer), `pending_by`.
+
+## BOUT Estética (v0.48.0, migration 050)
+| Tabela | Escopo | Conteúdo |
+|---|---|---|
+| `est_evaluations` | `company_id` | Avaliação do profissional (queixa, avaliação, sugestão), rascunho → concluída (não muda depois), autor e horário |
+| `est_packages` | `company_id` | Proposta/pacote: procedimento, sessões vendidas, valor, sala e equipamento padrão, validade, origem (manual/import) |
+| `est_sessions` | `company_id` | Sessão do pacote ligada ao agendamento da Agenda (agendada, realizada, cancelada); só a realizada baixa o saldo |
+| `est_payments` | `company_id` | Pagamentos do pacote (saldo financeiro), com lançamento no Financeiro quando ativo |
+| `est_image_consents` | `company_id` | Autorização de imagem por finalidade (acompanhamento, divulgação, ensino), revogável |
+| `est_images` | `company_id` | Imagens (base64, PNG/JPG/WEBP até 3 MB) com finalidade, pacote e origem |
+| `est_imports` / `est_import_items` | `company_id` | Importação conferida: cada linha com situação, motivo do erro, tentativas e o que foi criado; liberação para operar |

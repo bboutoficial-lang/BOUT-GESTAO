@@ -897,6 +897,7 @@ require('./projects').register(on);
 require('./people').register(on);
 require('./pet').register(on);
 require('./barber').register(on);
+require('./aesthetics').register(on);
 require('./restaurant').register(on);
 require('./health').register(on);
 require('./health-clinical').register(on);
