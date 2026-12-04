@@ -10,6 +10,8 @@ export const ROUTES = [
   { path: 'clientes', title: 'Clientes', icon: 'users', module: 'customers', perm: 'customers.view', load: () => import('./pages/clientes.js') },
   { path: 'tarefas', title: 'Tarefas', icon: 'check-square', module: 'tasks', perm: 'tasks.view', load: () => import('./pages/tarefas.js') },
   { path: 'agenda', title: 'Agenda', icon: 'calendar', module: 'schedule', perm: 'schedule.view', load: () => import('./pages/agenda.js') },
+  { path: 'meu-trabalho', title: 'Meu trabalho', icon: 'briefcase', work: 'professional', load: () => import('./pages/meu-trabalho.js') },
+  { path: 'equipe', title: 'Equipe', icon: 'users', work: 'owner', load: () => import('./pages/equipe.js') },
   { path: 'crm', title: 'CRM', icon: 'kanban', module: 'crm', perm: 'crm.view', load: () => import('./pages/crm.js') },
   { path: 'pdv', title: 'PDV', icon: 'scan-barcode', module: 'pdv', perm: 'pdv.sell', load: () => import('./pages/pdv.js') },
   { path: 'projetos', title: 'Projetos', icon: 'folder-kanban', module: 'projects', perm: 'projects.view', load: () => import('./pages/projetos.js') },
@@ -57,7 +59,7 @@ export const ROUTES = [
   // Equipe BOUT: um item só no menu para os profissionais (consultoria, advocacia e contábeis), com uma aba para cada
   { path: 'profissionais-bout', title: 'Profissionais', icon: 'handshake', admin: true, tabs: ['consultoria-bout', 'juridico-pro', 'contabil-pro'] },
 ];
-const MAIN_NAV = ['inicio', 'meu-dia', 'atendimento', 'agenda', 'clientes', 'crm', 'tarefas', 'projetos', 'marketing', 'site', 'os', 'saude', 'barbearia', 'estetica', 'personal', 'pet', 'restaurante', 'pessoas', 'pdv', 'vendas-online', 'estoque', 'financeiro', 'relatorios', 'documentos', 'ia'];   // Cursos, Lives, Jurídico e Contábil ficam em botões do topo; Automações em Configurações
+const MAIN_NAV = ['inicio', 'meu-dia', 'atendimento', 'agenda', 'meu-trabalho', 'equipe', 'clientes', 'crm', 'tarefas', 'projetos', 'marketing', 'site', 'os', 'saude', 'barbearia', 'estetica', 'personal', 'pet', 'restaurante', 'pessoas', 'pdv', 'vendas-online', 'estoque', 'financeiro', 'relatorios', 'documentos', 'ia'];   // Cursos, Lives, Jurídico e Contábil ficam em botões do topo; Automações em Configurações
 
 export const S = { boot: null };
 let root, cleanup = null, renderSeq = 0;
@@ -66,7 +68,7 @@ export const can = p => !!S.boot && (S.boot.permissions || []).includes(p);
 export const moduleActive = k => !!S.boot && (S.boot.modules || []).some(m => m.key === k && m.active);
 export const label = (r) => (r.module && S.boot.labels && S.boot.labels[r.module]) || r.title;
 const partnerSvcs = () => [['consulting', 'Consultoria'], ['legal', 'Jurídico'], ['accounting', 'Contábil']].filter(([m]) => moduleActive(m) && can(m + '.view'));
-export const routeOk = r => (r.partners ? partnerSvcs().length > 0 : r.agendaPro ? !!(S.boot && S.boot.user.agendaPro) : r.partnerPro ? !!(S.boot && (S.boot.user.platformAdmin || S.boot.user.legalPro || S.boot.user.accountingPro)) : r.admin ? !!(S.boot && S.boot.user.platformAdmin) : r.fixed || ((!r.module || moduleActive(r.module)) && (!r.perm || can(r.perm) || (r.alt && can(r.alt)))));
+export const routeOk = r => (r.work ? !!(S.boot && S.boot.work && S.boot.work[r.work]) : r.partners ? partnerSvcs().length > 0 : r.agendaPro ? !!(S.boot && S.boot.user.agendaPro) : r.partnerPro ? !!(S.boot && (S.boot.user.platformAdmin || S.boot.user.legalPro || S.boot.user.accountingPro)) : r.admin ? !!(S.boot && S.boot.user.platformAdmin) : r.fixed || ((!r.module || moduleActive(r.module)) && (!r.perm || can(r.perm) || (r.alt && can(r.alt)))));
 const routeBy = p => ROUTES.find(r => r.path === p);
 export const navigate = h => { location.hash = '#/' + h.replace(/^#?\/?/, ''); };
 
@@ -175,10 +177,10 @@ export function renderShell() {
         <button class="icon-btn mob-only" id="menuBtn" aria-label="Abrir menu">${icon('menu')}</button>
         <button class="icon-btn collapse-btn" id="colBtn" aria-label="${p.collapsed ? 'Expandir menu' : 'Recolher menu'}" title="Recolher menu">${icon('panel-left')}</button>
         <h1 id="pageTitle"></h1>
-        <button class="icon-btn" id="avBtn" hidden aria-label="Aula em vídeo desta área" title="Aula em vídeo desta área">${icon('video')}</button>
         ${partnerSvcs().length ? `<button class="icon-btn" id="ptnBtn" aria-label="${partnerSvcs().map(x => x[1]).join(' e ')}: reuniões e relatórios" title="${partnerSvcs().map(x => x[1]).join(' e ')}: reuniões e relatórios">${icon('briefcase')}</button>` : ''}
         ${routeOk(routeBy('academia')) || routeOk(routeBy('live')) ? `<button class="icon-btn" id="tvBtn" aria-label="BOUT TV: BOUT Academy e lives" title="BOUT TV: BOUT Academy e lives">${icon('monitor')}${b.liveNow ? '<span class="dot" title="Live acontecendo agora"></span>' : ''}</button>` : ''}
         <button class="search-btn" id="searchBtn" aria-label="Buscar (Ctrl+K)">${icon('search')}<span>Buscar ou ir para…</span><kbd>${/Mac|iPhone|iPad/.test(navigator.platform) ? '⌘' : 'Ctrl'} K</kbd></button>
+        <button class="icon-btn" id="avBtn" hidden aria-label="Aula em vídeo desta área" title="Aula em vídeo desta área">${icon('video')}</button>
         ${['academia-bout', 'profissionais-bout'].map(routeBy).filter(routeOk).map(r => `<a class="icon-btn" href="#/${r.path}" data-top="${r.path}" aria-label="${esc(label(r))}" title="${esc(label(r))}">${icon(r.icon)}</a>`).join('')}
         ${routeOk(routeBy('ia')) ? `<a class="icon-btn" href="#/ia" aria-label="Pergunte à BOUT IA" title="Pergunte à BOUT IA">${icon('sparkles')}</a>` : ''}
         ${quickActions().length ? `<button class="icon-btn qa-top" id="qaBtn" aria-label="Ações rápidas" title="Ações rápidas">${icon('plus')}</button>` : ''}

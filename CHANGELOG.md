@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.73.0] · 04/12/2026 · Agendas, financeiro da equipe e comissões
+### Adicionado
+- **Meu trabalho** (para quem atende): Hoje, Minha agenda (dia e semana, horários de atendimento, bloqueios) e Meus ganhos (extrato do mês com prevista, aguardando aprovação, aprovada a pagar e paga, previsão dos próximos agendamentos, fechamentos e CSV). Cada pessoa vê só a própria agenda e os próprios ganhos.
+- **Equipe** (só a conta proprietária): agenda de todos lado a lado no notebook e por pessoa no celular, com filtros por profissional, unidade e serviço; passar compromissos futuros para outra pessoa; bloqueios e férias.
+- **Financeiro da equipe**: serviços, comissão do mês, previsão, aprovação em lote, anulação com motivo, ajuste ou bônus com motivo e extrato da equipe em CSV.
+- **Regras de comissão**: percentual ou valor fixo, por profissional e por serviço, base cheia ou menos descontos, apurada ao concluir ou ao receber. Cada mudança é uma versão nova; regra retroativa pede motivo.
+- **Atendimentos**: agendamento concluído vira atendimento sozinho; lançamento manual com vários serviços; divisão entre profissionais que precisa somar 100%; recebimentos parciais proporcionais; a mesma baixa repetida não duplica; estorno depois de pago vira ajuste.
+- **Fechamentos**: por profissional (todos de uma vez no Growth). Com o Financeiro ativo vira um título a pagar em Comissões; sem ele, pagamento com data e referência. O profissional é avisado.
+- **Contestações**: o profissional contesta um lançamento e só a proprietária vê e responde.
+- **Ajustes**: a proprietária decide se a equipe pode criar e remarcar os próprios compromissos e bloquear os próprios horários; fila de profissionais sem conta ligada.
+- Planos: Start e Essential com regras simples e fechamento por pessoa; Growth com regra por serviço, divisão e fechamento em lote; Enterprise com comparação de ocupação. Nenhum limite ou preço mudou.
+- Academy: categorias **Empreendedorismo** e **Estratégia**.
+### Alterado
+- O botão **Aula em vídeo** fica no topo, ao lado do Academy.
+
 ## [0.72.0] · 04/12/2026 · Planos: todas as profissões em todos os planos, com limites
 ### Alterado
 - **Todas as profissões em todos os planos**, inclusive o Start: Financeiro, Agenda, Documentos, Saúde, Barbearia, Estética, Personal, Pet, Restaurante, Comércio, Estoque, PDV, Operações, Pessoas e Marketing.

@@ -66,6 +66,7 @@ on('GET', '/bootstrap', ctx => {
     prefs: { nav: prefs(ctx, 'nav'), dashboard: prefs(ctx, 'dashboard') },
     unread: D.get('SELECT count(*) n FROM notifications WHERE company_id=? AND user_id=? AND read_at IS NULL', c.id, ctx.user.id).n,
     units: D.all('SELECT id, name, is_primary FROM units WHERE company_id=? AND archived_at IS NULL ORDER BY is_primary DESC, name', c.id),
+    work: { owner: require('./earnings').isOwner(ctx), professional: require('./earnings').myResources(ctx).length > 0 },
     mail: mail.configured(),
   };
 });
@@ -1004,6 +1005,7 @@ require('./whitelabel').register(on);
 require('./cep').register(on);
 profiles.register(on);
 require('./presentation').register(on);
+require('./earnings').register(on);
 
 /* ================= despacho ================= */
 async function handle(req, res, p) {

@@ -349,6 +349,7 @@ function register(on) {
   });
   on('POST', '/schedule/appointments', async (ctx, req) => {
     need(ctx, 'schedule.manage'); ensureSetup(ctx);
+    if (!require('./earnings').canStaffBook(ctx)) fail(403, 'A proprietária não liberou que funcionários criem ou remarquem compromissos na própria agenda');
     const b = await readJson(req), cid = ctx.company.id;
     const o = readAppt(ctx, b);
     if (!o.customer_id && b.new_customer && b.new_customer.name) {
@@ -378,6 +379,7 @@ function register(on) {
   });
   on('PUT', '/schedule/appointments/:id', async (ctx, req, P) => {
     need(ctx, 'schedule.manage');
+    if (!require('./earnings').canStaffBook(ctx)) fail(403, 'A proprietária não liberou que funcionários criem ou remarquem compromissos na própria agenda');
     const old = loadAppt(ctx, P.id), b = await readJson(req), cid = ctx.company.id;
     if (old.status === 'canceled') fail(409, 'Agendamento cancelado não pode ser editado');
     const o = readAppt(ctx, { ...b, customer_id: b.customer_id === undefined ? old.customer_id : b.customer_id }, old);
@@ -401,15 +403,18 @@ function register(on) {
     const reason = V.str(b.reason, { name: 'Motivo', max: 300 });
     if (a.status === 'canceled' && status !== 'scheduled') fail(409, 'Agendamento cancelado. Reative antes.');
     const t = D.now();
-    let n = 0;
+    let n = 0, ids = [];
     runSafe(() => D.tx(() => {
       const targets = status === 'canceled' && scope === 'future' && a.recurrence_id
         ? D.all("SELECT id FROM sch_appointments WHERE company_id=? AND recurrence_id=? AND starts_at>=? AND status IN ('scheduled','confirmed')", ctx.company.id, a.recurrence_id, a.starts_at).map(r => r.id) : [a.id];
+      ids = targets;
       for (const id of targets) n += D.run(`UPDATE sch_appointments SET status=?, confirmed_at=CASE WHEN ?='confirmed' THEN ? ELSE confirmed_at END,
         canceled_at=CASE WHEN ?='canceled' THEN ? ELSE NULL END, cancel_reason=CASE WHEN ?='canceled' THEN ? ELSE NULL END, updated_at=? WHERE id=?`,
         status, status, t, status, t, status, reason, t, id).changes;
     }));
     LOG(ctx, req, 'status', 'sch_appointment', a.id, { status: [a.status, status], ...(reason ? { reason: [null, reason] } : {}), ...(n > 1 ? { count: [null, n] } : {}) });
+    // concluído vira atendimento (ganhos da equipe); cancelado, falta ou reaberto cancela o atendimento. Repetir não duplica.
+    for (const id of ids) require('./earnings').fromAppointment(ctx.company.id, id, ctx.user.id);
     return { ok: true, count: n };
   });
   // Gera a cobrança no BOUT Finance (uma vez só por agendamento)

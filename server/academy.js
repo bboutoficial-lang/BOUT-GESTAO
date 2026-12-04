@@ -11,7 +11,7 @@ const { embedUrl } = require('./embed');
 
 const fs = require('fs');
 const path = require('path');
-const CATEGORIES = { sistema: 'Como usar o BOUT', marketing: 'Marketing', vendas: 'Vendas', gestao: 'Gestão', financas: 'Finanças', ecommerce: 'E-commerce', lideranca: 'Liderança', ia: 'Inteligência artificial', produtividade: 'Produtividade', interno: 'Treinamento interno' };
+const CATEGORIES = { sistema: 'Como usar o BOUT', empreendedorismo: 'Empreendedorismo', estrategia: 'Estratégia', marketing: 'Marketing', vendas: 'Vendas', gestao: 'Gestão', financas: 'Finanças', ecommerce: 'E-commerce', lideranca: 'Liderança', ia: 'Inteligência artificial', produtividade: 'Produtividade', interno: 'Treinamento interno' };
 const LEVELS = { basic: 'Básico', intermediate: 'Intermediário', advanced: 'Avançado' };
 const PLANS = { start: 'BOUT START', essential: 'BOUT ESSENTIAL', growth: 'BOUT GROWTH', enterprise: 'BOUT ENTERPRISE' };
 const RANK = { start: 1, essential: 2, growth: 3, enterprise: 4 };

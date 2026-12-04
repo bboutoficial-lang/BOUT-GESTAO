@@ -487,3 +487,12 @@ Usa as mesmas tabelas: `cm_channels` (`ext_user_id` = selling_partner_id), `cm_o
 - `plan_modules` e `plan_benefits` atualizados: profissões em todos os planos; Relatórios a partir do Essential; BOUT IA, Automações, Site e Lives a partir do Growth; Jurídico, Contábil e Marca própria no Enterprise.
 - `company_modules` não muda: o que a empresa ligou fica guardado e volta ao subir de plano.
 - Os limites (equipe, profissionais na agenda, unidades, clientes) ficam no catálogo (`PLANS[].limits`) e são conferidos em `server/limits.js`; não há tabela nova.
+
+## Ganhos da equipe e comissões (v0.73.0, migration 069)
+- `com_settings`: política da agenda por empresa (`staff_book`, `staff_block`).
+- `com_rules`: regra por profissional (`resource_id` nulo = todos) e serviço (`service_id` nulo = qualquer); `kind` percent|fixed, `rate_bp` ou `fixed_cents`, `base` gross|net, `trigger_on` done|received, vigência `valid_from`/`valid_to`, `version` e `previous_id`, `reason` para retroativa.
+- `com_tickets` (atendimento; `ref` único por empresa, `appt:<id>` quando vem da agenda), `com_items` (serviços, valor e desconto) e `com_parts` (quem fez e fração em centésimos de %; soma 10000).
+- `com_receipts`: recebimentos com `ref` única por empresa; estorno por `reversed_at`.
+- `com_entries`: lançamentos (commission|adjustment) com a regra aplicada congelada em `rule_json`; `event_key` único por empresa garante que repetir o evento não duplica; status accrued|approved|paid|void.
+- `com_closings`: fechamento por profissional; `fin_entry_id` quando o Financeiro está ativo; `paid_on`/`paid_ref`.
+- `com_disputes`: contestações do profissional, visíveis só à proprietária.
