@@ -8,11 +8,14 @@ const { DatabaseSync } = require('node:sqlite');
 const MIGRATIONS_DIR = path.join(__dirname, '..', 'db', 'migrations');
 
 let db = null;
+const fold = s => (s === null || s === undefined ? null : String(s).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase());
 
 function open(dataDir) {
   fs.mkdirSync(dataDir, { recursive: true });
   db = new DatabaseSync(path.join(dataDir, 'bout-one.db'));
   db.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000;');
+  // bout_fold(texto): minúsculas e sem acento, para buscar "oleo" e achar "Óleo" (o LIKE do SQLite só ignora caixa em ASCII)
+  db.function('bout_fold', { deterministic: true }, fold);
   migrate();
   return db;
 }
@@ -58,4 +61,4 @@ const get = (sql, ...a) => db.prepare(sql).get(...a) || null;
 const all = (sql, ...a) => db.prepare(sql).all(...a);
 const run = (sql, ...a) => db.prepare(sql).run(...a);
 
-module.exports = { open, tx, now, uuid, get, all, run, raw: () => db };
+module.exports = { open, tx, now, uuid, get, all, run, fold, raw: () => db };

@@ -40,6 +40,20 @@ function approval(ctx, from, to, unit) {
   return { from, to, unit, orders: rows.length, quoted_cents: quoted, approved_cents: approved, pct: quoted ? Math.round(approved / quoted * 1000) / 10 : null, rows };
 }
 
+// Veículo da OS: novo ou já cadastrado pela placa (nova OS, pedido falado e aba Veículo usam o mesmo caminho).
+// Quilometragem menor que a última registrada pede confirmação (force).
+const vehicleByPlate = (cid, plate) => D.get('SELECT * FROM ops_vehicles WHERE company_id=? AND plate=?', cid, plateOf(plate));
+function upsertVehicle(ctx, customerId, b, force) {
+  const cid = ctx.company.id, plate = plateOf(b.plate), km = kmOf(b.km), t = D.now();
+  const model = V.str(b.model, { name: 'Veículo', max: 120 }), color = V.str(b.color, { name: 'Cor', max: 40 }), year = b.year ? Number(b.year) : null;
+  if (year !== null && !(Number.isInteger(year) && year >= 1900 && year <= 2100)) fail(400, 'Ano inválido');
+  let v = D.get('SELECT * FROM ops_vehicles WHERE company_id=? AND plate=?', cid, plate);
+  if (v && km !== null && v.last_km !== null && km < v.last_km && !force) fail(409, `A quilometragem informada (${km}) é menor que a última registrada (${v.last_km}). Confira ou confirme.`, { km_lower: true });
+  if (!v) { const id = D.uuid(); D.run('INSERT INTO ops_vehicles (id, company_id, customer_id, plate, model, year, color, last_km, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?)', id, cid, customerId, plate, model, year, color, km, t, t); v = D.get('SELECT * FROM ops_vehicles WHERE id=?', id); }
+  else { D.run('UPDATE ops_vehicles SET customer_id=?, model=COALESCE(?, model), year=COALESCE(?, year), color=COALESCE(?, color), last_km=COALESCE(?, last_km), updated_at=? WHERE id=?', customerId, model, year, color, km, t, v.id); v = D.get('SELECT * FROM ops_vehicles WHERE id=?', v.id); }
+  return { vehicle: v, km };
+}
+
 function register(on) {
   /* ----- entrada de veículos ----- */
   on('GET', '/workshop/vehicles', (ctx, req) => {
@@ -141,4 +155,4 @@ function register(on) {
   });
 }
 
-module.exports = { register };
+module.exports = { register, upsertVehicle, vehicleByPlate, plateOf };

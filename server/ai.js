@@ -540,4 +540,4 @@ function register(on) {
   });
 }
 
-module.exports = { register, credits, calc, configured, scanDocument, contentIdeas, anthropic, spendAgent };
+module.exports = { register, credits, calc, configured, scanDocument, contentIdeas, anthropic, spendAgent, checkCredits, spendCredit, toolInput };

@@ -109,7 +109,8 @@ function register(on) {
     return { today: today(), profile: (D.get('SELECT profile_key FROM company_profiles WHERE company_id=?', cid) || {}).profile_key || null,
       units: D.all('SELECT id, name FROM units WHERE company_id=? AND archived_at IS NULL ORDER BY is_primary DESC, name', cid), sources: SRC, kinds: KIND,
       channels: D.all('SELECT DISTINCT channel FROM ap_channel_stock WHERE company_id=? ORDER BY channel', cid).map(r => r.channel),
-      can: { counter: can(ctx, 'stock.counter'), manage: can(ctx, 'stock.manage'), approve: can(ctx, 'stock.approve'), purchase: can(ctx, 'stock.purchase') } };
+      can: { counter: can(ctx, 'stock.counter'), manage: can(ctx, 'stock.manage'), approve: can(ctx, 'stock.approve'), purchase: can(ctx, 'stock.purchase'),
+        os: ctx.modules.active.has('operations') && can(ctx, 'operations.manage') } };
   });
 
   /* ----- busca e ficha da peça ----- */

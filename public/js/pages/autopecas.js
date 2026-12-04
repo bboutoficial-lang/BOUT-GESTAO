@@ -103,6 +103,23 @@ const partCard = (p, veh) => `<div class="hc-rec click" data-part="${p.id}" tabi
   ${p.fits.length ? `<div class="hint">${icon('badge-check')} ${p.fits.map(appLine).join(' · ')}</div>` : ''}${!veh && p.to_confirm.length ? `<div class="hint">A confirmar: ${p.to_confirm.map(appLine).join(' · ')}</div>` : ''}</div>`;
 
 /* ---------- ficha da peça ---------- */
+// Oficina e autopeças juntas: a peça vai para o pedido de uma OS aberta (sai do estoque quando a OS é concluída)
+async function partToOrder(p) {
+  let r; try { r = await get('/operations/orders?status=open'); } catch (x) { return toastError(x); }
+  const L = r.rows.filter(o => ['quote', 'awaiting', 'approved', 'rejected', 'in_progress'].includes(o.status));
+  if (!L.length) return toast('Nenhuma OS aberta para receber a peça. Abra a OS em Ordens de serviço.', { tone: 'error' });
+  const m = modal({ title: 'Pôr na ordem de serviço', body: `<form id="poF" class="form-grid" novalidate><p class="full" style="margin:0"><b>${esc(p.sku)}</b> · ${esc(p.name)} · ${brl(p.price_cents)}</p>
+      <label class="field full"><span>Ordem de serviço</span><select class="select" name="os">${opts(L.map(o => [o.id, `nº ${o.number} · ${o.customer}${o.equipment ? ' · ' + o.equipment : ''}`]), L[0].id)}</select></label>
+      <label class="field"><span>Quantidade</span><input class="input num" name="qty" inputmode="decimal" value="1"></label>
+      <p class="hint full" style="margin:0">Entra no pedido com o preço do cadastro. O saldo sai do estoque quando a OS for concluída.${['approved', 'in_progress'].includes(L[0].status) ? '' : ''}</p></form>`,
+    actions: `<button class="btn secondary" data-close>Cancelar</button><button class="btn primary" data-ok>Incluir na OS</button>` });
+  $('[data-ok]', m.el).onclick = async e => {
+    const f = $('#poF', m.el), q = toQ(f.qty.value); if (!q || Number.isNaN(q)) return toast('Quantidade inválida', { tone: 'error' });
+    const o = L.find(x => x.id === f.os.value); busy(e.currentTarget, true);
+    try { await post(`/operations/orders/${o.id}/items`, { kind: 'product', product_id: p.id, qty_m: q }); toast(`Peça incluída na OS nº ${o.number}${['approved', 'in_progress', 'awaiting'].includes(o.status) ? ' · o cliente precisa aprovar de novo' : ''}`); m.close(); changed(); }
+    catch (x) { toastError(x); } finally { if (e.currentTarget && e.currentTarget.isConnected) busy(e.currentTarget, false); }
+  };
+}
 export async function openPart(id, X) {
   const S = await partsSetup();
   const d = drawer({ title: 'Peça', body: skeleton(6) }); const body = $('.drawer-b', d.el), title = $('.drawer-h h2', d.el);
@@ -112,6 +129,7 @@ export async function openPart(id, X) {
     title.textContent = `${p.sku} · ${p.name}`; const M = S.can.manage;
     body.innerHTML = `<div class="stack">
       <div class="row" style="flex-wrap:wrap;gap:8px;align-items:center">${badge(`${fq(p.available_m, p.unit)} disponível`, p.available_m > 0 ? 'success' : 'destructive')}${p.reserved_m ? badge(`${fq(p.reserved_m)} reservada`, 'warning') : ''}<span class="hint">Saldo ${fq(p.qty_m, p.unit)} · ${brl(p.price_cents)}</span></div>
+      ${S.can.os ? `<div class="chips"><button class="btn primary sm" id="toOs">${icon('wrench')}Pôr na ordem de serviço</button></div>` : ''}
       ${p.divergences.map(dv => `<div class="callout">${icon('alert-triangle')}<div><b>${esc(dv.channel)}</b> anuncia ${fq(dv.channel_m)} e o balcão tem ${fq(dv.available_m)} disponível. ${esc(dv.fix)}</div></div>`).join('')}
       <section class="card"><div class="card-h"><h3>Fabricante e prateleira</h3></div>
         <form id="inF" class="form-grid" novalidate><label class="field"><span>Fabricante</span><input class="input" name="manufacturer" maxlength="80" value="${esc(p.manufacturer || '')}" ${M ? '' : 'disabled'}></label>
@@ -145,6 +163,7 @@ export async function openPart(id, X) {
           <label class="field"><span>Quantidade contada na prateleira</span><input class="input num" name="counted" inputmode="decimal"></label><label class="field full"><span>Motivo</span><input class="input" name="reason" maxlength="300" placeholder="Ex.: contagem física na prateleira A-12"></label>
           <div class="full"><button type="button" class="btn secondary sm" id="adS">Enviar para aprovação do gestor</button></div></form>` : ''}</section>` : ''}
     </div>`;
+    const tO = $('#toOs', body); if (tO) tO.onclick = () => partToOrder(p);
     const inS = $('#inS', body); if (inS) inS.onclick = () => { const f = $('#inF', body); act(() => put(`/parts/products/${id}/info`, { manufacturer: f.manufacturer.value, location: f.location.value }), 'Dados salvos', inS); };
     const rfA = $('#rfA', body); if (rfA) rfA.onclick = () => { const f = $('#rfF', body); if (!f.code.value.trim()) return toast('Informe o código', { tone: 'error' }); act(() => post(`/parts/products/${id}/refs`, { code: f.code.value, kind: f.kind.value, brand: f.brand.value }), 'Código incluído', rfA); };
     $$('[data-rr]', body).forEach(b => b.onclick = async () => { if (await confirmDialog({ title: 'Retirar código', message: 'O código deixa de achar esta peça na busca. Fica registrado na auditoria.', confirm: 'Retirar', tone: 'destructive' })) act(() => post(`/parts/refs/${b.dataset.rr}/archive`), 'Código retirado'); });

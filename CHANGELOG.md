@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.81.0] · 04/12/2026 · Ordem de serviço completa: pedido, veículo, fotos, caixa e pedido falado
+### Adicionado
+- **Serviços e preços:** cadastro dos trabalhos (ex.: Troca de óleo, Alinhamento) com preço, custo e tempo. Na OS, ao digitar o nome (com ou sem acento), o preço vem do cadastro.
+- **Pedido na OS:** uma busca só para serviços e peças. As peças vêm do estoque, o mesmo da autopeças: nome, código, código equivalente, prateleira e saldo. Item fora do cadastro entra como avulso e o serviço pode ir para o catálogo.
+- **Nova OS numa tela só:** cliente (ou cliente novo com telefone), veículo (placa, modelo, ano, cor, km), problema, pedido e fotos de entrada. Uma placa já cadastrada puxa o cliente e o veículo.
+- **OS em abas:** Pedido, Cliente e veículo, Fotos, Pagamento, Checklist e Histórico.
+- **Fotos de entrada:** tiradas pela câmera do celular, com data, hora e quem tirou, para provar como o veículo chegou.
+- **Pagamento na OS:** recebimentos com forma de pagamento (Pix, dinheiro, cartões, etc.), sinal e parcelas. Com o BOUT Finance, cada recebimento entra recebido na conta escolhida (padrão: Caixa). Estorno com motivo, sem apagar.
+- **Entrega:** recebe na hora o que falta, ou deixa a receber só o saldo.
+- **Caixa das OS:** recebido no período por forma de pagamento e o que falta receber. É o financeiro de quem usa só a ordem de serviço.
+- **Falar pedido:** o mecânico fala ("abra uma OS para o cliente tal, placa tal, problema tal, peça tal") e a OS chega montada para conferir. Com a BOUT IA configurada, ela organiza os campos (1 crédito). Sem IA, as palavras-chave fazem isso.
+- **Autopeças:** botão "Pôr na ordem de serviço" na ficha da peça, só com o módulo de OS ligado.
+### Técnico
+- Migration 073: `ops_services`, `ops_payments`, `ops_items.service_id`, `ops_attachments.stage`, e `ai_usage` com o uso `os_voice`. Função SQL `bout_fold` para buscar sem acento.
+
 ## [0.80.0] · 04/12/2026 · Partes e modo foco em todas as áreas
 ### Adicionado
 - **Modo foco em todas as áreas com abas do menu:** Atendimento, Barbearia, Clínica, Documentos, Estética, Marketing, Meu Dia, Ordens de serviço, PDV, Personal, Pessoas, Pet, Projetos, Restaurante, Vendas online e Página da empresa, além de Financeiro, Agenda, Estoque e CRM. O botão "Focar em …" aparece no topo da área, e a lateral mostra exatamente as abas que a pessoa vê.

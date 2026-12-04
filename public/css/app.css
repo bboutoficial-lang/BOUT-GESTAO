@@ -866,3 +866,29 @@ details.mb-more summary svg{width:16px;height:16px;color:var(--muted-foreground)
 @keyframes sbOut{from{transform:translateX(-28px);opacity:0}to{transform:none;opacity:1}}
 @media (min-width:901px){.shell.focus #page .fin-tabs{display:none}}
 #fcs[aria-pressed="true"]{color:var(--primary-text)}
+
+/* Ordem de serviço: busca do pedido, itens, abas, fotos de entrada e microfone */
+.os-pick{position:relative}
+.os-pick-r{position:absolute;left:0;right:0;top:calc(100% + 4px);z-index:40;background:var(--card);border:1px solid var(--border);border-radius:10px;box-shadow:var(--shadow-sm);max-height:320px;overflow:auto;padding:4px}
+.os-pick-r button{display:flex;width:100%;align-items:center;justify-content:space-between;gap:10px;padding:8px 10px;border:0;background:transparent;border-radius:8px;text-align:left;color:var(--foreground);cursor:pointer;font:inherit}
+.os-pick-r button:hover,.os-pick-r button:focus-visible{background:var(--muted)}
+.os-pick-r .t1{display:flex;flex-direction:column;gap:2px;min-width:0}
+.os-pick-r .i{width:14px;height:14px;vertical-align:-2px}
+.os-li{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.os-li .t1{flex:1 1 140px;min-width:0}
+.os-li .input{width:64px;height:32px}
+.os-li .input[data-p]{width:92px}
+.os-lc{display:flex;align-items:center;gap:6px;flex:none;margin-left:auto}
+.os-tabs{flex-wrap:nowrap;overflow-x:auto;max-width:100%;scrollbar-width:none}
+.os-tabs button{flex:0 0 auto}
+.os-ph{display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:10px}
+.os-ph figure{margin:0;display:flex;flex-direction:column;gap:4px}
+.os-th{display:flex;align-items:center;justify-content:center;width:100%;aspect-ratio:4/3;border:1px solid var(--border);border-radius:10px;background:var(--muted);overflow:hidden;padding:0;cursor:pointer;color:var(--muted-foreground)}
+.os-th img{width:100%;height:100%;object-fit:cover;display:block}
+.os-file{cursor:pointer}
+.os-file input{display:none}
+.os-sec{margin:8px 0 0;font-size:12px;font-weight:650;text-transform:uppercase;letter-spacing:.04em;color:var(--muted-foreground)}
+.os-det summary{cursor:pointer;font-weight:550;padding:6px 0;display:flex;align-items:center;gap:8px}
+.os-det summary .i{width:16px;height:16px;color:var(--muted-foreground)}
+.os-mic{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:8px 0 14px}
+.os-mic .btn.rec{background:var(--destructive);border-color:var(--destructive)}

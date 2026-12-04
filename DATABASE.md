@@ -509,3 +509,12 @@ Usa as mesmas tabelas: `cm_channels` (`ext_user_id` = selling_partner_id), `cm_o
 - `company_module_sections` (empresa): `company_id`, `module_key`, `section_key`, `enabled`, `changed_at`, `changed_by`; chave (empresa, módulo, parte). Sem linha = parte ligada.
 - As partes possíveis ficam em `MODULE_SECTIONS` (`server/catalog.js`): todas as áreas com abas do menu (v0.80.0). Parte com 4º campo (perfil) só existe para empresas daquela profissão; "!perfil" = todas menos aquela. Esconder uma parte não apaga nem bloqueia dados: só tira a aba da tela e do modo foco.
 - Rota: `PUT /modules/:key/sections/:section` (`modules.manage`, auditada). O `/bootstrap` devolve `hiddenSections` e `sections`.
+
+## Ordem de serviço completa (migration 073)
+- `ops_services` (`company_id`): catálogo de serviços com `price_cents`, `cost_cents` e `minutes`. Nome único por empresa, sem diferenciar caixa e acento (verificado no servidor). Arquivar tira o serviço da busca.
+- `ops_items.service_id`: serviço do catálogo que originou o item. O preço fica gravado no item, então mudar o catálogo não altera OS antigas.
+- `ops_payments` (`company_id`, índices por data e por OS): recebimentos da OS (`method` igual a `fin_entries.payment_method`, `paid_date`, `account_id`, `fin_entry_id`). O estorno preenche `archived_at`, `archive_reason` e `archived_by` e nunca apaga. No Financeiro, o lançamento é cancelado, ou volta a ficar em aberto se era a conta a receber da entrega.
+- Recebido da OS = pagamentos ativos + a conta a receber da entrega, quando ela foi baixada direto no Financeiro.
+- `ops_attachments.stage`: `entry` para as fotos de entrada (`service` e `delivery` ficam reservados).
+- `ai_usage.feature` aceita `os_voice` (pedido falado montado pela BOUT IA).
+- Função SQL `bout_fold(texto)`, registrada em `server/db.js`: minúsculas e sem acento, para as buscas.
