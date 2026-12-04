@@ -28,9 +28,9 @@ test('equipe BOUT cria cursos; catálogo respeita publicação e plano', async (
   L1 = (await admin.post(`/admin/academy/courses/${BC}/lessons`, { title: 'Prospecção', video_url: 'https://youtu.be/dQw4w9WgXcQ', duration_min: 12 })).data.id;
   L2 = (await admin.post(`/admin/academy/courses/${BC}/lessons`, { title: 'Fechamento', body: 'Texto da aula sobre fechamento.' })).data.id;
   await admin.post(`/admin/academy/courses/${BC2}/lessons`, { title: 'DRE', video_url: 'https://vimeo.com/123456789' });
-  assert.equal((await own.get('/academy')).data.courses.length, 0, 'rascunhos não aparecem');
+  assert.equal((await own.get('/academy')).data.courses.filter(c => !c.guide).length, 0, 'rascunhos não aparecem');
   await admin.put(`/admin/academy/courses/${BC}`, { status: 'published' }); await admin.put(`/admin/academy/courses/${BC2}`, { status: 'published' });
-  const A = (await own.get('/academy')).data; assert.equal(A.courses.length, 2);
+  const A = (await own.get('/academy')).data; assert.equal(A.courses.filter(c => !c.guide).length, 2);
   const locked = A.courses.find(c => c.id === BC2); assert.equal(locked.locked, true, 'plano START não acessa curso GROWTH');
   const d2 = (await own.get('/academy/courses/' + BC2)).data; assert.ok(!d2.lessons[0].embed_url, 'conteúdo bloqueado não vai para a tela');
   const d = (await own.get('/academy/courses/' + BC)).data; assert.match(d.lessons[0].embed_url, /youtube-nocookie\.com\/embed\/dQw4w9WgXcQ/);

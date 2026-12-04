@@ -299,7 +299,7 @@ const TOOLS = [
     input_schema: { type: 'object', properties: {} },
     run(ctx) { const s = require('./website').summary(ctx); return { criada: s.exists, publicada: s.published, alteracoes_nao_publicadas: s.changed, endereco: s.slug ? '/site/' + s.slug : null, contatos_novos: s.leads_new, contatos_30_dias: s.leads_30d }; } },
   { name: 'cursos', perm: 'academy.view',
-    description: 'Cursos da pessoa no BOUT Academy: quantos começou e concluiu e qual curso continuar. Para conteúdo, sugira abrir a aba Cursos.',
+    description: 'Cursos da pessoa no BOUT Academy: quantos começou e concluiu e qual curso continuar. Para conteúdo, sugira abrir a BOUT Academy.',
     input_schema: { type: 'object', properties: {} },
     run(ctx) { const s = require('./academy').summary(ctx); return { cursos_iniciados: s.started, cursos_concluidos: s.completed, continuar: s.continue && s.continue.title }; } },
   { name: 'lives', perm: 'live.view',

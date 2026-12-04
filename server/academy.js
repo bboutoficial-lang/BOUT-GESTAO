@@ -9,7 +9,9 @@ const { can, need } = require('./access');
 const audit = require('./audit');
 const { embedUrl } = require('./embed');
 
-const CATEGORIES = { marketing: 'Marketing', vendas: 'Vendas', gestao: 'Gestão', financas: 'Finanças', ecommerce: 'E-commerce', lideranca: 'Liderança', ia: 'Inteligência artificial', produtividade: 'Produtividade', interno: 'Treinamento interno' };
+const fs = require('fs');
+const path = require('path');
+const CATEGORIES = { sistema: 'Como usar o BOUT', marketing: 'Marketing', vendas: 'Vendas', gestao: 'Gestão', financas: 'Finanças', ecommerce: 'E-commerce', lideranca: 'Liderança', ia: 'Inteligência artificial', produtividade: 'Produtividade', interno: 'Treinamento interno' };
 const LEVELS = { basic: 'Básico', intermediate: 'Intermediário', advanced: 'Avançado' };
 const PLANS = { start: 'BOUT START', essential: 'BOUT ESSENTIAL', growth: 'BOUT GROWTH', enterprise: 'BOUT ENTERPRISE' };
 const RANK = { start: 1, essential: 2, growth: 3, enterprise: 4 };
@@ -25,8 +27,19 @@ function access(ctx, c) {
   if (c.status !== 'published') return null;
   return { locked: planRank(ctx.company.id) < RANK[c.min_plan] };
 }
+/* ---------- vídeos enviados: disco do servidor, em partes (retomável) ---------- */
+const VIDEO_MIME = ['video/mp4', 'video/webm', 'video/quicktime'];
+const CHUNK = 4 * 1024 * 1024;
+const videoDir = () => { const d = path.join(process.env.DATA_DIR || path.join(__dirname, '..', 'data'), 'academy-videos'); fs.mkdirSync(d, { recursive: true }); return d; };
+const videoFile = id => path.join(videoDir(), id.replace(/[^a-f0-9-]/g, '') + '.bin');
+const maxVideo = () => Math.max(10, Number(process.env.ACADEMY_VIDEO_MAX_MB) || 500) * 1024 * 1024;
+const freeBytes = () => { try { const s = fs.statfsSync(videoDir()); return s.bavail * s.bsize; } catch (_) { return null; } };
+const fmtMB = b => (b >= 1073741824 ? (b / 1073741824).toFixed(1).replace('.', ',') + ' GB' : Math.round(b / 1048576) + ' MB');
+const videoUrl = l => (l.video_id && l.video_ready ? `/api/v1/academy/videos/${l.video_id}/stream` : null);
+
 const courseOf = (ctx, id) => { const c = D.get('SELECT * FROM aca_courses WHERE id=?', id), a = access(ctx, c); if (!a) fail(404, 'Curso não encontrado'); return { c, a }; };
-const lessonsOf = cid => D.all('SELECT id, position, title, video_url, embed_url, body, duration_min FROM aca_lessons WHERE course_id=? AND archived_at IS NULL ORDER BY position, created_at', cid);
+const lessonsOf = cid => D.all(`SELECT l.id, l.position, l.title, l.video_url, l.embed_url, l.body, l.duration_min, l.video_id, v.name AS video_name, v.size AS video_size, (v.status='ready') AS video_ready
+  FROM aca_lessons l LEFT JOIN aca_videos v ON v.id=l.video_id AND v.archived_at IS NULL WHERE l.course_id=? AND l.archived_at IS NULL ORDER BY l.position, l.created_at`, cid);
 function stats(ctx, ids) {
   const out = new Map(ids.map(i => [i, { lessons: 0, done: 0, minutes: 0, rating: null, ratings: 0, fav: false, last_at: null, completed_at: null }])); if (!ids.length) return out;
   const q = ids.map(() => '?').join(',');
@@ -38,7 +51,7 @@ function stats(ctx, ids) {
   return out;
 }
 const pubCourse = (c, s, a) => ({ id: c.id, title: c.title, category: c.category, category_label: CATEGORIES[c.category] || c.category, level_label: LEVELS[c.level], description: c.description, instructor: c.instructor, cover: c.cover,
-  own: !!c.owner_company_id, status: c.status, min_plan: c.min_plan, min_plan_label: PLANS[c.min_plan], locked: !!(a && a.locked), ...s, pct: s.lessons ? Math.round(s.done / s.lessons * 100) : 0 });
+  own: !!c.owner_company_id, status: c.status, min_plan: c.min_plan, min_plan_label: PLANS[c.min_plan], locked: !!(a && a.locked), guide: !!c.guide_key, profile_key: c.profile_key || null, ...s, pct: s.lessons ? Math.round(s.done / s.lessons * 100) : 0 });
 function touch(ctx, courseId, lessonId) {
   const t = D.now();
   D.run('INSERT INTO aca_enrollments (company_id, user_id, course_id, started_at, last_lesson_id, last_at) VALUES (?,?,?,?,?,?) ON CONFLICT(company_id, user_id, course_id) DO UPDATE SET last_lesson_id=COALESCE(excluded.last_lesson_id, last_lesson_id), last_at=excluded.last_at',
@@ -64,18 +77,21 @@ function register(on) {
     need(ctx, 'academy.view'); const cid = ctx.company.id;
     const rows = D.all('SELECT * FROM aca_courses WHERE archived_at IS NULL AND (owner_company_id IS NULL OR owner_company_id=?) ORDER BY published_at DESC, created_at DESC', cid)
       .map(c => ({ c, a: access(ctx, c) })).filter(x => x.a);
-    const st = stats(ctx, rows.map(x => x.c.id)), courses = rows.map(x => pubCourse(x.c, st.get(x.c.id), x.a)), ids = new Set(courses.map(c => c.id));
+    // guias "como usar o BOUT": o do perfil da empresa e o geral vêm primeiro; os das outras profissões ficam na categoria
+    const prof = (D.get('SELECT profile_key FROM company_profiles WHERE company_id=?', cid) || {}).profile_key || null;
+    const st = stats(ctx, rows.map(x => x.c.id)), courses = rows.map(x => ({ ...pubCourse(x.c, st.get(x.c.id), x.a), for_profile: !!(x.c.guide_key && (x.c.profile_key === prof || !x.c.profile_key)), other_profile: !!(x.c.guide_key && x.c.profile_key && x.c.profile_key !== prof) }))
+      .sort((a, b) => (b.for_profile - a.for_profile) || (b.profile_key ? 1 : 0) - (a.profile_key ? 1 : 0)), ids = new Set(courses.map(c => c.id));
     const tracks = D.all("SELECT * FROM aca_tracks WHERE archived_at IS NULL AND (owner_company_id IS NULL OR owner_company_id=?) AND (status='published' OR (owner_company_id=? AND ?)) ORDER BY created_at DESC", cid, cid, can(ctx, 'academy.manage') ? 1 : 0)
       .map(t => ({ id: t.id, title: t.title, description: t.description, own: !!t.owner_company_id, status: t.status,
         courses: D.all('SELECT course_id FROM aca_track_courses WHERE track_id=? ORDER BY position', t.id).map(r => r.course_id).filter(i => ids.has(i)) })).filter(t => t.courses.length);
-    return { categories: CATEGORIES, courses, tracks, summary: summary(ctx), can: { manage: can(ctx, 'academy.manage'), team: can(ctx, 'academy.manage') } };
+    return { categories: CATEGORIES, courses, tracks, profile: prof, summary: summary(ctx), can: { manage: can(ctx, 'academy.manage'), team: can(ctx, 'academy.manage') } };
   });
   on('GET', '/academy/courses/:id', (ctx, req, P) => {
     need(ctx, 'academy.view'); const { c, a } = courseOf(ctx, P.id), s = stats(ctx, [c.id]).get(c.id);
     const done = new Set(D.all('SELECT lesson_id FROM aca_progress WHERE company_id=? AND user_id=? AND course_id=?', ctx.company.id, ctx.user.id, c.id).map(r => r.lesson_id));
     const last = D.get('SELECT last_lesson_id FROM aca_enrollments WHERE company_id=? AND user_id=? AND course_id=?', ctx.company.id, ctx.user.id, c.id);
     return { course: pubCourse(c, s, a), last_lesson_id: last ? last.last_lesson_id : null,
-      lessons: lessonsOf(c.id).map(l => ({ id: l.id, title: l.title, duration_min: l.duration_min, done: done.has(l.id), ...(a.locked ? {} : { embed_url: l.embed_url, body: l.body }) })),
+      lessons: lessonsOf(c.id).map(l => ({ id: l.id, title: l.title, duration_min: l.duration_min, done: done.has(l.id), ...(a.locked ? {} : { embed_url: l.embed_url, video: videoUrl(l), body: l.body }) })),
       materials: a.locked ? [] : D.all('SELECT id, name, mime, size FROM aca_materials WHERE course_id=? AND archived_at IS NULL ORDER BY created_at', c.id),
       reviews: D.all('SELECT r.rating, r.comment, r.updated_at, u.name FROM aca_reviews r JOIN users u ON u.id=r.user_id WHERE r.course_id=? ORDER BY r.updated_at DESC LIMIT 50', c.id),
       my_review: D.get('SELECT rating, comment FROM aca_reviews WHERE user_id=? AND course_id=?', ctx.user.id, c.id) };
@@ -115,6 +131,23 @@ function register(on) {
     need(ctx, 'academy.view'); const m = D.get('SELECT * FROM aca_materials WHERE id=? AND archived_at IS NULL', P.id); if (!m) fail(404, 'Material não encontrado');
     const { a } = courseOf(ctx, m.course_id); if (a.locked) fail(403, 'Material disponível em outro plano');
     return { name: m.name, mime: m.mime, data: m.data };
+  });
+  // Vídeo enviado: só quem pode assistir a uma aula que usa o vídeo (ou quem edita); aceita Range (avançar/voltar)
+  on('GET', '/academy/videos/:id/stream', (ctx, req, P, res) => {
+    need(ctx, 'academy.view'); const v = D.get("SELECT * FROM aca_videos WHERE id=? AND status='ready' AND archived_at IS NULL", P.id); if (!v) fail(404, 'Vídeo não encontrado');
+    const editor = (v.owner_company_id === ctx.company.id && can(ctx, 'academy.manage')) || (!v.owner_company_id && ctx.user.is_platform_admin);
+    if (!editor) {
+      const ok = D.all('SELECT course_id FROM aca_lessons WHERE video_id=? AND archived_at IS NULL', v.id).some(l => { const c = D.get('SELECT * FROM aca_courses WHERE id=?', l.course_id), a = access(ctx, c); return a && !a.locked; });
+      if (!ok) fail(404, 'Vídeo não encontrado');
+    }
+    const file = videoFile(v.id); let size; try { size = fs.statSync(file).size; } catch (_) { fail(404, 'Arquivo do vídeo não encontrado no servidor'); }
+    const { SECURITY_HEADERS } = require('./http'), m = /^bytes=(\d*)-(\d*)$/.exec(req.headers.range || '');
+    const base = { ...SECURITY_HEADERS, 'content-type': v.mime, 'accept-ranges': 'bytes', 'cache-control': 'private, max-age=3600' };
+    if (m && (m[1] || m[2])) {
+      let start = m[1] ? Number(m[1]) : size - Number(m[2]), end = m[1] && m[2] ? Number(m[2]) : size - 1; end = Math.min(end, size - 1);
+      if (start > end || start >= size) { res.writeHead(416, { ...base, 'content-range': `bytes */${size}` }); return res.end(); }
+      res.writeHead(206, { ...base, 'content-range': `bytes ${start}-${end}/${size}`, 'content-length': end - start + 1 }); fs.createReadStream(file, { start, end }).pipe(res);
+    } else { res.writeHead(200, { ...base, 'content-length': size }); fs.createReadStream(file).pipe(res); }
   });
   on('GET', '/academy/history', ctx => {
     need(ctx, 'academy.view');
@@ -165,24 +198,58 @@ function register(on) {
       D.run('UPDATE aca_courses SET status=?, published_at=COALESCE(published_at, ?), updated_at=? WHERE id=?', st, st === 'published' ? t : null, t, c.id); ELOG(X, req, st === 'published' ? 'publish' : 'unpublish', 'academy_course', c.id);
       // Curso novo da BOUT (primeira publicação): aviso no sino e por e-mail para todos com plano ativo
       if (st === 'published' && X.bout && !c.published_at) require('./announce').announce({ module: 'academy', perm: 'academy.view', kind: 'academy', min_plan: c.min_plan, upsell: true,
-        title: `Curso novo no Academy: ${c.title}`, body: `${c.instructor ? 'Com ' + c.instructor + '. ' : ''}Já disponível em Cursos.`, link: '#/academia', key: `aca:new:${c.id}` });
+        title: `Curso novo no Academy: ${c.title}`, body: `${c.instructor ? 'Com ' + c.instructor + '. ' : ''}Já disponível na BOUT Academy.`, link: '#/academia', key: `aca:new:${c.id}` });
       return { ok: true };
     }
     const o = readCourse(X, { ...b, cover: b.cover === undefined ? c.cover : b.cover });
     D.run('UPDATE aca_courses SET title=?, category=?, level=?, description=?, instructor=?, cover=?, min_plan=?, updated_at=? WHERE id=?', o.title, o.category, o.level, o.description, o.instructor, o.cover, o.min_plan, t, c.id);
     ELOG(X, req, 'update', 'academy_course', c.id); return { ok: true };
   });
-  const readLesson = b => {
-    const video = V.str(b.video_url, { name: 'Link do vídeo', max: 300 }), emb = video ? embedUrl(video) : null;
+  // Aula: vídeo enviado (video_id, pronto e do mesmo dono) ou link do YouTube/Vimeo, e/ou texto
+  const readLesson = (X, b) => {
+    let vid = null;
+    if (b.video_id) { const v = D.get(`SELECT * FROM aca_videos WHERE id=? AND ${ownSql(X)} AND archived_at IS NULL`, b.video_id, ...ownArg(X)); if (!v) fail(400, 'Vídeo enviado não encontrado'); if (v.status !== 'ready') fail(409, 'O envio do vídeo ainda não terminou'); vid = v.id; }
+    const video = vid ? null : V.str(b.video_url, { name: 'Link do vídeo', max: 300 }), emb = video ? embedUrl(video) : null;
     if (video && !emb) fail(400, 'Use um link do YouTube ou do Vimeo (https://)');
-    const body = V.str(b.body, { name: 'Texto da aula', max: 20000 }); if (!video && !body) fail(400, 'A aula precisa de vídeo ou texto');
+    const body = V.str(b.body, { name: 'Texto da aula', max: 20000 }); if (!video && !vid && !body) fail(400, 'A aula precisa de vídeo ou texto');
     const dur = b.duration_min === undefined || b.duration_min === null || b.duration_min === '' ? null : Number(b.duration_min); if (dur !== null && (!Number.isInteger(dur) || dur < 1 || dur > 600)) fail(400, 'Duração inválida (1 a 600 minutos)');
-    return { title: V.str(b.title, { name: 'Título da aula', min: 2, max: 160, required: true }), video, embed: emb ? emb.url : null, body, dur };
+    return { title: V.str(b.title, { name: 'Título da aula', min: 2, max: 160, required: true }), video, embed: emb ? emb.url : null, body, dur, vid };
   };
+
+  /* ----- envio de vídeo (em partes de 4 MB, retomável) ----- */
+  E('POST', '/videos', async (X, req) => {
+    const b = await readJson(req), name = V.str(b.name, { name: 'Nome do vídeo', required: true, max: 160 }), mime = String(b.mime || '').toLowerCase(), size = Number(b.size);
+    if (!VIDEO_MIME.includes(mime)) fail(400, 'Formato de vídeo não aceito (MP4, WebM ou MOV)');
+    if (!Number.isInteger(size) || size < 1) fail(400, 'Tamanho do vídeo inválido');
+    if (size > maxVideo()) fail(413, `O vídeo pode ter até ${fmtMB(maxVideo())}. Comprima o vídeo ou use um link do YouTube/Vimeo.`);
+    const free = freeBytes(); if (free !== null && free - size < 200 * 1048576) fail(507, `Sem espaço no servidor para este vídeo (livre: ${fmtMB(Math.max(0, free))}). Aumente o disco no Render ou use um link do YouTube/Vimeo.`);
+    const id = D.uuid(), t = D.now(); fs.writeFileSync(videoFile(id), Buffer.alloc(0));
+    D.run('INSERT INTO aca_videos (id, owner_company_id, name, mime, size, created_by, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?)', id, X.owner, name, mime, size, X.ctx.user.id, t, t);
+    ELOG(X, req, 'create', 'academy_video', id, { tamanho: size }); return { id, chunk: CHUNK, received: 0, size };
+  });
+  E('GET', '/videos/:vid', (X, req, P) => { const v = D.get(`SELECT id, name, mime, size, received, status FROM aca_videos WHERE id=? AND ${ownSql(X)} AND archived_at IS NULL`, P.vid, ...ownArg(X)); if (!v) fail(404, 'Vídeo não encontrado'); return { ...v, chunk: CHUNK }; });
+  E('GET', '/storage', () => { const free = freeBytes(); return { free, free_label: free === null ? null : fmtMB(free), max: maxVideo(), max_label: fmtMB(maxVideo()) }; });
+  // Parte do vídeo: corpo binário (application/octet-stream) com o deslocamento; fora de ordem devolve 409 com o que já chegou
+  E('PUT', '/videos/:vid/chunk', async (X, req, P) => {
+    const v = D.get(`SELECT * FROM aca_videos WHERE id=? AND ${ownSql(X)} AND archived_at IS NULL`, P.vid, ...ownArg(X)); if (!v) fail(404, 'Vídeo não encontrado');
+    if (v.status === 'ready') return { received: v.size, size: v.size, status: 'ready' };
+    const off = Number(new URL(req.url, 'http://x').searchParams.get('offset'));
+    if (off !== v.received) { const { HttpError } = require('./http'); throw new HttpError(409, 'Parte fora de ordem: continue de onde parou', { received: v.received }); }
+    const buf = await new Promise((ok, no) => { const parts = []; let n = 0; req.on('data', c => { n += c.length; if (n > CHUNK * 2) { no(Object.assign(new Error('Parte grande demais'), { status: 413 })); req.destroy(); } else parts.push(c); }); req.on('end', () => ok(Buffer.concat(parts))); req.on('error', no); })
+      .catch(e => fail(e.status || 400, e.message));
+    if (!buf.length) fail(400, 'Parte vazia'); if (off + buf.length > v.size) fail(400, 'O arquivo enviado é maior que o informado');
+    // grava no arquivo primeiro; só depois marca como recebido (se cair no meio, a parte é reenviada)
+    const fd = fs.openSync(videoFile(v.id), 'r+'); try { fs.writeSync(fd, buf, 0, buf.length, off); } finally { fs.closeSync(fd); }
+    const r = D.run('UPDATE aca_videos SET received=?, status=?, updated_at=? WHERE id=? AND received=?', off + buf.length, off + buf.length === v.size ? 'ready' : 'uploading', D.now(), v.id, off);
+    if (!r.changes) { const { HttpError } = require('./http'); throw new HttpError(409, 'Outra parte chegou antes', { received: D.get('SELECT received FROM aca_videos WHERE id=?', v.id).received }); }
+    if (off + buf.length === v.size) ELOG(X, req, 'upload', 'academy_video', v.id, { tamanho: v.size });
+    return { received: off + buf.length, size: v.size, status: off + buf.length === v.size ? 'ready' : 'uploading' };
+  });
+
   E('POST', '/courses/:id/lessons', async (X, req, P) => {
-    const c = myCourse(X, P.id), o = readLesson(await readJson(req)), id = D.uuid(), t = D.now();
+    const c = myCourse(X, P.id), o = readLesson(X, await readJson(req)), id = D.uuid(), t = D.now();
     const pos = D.get('SELECT COALESCE(max(position),0)+1 p FROM aca_lessons WHERE course_id=?', c.id).p;
-    D.run('INSERT INTO aca_lessons (id, course_id, position, title, video_url, embed_url, body, duration_min, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?)', id, c.id, pos, o.title, o.video, o.embed, o.body, o.dur, t, t);
+    D.run('INSERT INTO aca_lessons (id, course_id, position, title, video_url, embed_url, body, duration_min, video_id, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)', id, c.id, pos, o.title, o.video, o.embed, o.body, o.dur, o.vid, t, t);
     D.run('UPDATE aca_courses SET updated_at=? WHERE id=?', t, c.id); ELOG(X, req, 'create', 'academy_lesson', id); return { id };
   });
   E('PUT', '/lessons/:lid', async (X, req, P) => {
@@ -192,7 +259,7 @@ function register(on) {
     else if (b.move) {
       const sib = D.get(`SELECT id, position FROM aca_lessons WHERE course_id=? AND archived_at IS NULL AND position ${b.move === 'up' ? '<' : '>'} ? ORDER BY position ${b.move === 'up' ? 'DESC' : 'ASC'} LIMIT 1`, l.course_id, l.position);
       if (sib) D.tx(() => { D.run('UPDATE aca_lessons SET position=? WHERE id=?', sib.position, l.id); D.run('UPDATE aca_lessons SET position=? WHERE id=?', l.position, sib.id); });
-    } else { const o = readLesson(b); D.run('UPDATE aca_lessons SET title=?, video_url=?, embed_url=?, body=?, duration_min=?, updated_at=? WHERE id=?', o.title, o.video, o.embed, o.body, o.dur, t, l.id); }
+    } else { const o = readLesson(X, b); D.run('UPDATE aca_lessons SET title=?, video_url=?, embed_url=?, body=?, duration_min=?, video_id=?, updated_at=? WHERE id=?', o.title, o.video, o.embed, o.body, o.dur, o.vid, t, l.id); }
     ELOG(X, req, b.archive ? 'archive' : 'update', 'academy_lesson', l.id); return { ok: true };
   });
   E('POST', '/courses/:id/materials', async (X, req, P) => {

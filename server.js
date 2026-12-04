@@ -499,7 +499,9 @@ http.createServer(async (req, res) => {
         if (req.method !== 'GET' && req.method !== 'HEAD') {
           const origin = req.headers.origin;
           if (origin && new URL(origin).host !== req.headers.host) return send(res, 403, { erro: 'Origem não permitida' });
-          if (!/application\/json/.test(req.headers['content-type'] || '') && req.headers['content-length'] !== '0' && req.method !== 'DELETE') return send(res, 415, { erro: 'Use JSON' });
+          // única exceção ao JSON: partes de vídeo da BOUT Academy (binário, só PUT, com cabeçalho próprio do app)
+          const videoChunk = req.method === 'PUT' && /^\/api\/v1\/(academy\/edit|admin\/academy)\/videos\/[0-9a-f-]{36}\/chunk$/.test(p) && req.headers['content-type'] === 'application/octet-stream' && req.headers['x-bout-upload'] === '1';
+          if (!videoChunk && !/application\/json/.test(req.headers['content-type'] || '') && req.headers['content-length'] !== '0' && req.method !== 'DELETE') return send(res, 415, { erro: 'Use JSON' });
         }
         try { return p.startsWith('/api/auth/') ? await ONE_AUTH.routes(req, res, p) : await ONE_API.handle(req, res, p); }
         catch (e) {

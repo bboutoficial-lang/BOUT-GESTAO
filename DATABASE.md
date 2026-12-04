@@ -438,3 +438,8 @@ Usa as mesmas tabelas: `cm_channels` (`ext_user_id` = selling_partner_id), `cm_o
 - `vet_records`: registro do prontuário animal (pet, tutor no momento, atendimento, tipo consult/vaccine/exam/procedure/note, status draft/signed, conteúdo criptografado `vet:<id>`, `draft_rev`, assinatura, `released_at` = liberado ao tutor). Um por atendimento.
 - `vet_weights` (peso em gramas com data), `vet_attachments` (imagem/PDF criptografado, sha256), `vet_returns` (retorno por animal: pending/done/canceled), `vet_tutor_links` (link do tutor, hash).
 - Vacina informada na assinatura vai para `pet_health` (kind vaccine, próxima dose) e entra nos lembretes do próprio animal.
+
+## BOUT Academy: vídeos e guias (v0.56.0, migration 059)
+- `aca_videos`: vídeo enviado (dono: empresa ou BOUT), nome, tipo (mp4/webm/mov), tamanho, bytes recebidos, status uploading/ready. Arquivo em `DATA_DIR/academy-videos/<id>.bin`.
+- `aca_lessons.video_id`: aula com vídeo enviado (alternativa ao link do YouTube/Vimeo).
+- `aca_courses`: + `guide_key` (único), `guide_version`, `profile_key` (cursos-guia da BOUT por profissão).

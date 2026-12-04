@@ -37,7 +37,7 @@ const CARDS = {
   documents: { t: 'Documentos', ic: 'file-text', size: 2, module: 'documents', moduleName: 'BOUT Documents', fperm: 'documents.view' },
   commerce: { t: 'Vendas online', ic: 'shopping-bag', size: 1, module: 'commerce', moduleName: 'BOUT Commerce', fperm: 'commerce.view' },
   live: { t: 'Lives BOUT', ic: 'radio', size: 1, module: 'live', moduleName: 'BOUT Live', fperm: 'live.view' },
-  academy: { t: 'Cursos', ic: 'graduation-cap', size: 1, module: 'academy', moduleName: 'BOUT Academy', fperm: 'academy.view' },
+  academy: { t: 'BOUT Academy', ic: 'graduation-cap', size: 1, module: 'academy', moduleName: 'BOUT Academy', fperm: 'academy.view' },
   website: { t: 'Página da empresa', ic: 'globe', size: 1, module: 'website', moduleName: 'BOUT Website', fperm: 'website.view' },
   accounting: { t: 'Contábil', ic: 'calculator', size: 1, module: 'accounting', moduleName: 'BOUT Accounting', fperm: 'accounting.view' },
   legal: { t: 'Jurídico', ic: 'scale', size: 1, module: 'legal', moduleName: 'BOUT Legal', fperm: 'legal.view' },

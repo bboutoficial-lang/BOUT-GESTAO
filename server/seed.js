@@ -51,6 +51,23 @@ function syncCatalog() {
         p.key, p.name, p.version, p.status, def, p.sort, t);
       if (p.status === 'available') D.run('INSERT OR IGNORE INTO profile_versions (profile_key, version, definition_json, published_at) VALUES (?,?,?,?)', p.key, p.version, def, t);
     }
+    // BOUT Academy: cursos-guia "como usar o BOUT" por profissão (conteúdo da BOUT). Entram publicados; quando a
+    // versão do guia sobe, título e texto das aulas são atualizados sem perder o vídeo já enviado para cada aula.
+    // Curso arquivado pela equipe BOUT continua arquivado.
+    for (const g of require('./academy-guides').GUIDES) {
+      const c = D.get('SELECT * FROM aca_courses WHERE guide_key=?', g.key);
+      if (c && (c.archived_at || (c.guide_version || 0) >= g.version)) continue;
+      const id = c ? c.id : D.uuid(), desc = g.description.slice(0, 4000);
+      if (!c) D.run("INSERT INTO aca_courses (id, owner_company_id, title, category, level, description, instructor, min_plan, status, published_at, created_at, updated_at, guide_key, guide_version, profile_key) VALUES (?,NULL,?,'sistema','basic',?,'Equipe BOUT','start','published',?,?,?,?,?,?)",
+        id, g.title, desc, t, t, t, g.key, g.version, g.profile);
+      else D.run('UPDATE aca_courses SET title=?, description=?, guide_version=?, profile_key=?, updated_at=? WHERE id=?', g.title, desc, g.version, g.profile, t, id);
+      const old = D.all('SELECT id FROM aca_lessons WHERE course_id=? AND archived_at IS NULL ORDER BY position, created_at', id);
+      g.lessons.forEach((l, i) => {
+        if (old[i]) D.run('UPDATE aca_lessons SET position=?, title=?, body=?, duration_min=?, updated_at=? WHERE id=?', i + 1, l.title, l.body, l.min, t, old[i].id);
+        else D.run('INSERT INTO aca_lessons (id, course_id, position, title, body, duration_min, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?)', D.uuid(), id, i + 1, l.title, l.body, l.min, t, t);
+      });
+      for (const o of old.slice(g.lessons.length)) D.run('UPDATE aca_lessons SET archived_at=?, updated_at=? WHERE id=?', t, t, o.id);
+    }
     // Funções novas do catálogo chegam às funções de proprietário e administrador já existentes
     D.run(`INSERT OR IGNORE INTO role_permissions (role_id, permission_key)
       SELECT r.id, p.key FROM roles r CROSS JOIN permissions p WHERE r.key IN ('owner','admin') AND r.is_system = 1`);

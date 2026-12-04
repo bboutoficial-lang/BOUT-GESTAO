@@ -26,7 +26,7 @@ export default async function render({ root, query, app, route }) {
     try {
       if (BOUT) { $('#aTabs', root).innerHTML = ''; return await editor('/admin/academy', true); }
       A = await get('/academy');
-      const T = [['catalogo', 'Cursos'], ['trilhas', 'Trilhas'], ['historico', 'Meu histórico'], ...(A.can.team ? [['equipe', 'Equipe'], ['editar', 'Cursos da empresa']] : [])];
+      const T = [['catalogo', 'Catálogo'], ['trilhas', 'Trilhas'], ['historico', 'Meu histórico'], ...(A.can.team ? [['equipe', 'Equipe'], ['editar', 'Cursos da empresa']] : [])];
       if (!T.some(t => t[0] === tab)) tab = 'catalogo';
       $('#aTabs', root).innerHTML = `<div class="seg fin-tabs" style="margin-bottom:18px">${T.map(([k, t]) => `<button data-tab="${k}" class="${tab === k ? 'on' : ''}">${t}</button>`).join('')}</div>`;
       $$('[data-tab]', root).forEach(b => b.onclick = () => { tab = b.dataset.tab; show(); });
@@ -37,11 +37,12 @@ export default async function render({ root, query, app, route }) {
   /* ----- aluno ----- */
   const card = c => `<a class="card" href="#" data-c="${c.id}" style="padding:0;overflow:hidden;display:flex;flex-direction:column;color:inherit;text-decoration:none">
       ${c.cover ? `<img src="${esc(c.cover)}" alt="" style="width:100%;aspect-ratio:16/9;object-fit:cover">` : `<div style="aspect-ratio:16/9;display:grid;place-items:center;background:var(--muted)">${icon('graduation-cap')}</div>`}
-      <div style="padding:12px 14px;display:flex;flex-direction:column;gap:6px;flex:1"><div class="chips">${badge(c.category_label, c.own ? 'accent' : 'neutral')}${c.locked ? badge('Plano ' + c.min_plan_label.replace('BOUT ', ''), 'warning') : ''}${c.status === 'draft' ? badge('Rascunho', 'neutral') : ''}${c.fav ? badge('★ Favorito', 'neutral') : ''}</div>
+      <div style="padding:12px 14px;display:flex;flex-direction:column;gap:6px;flex:1"><div class="chips">${c.for_profile && c.profile_key ? badge('Para o seu perfil', 'success') : ''}${badge(c.category_label, c.own ? 'accent' : 'neutral')}${c.locked ? badge('Plano ' + c.min_plan_label.replace('BOUT ', ''), 'warning') : ''}${c.status === 'draft' ? badge('Rascunho', 'neutral') : ''}${c.fav ? badge('★ Favorito', 'neutral') : ''}</div>
         <b style="font-weight:600">${esc(c.title)}</b><span class="hint">${c.lessons} aula(s)${c.minutes ? ` · ${c.minutes} min` : ''} · ${esc(c.level_label)}${c.rating ? ` · ${c.rating.toLocaleString('pt-BR')} ★ (${c.ratings})` : ''}</span>
         ${c.done ? `<div style="margin-top:auto"><div style="height:6px;border-radius:99px;background:var(--muted);overflow:hidden"><i style="display:block;height:100%;width:${c.pct}%;background:var(--success)"></i></div><span class="hint">${c.completed_at ? 'Concluído' : c.pct + '% concluído'}</span></div>` : ''}</div></a>`;
   function catalogo() {
-    const list = A.courses.filter(c => (!filt.cat || c.category === filt.cat) && (!filt.fav || c.fav) && (!filt.q || (c.title + ' ' + (c.description || '')).toLowerCase().includes(filt.q.toLowerCase())));
+    // guias de outras profissões só aparecem ao escolher a categoria "Como usar o BOUT" (ou na busca)
+    const list = A.courses.filter(c => (!filt.cat || c.category === filt.cat) && (!c.other_profile || filt.cat === 'sistema' || filt.q) && (!filt.fav || c.fav) && (!filt.q || (c.title + ' ' + (c.description || '')).toLowerCase().includes(filt.q.toLowerCase())));
     const cats = [...new Set(A.courses.map(c => c.category))];
     box.innerHTML = `${A.summary.continue ? `<div class="card" style="padding:12px 16px;margin-bottom:14px"><div class="row" style="gap:10px;align-items:center">${icon('graduation-cap')}<span class="grow">Continue de onde parou: <b>${esc(A.summary.continue.title)}</b></span><button class="btn primary sm" data-c="${A.summary.continue.id}">Continuar</button></div></div>` : ''}
       ${A.courses.length ? `<div class="row" style="gap:8px;flex-wrap:wrap;margin-bottom:14px"><select class="select" id="fCat" style="width:auto">${opts([['', 'Todas as categorias'], ...cats.map(k => [k, A.categories[k]])], filt.cat)}</select>
@@ -76,7 +77,7 @@ export default async function render({ root, query, app, route }) {
     const c = d.course; let cur = d.lessons.find(l => l.id === d.last_lesson_id) || d.lessons.find(l => !l.done) || d.lessons[0];
     const draw = () => {
       const done = d.lessons.filter(l => l.done).length, pct = d.lessons.length ? Math.round(done / d.lessons.length * 100) : 0;
-      box.innerHTML = `<button class="btn ghost sm" data-back style="margin-bottom:10px">${icon('chevron-left')}Cursos</button>
+      box.innerHTML = `<button class="btn ghost sm" data-back style="margin-bottom:10px">${icon('chevron-left')}Catálogo</button>
         <div class="card" style="margin-bottom:16px"><div class="row" style="gap:8px;align-items:center;flex-wrap:wrap"><h3 style="margin:0;font-size:18px" class="grow">${esc(c.title)}</h3>
           <button class="btn secondary sm" data-fav>${c.fav ? '★ Favorito' : '☆ Favoritar'}</button></div>
           <p class="hint" style="margin:6px 0 0">${esc(c.category_label)} · ${esc(c.level_label)}${c.instructor ? ' · ' + esc(c.instructor) : ''} · ${d.lessons.length} aula(s)${c.rating ? ` · ${c.rating.toLocaleString('pt-BR')} ★` : ''}</p>
@@ -86,7 +87,8 @@ export default async function render({ root, query, app, route }) {
         ${c.locked ? `<div class="card"><h3 style="font-size:15px;margin:0 0 8px">Conteúdo</h3><div class="list">${d.lessons.map((l, i) => `<div class="row" style="padding:8px 0;border-bottom:1px solid var(--border)">${icon('lock')}<span class="grow">${i + 1}. ${esc(l.title)}</span>${l.duration_min ? `<span class="hint">${l.duration_min} min</span>` : ''}</div>`).join('')}</div></div>`
         : `<div class="ibx"><div class="card ibx-list">${d.lessons.map((l, i) => `<button class="ibx-it ${cur && l.id === cur.id ? 'on' : ''}" data-l="${l.id}"><span class="t1">${l.done ? '✓' : i + 1 + '.'} <span class="grow">${esc(l.title)}</span>${l.duration_min ? `<span class="hint" style="font-weight:400">${l.duration_min} min</span>` : ''}</span></button>`).join('')}</div>
           <div class="card">${cur ? `<h3 style="font-size:16px;margin:0 0 10px">${esc(cur.title)}</h3>
-            ${cur.embed_url ? `<div style="position:relative;aspect-ratio:16/9;border-radius:12px;overflow:hidden;background:var(--muted)"><iframe src="${esc(cur.embed_url)}" title="${esc(cur.title)}" style="position:absolute;inset:0;width:100%;height:100%;border:0" allow="accelerometer; clipboard-write; encrypted-media; gyroscope; picture-in-picture; fullscreen" allowfullscreen loading="lazy" referrerpolicy="strict-origin-when-cross-origin"></iframe></div>` : ''}
+            ${cur.video ? `<video controls playsinline preload="metadata" src="${esc(cur.video)}" style="width:100%;aspect-ratio:16/9;border-radius:12px;background:var(--muted);display:block"></video>` : ''}
+            ${!cur.video && cur.embed_url ? `<div style="position:relative;aspect-ratio:16/9;border-radius:12px;overflow:hidden;background:var(--muted)"><iframe src="${esc(cur.embed_url)}" title="${esc(cur.title)}" style="position:absolute;inset:0;width:100%;height:100%;border:0" allow="accelerometer; clipboard-write; encrypted-media; gyroscope; picture-in-picture; fullscreen" allowfullscreen loading="lazy" referrerpolicy="strict-origin-when-cross-origin"></iframe></div>` : ''}
             ${cur.body ? `<div style="margin-top:12px;white-space:pre-wrap">${esc(cur.body)}</div>` : ''}
             <div class="row" style="gap:8px;margin-top:14px;flex-wrap:wrap"><button class="btn ${cur.done ? 'secondary' : 'primary'}" data-done>${cur.done ? 'Desmarcar como concluída' : 'Marcar como concluída'}</button>${d.lessons.indexOf(cur) < d.lessons.length - 1 ? '<button class="btn secondary" data-next>Próxima aula</button>' : ''}</div>` : empty('graduation-cap', 'Sem aulas ainda')}</div></div>
           ${d.materials.length ? `<div class="card" style="margin-top:16px"><h3 style="font-size:15px;margin:0 0 8px">Materiais complementares</h3><div class="list">${d.materials.map(m => `<a href="#" data-m="${m.id}"><span class="t1">${icon('file-text')} ${esc(m.name)}</span><span class="hint">${(m.size / 1024).toFixed(0)} KB</span></a>`).join('')}</div></div>` : ''}
@@ -144,7 +146,7 @@ export default async function render({ root, query, app, route }) {
         <button class="btn secondary sm" data-edc>Editar dados</button><button class="btn ${c.status === 'published' ? 'secondary' : 'primary'} sm" data-pub>${c.status === 'published' ? 'Voltar para rascunho' : 'Publicar'}</button><button class="btn ghost sm" data-arc aria-label="Arquivar curso">${icon('archive')}</button></div>
         <p class="hint" style="margin:6px 0 0">${esc(E.categories[c.category])} · ${esc(E.levels[c.level])}${bout ? ' · a partir do ' + esc(E.plans[c.min_plan]) : ''}</p></div>
       <div class="card" style="margin-bottom:16px"><div class="row" style="gap:8px;align-items:center;margin-bottom:6px"><h3 style="font-size:15px;margin:0" class="grow">Aulas</h3><button class="btn primary sm" data-ln>${icon('plus')}Nova aula</button></div>
-        ${d.lessons.length ? d.lessons.map((l, i) => `<div class="row" style="gap:8px;align-items:center;padding:8px 0;border-bottom:1px solid var(--border);flex-wrap:wrap"><span class="grow"><b style="font-weight:600">${i + 1}. ${esc(l.title)}</b> <span class="hint">${l.embed_url ? 'vídeo' : 'texto'}${l.duration_min ? ' · ' + l.duration_min + ' min' : ''}</span></span>
+        ${d.lessons.length ? d.lessons.map((l, i) => `<div class="row" style="gap:8px;align-items:center;padding:8px 0;border-bottom:1px solid var(--border);flex-wrap:wrap"><span class="grow"><b style="font-weight:600">${i + 1}. ${esc(l.title)}</b> <span class="hint">${l.video_id ? (l.video_ready ? 'vídeo enviado' : 'vídeo em envio') : l.embed_url ? 'vídeo (link)' : 'texto'}${l.duration_min ? ' · ' + l.duration_min + ' min' : ''}</span></span>
             <button class="btn ghost sm" data-mv="${l.id}" data-v="up" ${i ? '' : 'disabled'} aria-label="Subir">↑</button><button class="btn ghost sm" data-mv="${l.id}" data-v="down" ${i < d.lessons.length - 1 ? '' : 'disabled'} aria-label="Descer">↓</button><button class="btn secondary sm" data-le="${l.id}">Editar</button><button class="btn ghost sm" data-la="${l.id}" aria-label="Arquivar aula">${icon('archive')}</button></div>`).join('') : '<p class="hint" style="margin:0">Nenhuma aula. Use links do YouTube ou do Vimeo para as videoaulas.</p>'}</div>
       <div class="card"><div class="row" style="gap:8px;align-items:center;margin-bottom:6px"><h3 style="font-size:15px;margin:0" class="grow">Materiais complementares</h3><label class="btn secondary sm" style="cursor:pointer">${icon('upload')}Enviar arquivo<input type="file" id="mF" hidden></label></div>
         ${d.materials.length ? d.materials.map(x => `<div class="row" style="gap:8px;align-items:center;padding:8px 0;border-bottom:1px solid var(--border)">${icon('file-text')}<span class="grow">${esc(x.name)} <span class="hint">${(x.size / 1024).toFixed(0)} KB</span></span><button class="btn ghost sm" data-ma="${x.id}" aria-label="Retirar material">${icon('archive')}</button></div>`).join('') : '<p class="hint" style="margin:0">PDFs, planilhas e apresentações de até 3 MB.</p>'}</div>`;
@@ -153,12 +155,49 @@ export default async function render({ root, query, app, route }) {
     $('[data-pub]', box).onclick = async () => { try { await put(`${base}/courses/${c.id}`, { status: c.status === 'published' ? 'draft' : 'published' }); toast(c.status === 'published' ? 'Curso voltou para rascunho' : 'Curso publicado', { tone: 'success' }); again(); } catch (x) { toastError(x); } };
     $('[data-arc]', box).onclick = async () => { if (!await confirmDialog({ title: 'Arquivar o curso?', message: 'Ele some do catálogo. O progresso já feito fica guardado.', confirm: 'Arquivar' })) return; try { await put(`${base}/courses/${c.id}`, { archive: true }); editor(base, bout).catch(fail); } catch (x) { toastError(x); } };
     const lessonForm = l => {
+      let videoId = l && l.video_id && l.video_ready ? l.video_id : null, uploading = false;
       const m = modal({ title: l ? 'Editar aula' : 'Nova aula', size: 'lg', body: `<form id="lF" class="form-grid" novalidate><label class="field full"><span>Título</span><input class="input" name="title" maxlength="160" value="${esc(l ? l.title : '')}"></label>
-          <label class="field full"><span>Link do vídeo (YouTube ou Vimeo)</span><input class="input" name="video_url" maxlength="300" value="${esc(l && l.video_url ? l.video_url : '')}" placeholder="https://www.youtube.com/watch?v=..."></label>
+          <div class="field full"><span>Vídeo da aula</span>
+            <div class="row" style="gap:8px;align-items:center;flex-wrap:wrap"><label class="btn secondary sm" style="cursor:pointer">${icon('upload')}Enviar vídeo do computador ou celular<input type="file" id="vF" accept="video/mp4,video/webm,video/quicktime,.mp4,.webm,.mov" hidden></label>
+              <span class="hint" id="vN">${videoId ? `Vídeo enviado: ${esc(l.video_name || '')}` : 'MP4, WebM ou MOV'}</span>${videoId ? '<button class="btn ghost sm" type="button" id="vX">Tirar vídeo</button>' : ''}</div>
+            <div id="vP" style="margin-top:8px;display:none"><div style="height:8px;border-radius:99px;background:var(--muted);overflow:hidden"><i id="vB" style="display:block;height:100%;width:0;background:var(--primary)"></i></div><span class="hint" id="vS"></span></div>
+            <p class="hint" id="vQ" style="margin-top:4px"></p></div>
+          <label class="field full"><span>Ou link do vídeo (YouTube ou Vimeo)</span><input class="input" name="video_url" maxlength="300" value="${esc(l && l.video_url ? l.video_url : '')}" placeholder="https://www.youtube.com/watch?v=..."></label>
           <label class="field"><span>Duração (min)</span><input class="input num" type="number" name="duration_min" min="1" max="600" value="${l && l.duration_min ? l.duration_min : ''}"></label>
           <label class="field full"><span>Texto da aula (opcional)</span><textarea class="textarea" name="body" rows="6" maxlength="20000">${esc(l && l.body ? l.body : '')}</textarea></label></form>`,
         actions: '<button class="btn secondary" data-close>Voltar</button><button class="btn primary" data-ok>Salvar</button>' });
-      $('[data-ok]', m.el).onclick = async ev => { const b = Object.fromEntries(new FormData($('#lF', m.el)).entries()), btn = ev.currentTarget; busy(btn, true);
+      const ok = $('[data-ok]', m.el), mb = n => (n >= 1073741824 ? (n / 1073741824).toFixed(1).replace('.', ',') + ' GB' : Math.round(n / 1048576) + ' MB');
+      get(`${base}/storage`).then(s => { $('#vQ', m.el).textContent = `Até ${s.max_label} por vídeo${s.free_label ? ` · espaço livre no servidor: ${s.free_label}` : ''}. O vídeo fica guardado no BOUT e só quem tem acesso ao curso assiste.`; }).catch(() => {});
+      const vx = $('#vX', m.el); if (vx) vx.onclick = () => { videoId = null; $('#vN', m.el).textContent = 'Sem vídeo enviado'; vx.remove(); };
+      // envio em partes de 4 MB; se a internet cair, pergunta ao servidor o que já chegou e continua dali
+      $('#vF', m.el).onchange = async e => {
+        const f = e.target.files[0]; if (!f) return;
+        const type = f.type || ({ mp4: 'video/mp4', webm: 'video/webm', mov: 'video/quicktime' })[(f.name.split('.').pop() || '').toLowerCase()] || '';
+        uploading = true; busy(ok, true); $('#vP', m.el).style.display = ''; const bar = $('#vB', m.el), stx = $('#vS', m.el);
+        const show = (n, extra = '') => { bar.style.width = Math.round(n / f.size * 100) + '%'; stx.textContent = `Enviando ${Math.round(n / f.size * 100)}% (${mb(n)} de ${mb(f.size)})${extra}`; };
+        try {
+          const v = await post(`${base}/videos`, { name: f.name.slice(0, 160), mime: type, size: f.size }); let at = 0, fails = 0; show(0);
+          while (at < f.size) {
+            try {
+              const r = await fetch(`/api/v1${base}/videos/${v.id}/chunk?offset=${at}`, { method: 'PUT', credentials: 'same-origin', headers: { 'content-type': 'application/octet-stream', 'x-bout-upload': '1' }, body: f.slice(at, at + v.chunk) });
+              const j = await r.json().catch(() => ({}));
+              if (r.status === 409 && typeof j.received === 'number') { at = j.received; continue; }
+              if (!r.ok) throw Object.assign(new Error(j.erro || 'Falha no envio'), { status: r.status });
+              at = j.received; fails = 0; show(at);
+            } catch (x) {
+              if (x.status) throw x;
+              if (++fails > 8) throw new Error('Sem conexão. Escolha o mesmo arquivo de novo mais tarde para enviar outra vez.');
+              show(at, ' · sem conexão, tentando de novo…'); await new Promise(r => setTimeout(r, 3000));
+              try { at = (await get(`${base}/videos/${v.id}`)).received; } catch (_) { /* tenta de novo */ }
+            }
+          }
+          videoId = v.id; $('#vN', m.el).textContent = `Vídeo enviado: ${f.name}`; stx.textContent = 'Vídeo enviado. Salve a aula para publicar.'; bar.style.width = '100%';
+          const vu = $('[name=video_url]', m.el); if (vu) vu.value = '';
+        } catch (x) { toastError(x); stx.textContent = 'Envio interrompido: ' + x.message; }
+        finally { uploading = false; busy(ok, false); e.target.value = ''; }
+      };
+      ok.onclick = async ev => { if (uploading) return toast('Aguarde o envio do vídeo terminar', { tone: 'error' });
+        const b = { ...Object.fromEntries(new FormData($('#lF', m.el)).entries()), video_id: videoId }, btn = ev.currentTarget; busy(btn, true);
         try { l ? await put(`${base}/lessons/${l.id}`, b) : await post(`${base}/courses/${c.id}/lessons`, b); m.close(); again(); } catch (x) { toastError(x); busy(btn, false); } };
     };
     $('[data-ln]', box).onclick = () => lessonForm(null);

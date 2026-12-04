@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.56.0] · 04/12/2026 · BOUT Academy: vídeos enviados e guias por profissão
+### Alterado
+- A aba **Cursos** passou a se chamar **BOUT Academy** (menu, botão do topo, painel BOUT, widget do Início e avisos). Dentro dela, a aba de cursos virou **Catálogo**.
+### Adicionado
+- **Enviar vídeo direto na aula** (empresa em BOUT Academy › Cursos da empresa; equipe BOUT no Painel BOUT › BOUT Academy (catálogo)): MP4, WebM ou MOV do computador ou do celular, enviado em partes com barra de progresso; se a internet cair, continua de onde parou. Limite por vídeo (padrão 500 MB, variável `ACADEMY_VIDEO_MAX_MB`) e checagem do espaço livre no servidor antes de começar. O link do YouTube/Vimeo continua aceito.
+- **Assistir o vídeo enviado** no próprio BOUT, com avançar e voltar; só quem tem acesso ao curso assiste (outra empresa não abre).
+- **Cursos "como usar o BOUT" para cada profissão** (categoria "Como usar o BOUT"): Primeiros passos no BOUT Business e BOUT para Barbeiros, Esteticistas, Personal Trainers, Fisioterapeutas, Psicólogos, Dentistas, Médicos de consultório, Nutricionistas e Veterinários. O curso da profissão da empresa aparece primeiro, com "Para o seu perfil"; os das outras profissões ficam na categoria. Aulas em texto passo a passo; a equipe BOUT pode enviar o vídeo de cada aula.
+### Técnico
+- Migration `059_academy_videos`: `aca_videos`, `aca_lessons.video_id`, `aca_courses.guide_key`/`guide_version`/`profile_key`. Vídeos em `DATA_DIR/academy-videos`. Guias em `server/academy-guides.js` (sincronizados na inicialização; subir a versão atualiza o texto sem perder o vídeo). Partes de vídeo são a única exceção ao corpo JSON (PUT binário com cabeçalho `x-bout-upload`). Testes em `tests/academy-videos.test.js`.
 ## [0.55.0] · 04/12/2026 · Perfil Veterinário
 ### Adicionado
 - **Perfil Veterinário (novo, v1)** sobre o BOUT Pet: solo ou equipe; abre no Painel Hoje (Pet › Hoje) com consultas do dia, registros em rascunho, retornos e vacinas a vencer; cada item abre o prontuário do animal. Os atendimentos do dia passam para Pet › Atendimentos.

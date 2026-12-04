@@ -46,8 +46,8 @@ export const ROUTES = [
   { path: 'contabil', title: 'Contabilidade', icon: 'calculator', admin: true, load: () => import('./pages/contabil.js') },
   { path: 'contabil-pro', title: 'BOUT Accounting · Contadores', icon: 'calculator', admin: true, load: () => import('./pages/contabil.js') },
   { path: 'site', title: 'Página da empresa', icon: 'globe', module: 'website', perm: 'website.view', load: () => import('./pages/website.js') },
-  { path: 'academia', title: 'Cursos', icon: 'graduation-cap', module: 'academy', perm: 'academy.view', load: () => import('./pages/academia.js') },
-  { path: 'academia-bout', title: 'Cursos BOUT (catálogo)', icon: 'graduation-cap', admin: true, load: () => import('./pages/academia.js') },
+  { path: 'academia', title: 'BOUT Academy', icon: 'graduation-cap', module: 'academy', perm: 'academy.view', load: () => import('./pages/academia.js') },
+  { path: 'academia-bout', title: 'BOUT Academy (catálogo)', icon: 'graduation-cap', admin: true, load: () => import('./pages/academia.js') },
   { path: 'live', title: 'Lives', icon: 'radio', module: 'live', perm: 'live.view', load: () => import('./pages/live.js') },
   { path: 'live-bout', title: 'Lives BOUT (agenda)', icon: 'radio', admin: true, load: () => import('./pages/live.js') },
   { path: 'marca', title: 'Marca própria', icon: 'badge-check', module: 'white_label', perm: 'white_label.manage', load: () => import('./pages/marca.js') },
@@ -172,7 +172,7 @@ export function renderShell() {
         <button class="icon-btn collapse-btn" id="colBtn" aria-label="${p.collapsed ? 'Expandir menu' : 'Recolher menu'}" title="Recolher menu">${icon('panel-left')}</button>
         <h1 id="pageTitle"></h1>
         ${partnerSvcs().length ? `<button class="icon-btn" id="ptnBtn" aria-label="${partnerSvcs().map(x => x[1]).join(' e ')}: reuniões e relatórios" title="${partnerSvcs().map(x => x[1]).join(' e ')}: reuniões e relatórios">${icon('briefcase')}</button>` : ''}
-        ${routeOk(routeBy('academia')) || routeOk(routeBy('live')) ? `<button class="icon-btn" id="tvBtn" aria-label="BOUT TV: cursos e lives" title="BOUT TV: cursos e lives">${icon('monitor')}${b.liveNow ? '<span class="dot" title="Live acontecendo agora"></span>' : ''}</button>` : ''}
+        ${routeOk(routeBy('academia')) || routeOk(routeBy('live')) ? `<button class="icon-btn" id="tvBtn" aria-label="BOUT TV: BOUT Academy e lives" title="BOUT TV: BOUT Academy e lives">${icon('monitor')}${b.liveNow ? '<span class="dot" title="Live acontecendo agora"></span>' : ''}</button>` : ''}
         <button class="search-btn" id="searchBtn" aria-label="Buscar (Ctrl+K)">${icon('search')}<span>Buscar ou ir para…</span><kbd>${/Mac|iPhone|iPad/.test(navigator.platform) ? '⌘' : 'Ctrl'} K</kbd></button>
         ${routeOk(routeBy('ia')) ? `<a class="icon-btn" href="#/ia" aria-label="Pergunte à BOUT IA" title="Pergunte à BOUT IA">${icon('sparkles')}</a>` : ''}
         ${quickActions().length ? `<button class="icon-btn qa-top" id="qaBtn" aria-label="Ações rápidas" title="Ações rápidas">${icon('plus')}</button>` : ''}
@@ -304,7 +304,7 @@ function closePop() {
   openPop.el.remove(); openPop = null;
 }
 
-// BOUT TV: cursos e lives num botão do topo (no lugar de dois itens do menu)
+// BOUT TV: BOUT Academy e lives num botão do topo (no lugar de dois itens do menu)
 async function openTv(anchor) {
   const p = popover(anchor, `<div class="pop-h">BOUT TV</div><div id="tvL">${skeleton(2)}</div>`, { align: 'left' });
   const dt = x => `${x.slice(8, 10)}/${x.slice(5, 7)} às ${x.slice(11, 16)}`;
@@ -314,7 +314,7 @@ async function openTv(anchor) {
       ${!t.live_now && t.live_next ? `<a class="pop-item" href="#/live?id=${encodeURIComponent(t.live_next.id)}">${icon('calendar')}<span class="grow">Próxima live<small>${esc(t.live_next.title)} · ${dt(t.live_next.starts_at)}</small></span></a>` : ''}
       ${t.continue ? `<a class="pop-item" href="#/academia?curso=${encodeURIComponent(t.continue.id)}">${icon('graduation-cap')}<span class="grow">Continuar de onde parou<small>${esc(t.continue.title)}</small></span></a>` : ''}
       ${(t.live_now || t.live_next || t.continue) ? '<div class="pop-sep"></div>' : ''}
-      ${t.academy ? `<a class="pop-item" href="#/academia">${icon('graduation-cap')}<span class="grow">Cursos e trilhas${t.started ? `<small>${t.completed} de ${t.started} concluído${t.started > 1 ? 's' : ''}</small>` : ''}</span></a>` : ''}
+      ${t.academy ? `<a class="pop-item" href="#/academia">${icon('graduation-cap')}<span class="grow">BOUT Academy${t.started ? `<small>${t.completed} de ${t.started} concluído${t.started > 1 ? 's' : ''}</small>` : ''}</span></a>` : ''}
       ${t.live ? `<a class="pop-item" href="#/live">${icon('radio')}<span class="grow">Lives e gravações</span></a>` : ''}`;
     box.addEventListener('click', e => { if (e.target.closest('a')) closePop(); });
   } catch (x) { const box = $('#tvL', p); if (box) box.innerHTML = `<p class="hint" style="padding:8px 12px">${esc(x.message)}</p>`; }
