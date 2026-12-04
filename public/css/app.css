@@ -19,7 +19,7 @@
   --sb-w:252px;--sb-w-collapsed:68px;--top-h:60px;
 }
 *{box-sizing:border-box;min-width:0}
-html{-webkit-text-size-adjust:100%;touch-action:manipulation}
+html{-webkit-text-size-adjust:100%;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
 code{overflow-wrap:anywhere}
 body{margin:0;background:var(--background);color:var(--foreground);font:14px/1.5 Geist,Inter,system-ui,-apple-system,Segoe UI,sans-serif;font-variant-numeric:tabular-nums;-webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale}
 button,input,select,textarea{font:inherit;color:inherit}
@@ -176,7 +176,9 @@ table.t{width:100%;border-collapse:collapse;font-size:13.5px}
 .nav-item>.i{color:var(--sidebar-muted)}
 .nav-item .nl{flex:1;overflow:hidden;text-overflow:ellipsis}
 .nav-item .fav{opacity:0;border:0;background:transparent;color:var(--sidebar-muted);width:26px;height:26px;border-radius:7px;display:grid;place-items:center}
-.nav-item:hover .fav,.nav-item .fav.on,.nav-item .fav:focus-visible{opacity:1}
+.nav-item .fav.on,.nav-item .fav:focus-visible{opacity:1}
+@media (hover:hover){.nav-item:hover .fav{opacity:1}}
+@media (hover:none){.nav-item .fav:not(.on){display:none}}
 .nav-item .fav.on{color:var(--sidebar-accent)}
 .nav-item .fav.on .i{fill:currentColor}
 .nav-item .fav .i{width:14px;height:14px}
@@ -760,7 +762,8 @@ kbd{font:11px/1 Geist,system-ui;padding:4px 6px;border-radius:6px;border:1px sol
 /* Universo BOUT */
 .uv-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
 .uv-card{display:flex;flex-direction:column;gap:10px;padding:20px;border:1px solid var(--border);border-radius:var(--radius-lg);background:var(--card);color:var(--card-foreground);text-decoration:none;min-height:200px;transition:transform .18s var(--ease),box-shadow .18s var(--ease),border-color .18s var(--ease)}
-a.uv-card:hover,a.uv-card:focus-visible{transform:translateY(-2px);box-shadow:var(--shadow);border-color:var(--primary)}
+a.uv-card:focus-visible{transform:translateY(-2px);box-shadow:var(--shadow);border-color:var(--primary)}
+@media (hover:hover){a.uv-card:hover{transform:translateY(-2px);box-shadow:var(--shadow);border-color:var(--primary)}}
 .uv-card h3{margin:0;font-size:16px}
 .uv-card p{margin:0;color:var(--muted-foreground);font-size:13px;line-height:1.45}
 .uv-card.dim .uv-ic{background:var(--muted);color:var(--muted-foreground)}

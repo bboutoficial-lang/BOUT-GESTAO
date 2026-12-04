@@ -166,6 +166,7 @@ export function renderShell() {
         <div class="sb-sec">Menu</div>${nav.map(r => item(r)).join('') || '<p class="hint" style="padding:0 10px">Nenhum módulo liberado para você.</p>'}
       </nav>
       <div class="sb-foot">
+        <a class="nav-item" href="#/configuracoes/menu" data-path="organizar-menu" title="Organizar menu">${icon('sliders')}<span class="nl">Organizar menu</span></a>
         ${S.boot.whiteLabel && S.boot.whiteLabel.hide_bout ? '' : `<div class="pw">${BOUT_MARK}<span>Powered by BOUT</span></div>`}
       </div>
     </aside>

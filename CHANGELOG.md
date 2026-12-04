@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.76.1] · 04/12/2026 · Celular com um toque só e Organizar menu no fim da lateral
+### Corrigido
+- **Celular:** tocar uma vez já abre (ex.: Financeiro no menu). Antes o iPhone gastava o 1º toque mostrando a estrela de favorito, que só aparecia "ao passar o mouse". Agora a estrela só aparece no hover em quem tem mouse; no toque, só a estrela já marcada fica visível. Os cartões do Universo também deixaram de exigir dois toques.
+- Sem o "flash" cinza ao tocar em botões no celular.
+### Alterado
+- **Organizar menu** voltou e fica no finalzinho da lateral (abre Configurações › Menu: ordem e favoritos).
+### Conferido
+- Revisão de 41 telas no tamanho de celular: nenhuma rolagem para o lado, nada fora da tela e nenhum erro de JavaScript.
+
 ## [0.76.0] · 04/12/2026 · Menu lateral só com o Menu e botão "Mais" no topo
 ### Alterado
 - **Menu lateral** mostra só o Menu (os módulos do dia a dia) e os favoritos.
