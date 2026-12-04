@@ -817,3 +817,8 @@ a.uv-card:hover,a.uv-card:focus-visible{transform:translateY(-2px);box-shadow:va
 @media (max-width:760px){.fin-cats{grid-template-columns:minmax(0,1fr)}}
 /* selo Fixa/Variável com a mesma largura: os botões das linhas ficam alinhados */
 .badge.fin-nat{min-width:66px;justify-content:center}
+/* Topo: botão dos três risquinhos (Mais) ao lado do perfil; a câmera da aula em vídeo fica dentro dele */
+.top .top-off{display:none!important}
+#moreBtn{position:relative}
+#moreBtn .top-live{position:absolute;top:6px;right:6px;width:8px;height:8px}
+.pop.pop-more{min-width:250px;max-height:min(70vh,560px);overflow:auto}

@@ -166,7 +166,6 @@ export function renderShell() {
         <div class="sb-sec">Menu</div>${nav.map(r => item(r)).join('') || '<p class="hint" style="padding:0 10px">Nenhum módulo liberado para você.</p>'}
       </nav>
       <div class="sb-foot">
-        ${['modulos', 'universo', 'marca', 'minha-agenda', 'parceiros-pro', 'live-bout', 'admin'].map(routeBy).filter(routeOk).map(r => item(r, { fav: false })).join('')}
         ${S.boot.whiteLabel && S.boot.whiteLabel.hide_bout ? '' : `<div class="pw">${BOUT_MARK}<span>Powered by BOUT</span></div>`}
       </div>
     </aside>
@@ -177,11 +176,10 @@ export function renderShell() {
         <button class="icon-btn collapse-btn" id="colBtn" aria-label="${p.collapsed ? 'Expandir menu' : 'Recolher menu'}" title="Recolher menu">${icon('panel-left')}</button>
         <h1 id="pageTitle"></h1>
         <button class="search-btn" id="searchBtn" aria-label="Buscar (Ctrl+K)">${icon('search')}<span>Buscar ou ir para…</span><kbd>${/Mac|iPhone|iPad/.test(navigator.platform) ? '⌘' : 'Ctrl'} K</kbd></button>
-        <button class="icon-btn" id="avBtn" hidden aria-label="Aula em vídeo desta área" title="Aula em vídeo desta área">${icon('video')}</button>
-        ${['academia-bout', 'profissionais-bout'].map(routeBy).filter(routeOk).map(r => `<a class="icon-btn" href="#/${r.path}" data-top="${r.path}" aria-label="${esc(label(r))}" title="${esc(label(r))}">${icon(r.icon)}</a>`).join('')}
+        <button class="icon-btn top-off" id="avBtn" hidden aria-label="Aula em vídeo desta área" title="Aula em vídeo desta área">${icon('video')}</button>
         ${routeOk(routeBy('ia')) ? `<a class="icon-btn" href="#/ia" aria-label="Pergunte à BOUT IA" title="Pergunte à BOUT IA">${icon('sparkles')}</a>` : ''}
-        ${quickActions().length ? `<button class="icon-btn qa-top" id="qaBtn" aria-label="Ações rápidas" title="Ações rápidas">${icon('plus')}</button>` : ''}
         <button class="icon-btn" id="bellBtn" aria-label="Notificações">${icon('bell')}${b.unread ? `<span class="dot">${b.unread > 9 ? '9+' : b.unread}</span>` : ''}</button>
+        <button class="icon-btn" id="moreBtn" aria-haspopup="menu" aria-label="Mais: módulos, Universo BOUT, Academy e atalhos" title="Mais">${icon('bars-v')}${b.liveNow ? '<span class="live-dot top-live" aria-hidden="true"></span>' : ''}</button>
         <button class="avatar" id="meBtn" aria-label="Sua conta">${esc(initials(b.user.name))}</button>
       </header>
       ${showMfaBanner ? `<div class="banner">${icon('shield')}<span>Sua empresa exige verificação em duas etapas para administradores.</span><a class="btn secondary sm" href="#/configuracoes/seguranca">Ativar agora</a></div>` : ''}
@@ -214,7 +212,7 @@ export function renderShell() {
   $('#bellBtn').onclick = e => openNotifications(e.currentTarget);
   $('#meBtn').onclick = e => openMe(e.currentTarget);
   $('#coBtn').onclick = e => openCompanies(e.currentTarget);
-  const qa = $('#qaBtn'); if (qa) qa.onclick = e => openQuick(e.currentTarget);
+  $('#moreBtn').onclick = e => openMore(e.currentTarget);
   const qt = $('#qaTab'); if (qt) qt.onclick = e => openQuick(e.currentTarget, true);
   const rv = $('#resendV'); if (rv) rv.onclick = async () => { try { await post('/api/auth/verify/resend'); toast('Link reenviado. Confira seu e-mail.', { tone: 'success' }); } catch (x) { toastError(x); } };
   $('#sb').addEventListener('click', e => {
@@ -375,6 +373,26 @@ function newCompanyDialog() {
     e.preventDefault();
     try { await post('/api/auth/companies', { name: e.target.name.value }); m.close(); location.hash = '#/onboarding'; await refresh(); } catch (x) { toastError(x); }
   };
+}
+
+// Três risquinhos (ao lado do perfil): ações rápidas, aula em vídeo da área e tudo que não é módulo do dia a dia
+const MORE = ['modulos', 'universo', 'academia-bout', 'profissionais-bout', 'parceiros-pro', 'live-bout', 'minha-agenda', 'marca', 'admin'];
+function openMore(anchor) {
+  const av = $('#avBtn'), hasAv = av && !av.hidden, hasQa = quickActions().length > 0;
+  const links = MORE.map(routeBy).filter(r => r && routeOk(r));
+  popover(anchor, `<div class="pop-h pop-hx">Mais<button class="icon-btn" type="button" data-px aria-label="Fechar" title="Fechar">${icon('x')}</button></div>
+    ${hasQa ? `<button class="pop-item" type="button" data-mq>${icon('plus')}Ações rápidas</button>` : ''}
+    ${hasAv ? `<button class="pop-item" type="button" data-mav>${icon('video')}${esc(av.title)}</button>` : ''}
+    ${(hasQa || hasAv) && links.length ? '<div class="pop-sep"></div>' : ''}
+    ${links.map(r => `<a class="pop-item" href="#/${r.path}">${icon(r.icon)}<span class="grow">${esc(label(r))}</span>${r.path === 'universo' && S.boot.liveNow ? '<span class="live-dot" title="Live acontecendo agora" aria-label="Live acontecendo agora"></span>' : ''}</a>`).join('')}`, { onMount: p => {
+    p.classList.add('pop-more');
+    p.addEventListener('click', e => {
+      if (e.target.closest('[data-px]')) { closePop(); anchor.focus(); return; }
+      if (e.target.closest('[data-mq]')) { closePop(); openQuick(anchor); return; }
+      if (e.target.closest('[data-mav]')) { closePop(); openAreaVideo(parseHash().path); return; }
+      if (e.target.closest('a')) closePop();
+    });
+  } });
 }
 
 function openMe(anchor) {

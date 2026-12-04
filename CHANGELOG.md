@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.76.0] · 04/12/2026 · Menu lateral só com o Menu e botão "Mais" no topo
+### Alterado
+- **Menu lateral** mostra só o Menu (os módulos do dia a dia) e os favoritos.
+- **Botão de três risquinhos** no topo, no lugar do "+", entre as notificações e o perfil. Ele abre: Ações rápidas, a aula em vídeo da área (a câmera), Módulos, Universo BOUT, BOUT Academy, Profissionais (consultoria), Meus clientes (parceiro), Lives BOUT, Marca própria e Painel BOUT, conforme o plano e a permissão de cada pessoa.
+- A câmera, o Academy e as mãos dadas (Profissionais) saíram do topo e estão dentro desse botão. O ponto vermelho de live aparece no botão quando há live no ar.
+- No celular, a barra de baixo continua com Ações.
+
 ## [0.75.4] · 04/12/2026 · Configurações e Central de ajuda no perfil
 ### Alterado
 - **Configurações** e **Central de ajuda** saíram do menu lateral e ficam no menu do perfil (avatar no topo, no computador e no celular), junto de Senha e segurança, Aparência e identidade e Sair.
