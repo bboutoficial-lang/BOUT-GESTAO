@@ -1,15 +1,18 @@
-// BOUT Reports: relatórios dos módulos ativos (financeiro, comercial, operacional, marketing, por unidade e
-// por profissional), com períodos prontos, comparação com o período anterior, escolha de colunas,
-// relatórios personalizados salvos e exportação em PDF (impressão) e Excel (.xlsx gerado no navegador).
-import { get, post, put } from '../api.js';
-import { $, $$, esc, icon, empty, errorBox, skeleton, modal, toast, toastError, busy, opts, badge, fmtDateFull, localToday, confirmDialog , printLogo, printFooter } from '../ui.js';
+// Relatórios dentro de cada área (Financeiro, Agenda, PDV, OS, Tarefas, CRM, Marketing): o botão Relatórios da
+// página abre este painel só com os relatórios daquela área. Começa no dia de hoje (relatório diário), compara com
+// o período anterior e exporta em PDF (impressão) e Excel (.xlsx gerado no navegador). Sem aba própria no menu.
+import { get } from './api.js';
+import { $, $$, esc, icon, empty, errorBox, skeleton, modal, toast, toastError, opts, fmtDateFull, localToday, printLogo, printFooter } from './ui.js';
 
 const brl = c => (c === null || c === undefined ? '—' : (c / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }));
 const fmt = (v, type) => (v === null || v === undefined ? '—' : type === 'money' ? brl(v) : type === 'int' ? Number(v).toLocaleString('pt-BR') : type === 'pct' ? `${Number(v).toLocaleString('pt-BR')}%` : String(v));
-const PRESETS = [['month', 'Este mês'], ['last_month', 'Mês passado'], ['30d', 'Últimos 30 dias'], ['90d', 'Últimos 90 dias'], ['year', 'Este ano'], ['custom', 'Personalizado']];
+const PRESETS = [['today', 'Hoje'], ['yesterday', 'Ontem'], ['week', 'Esta semana'], ['month', 'Este mês'], ['last_month', 'Mês passado'], ['30d', 'Últimos 30 dias'], ['year', 'Este ano'], ['custom', 'Personalizado']];
 const addDays = (d, n) => new Date(Date.parse(d + 'T00:00:00Z') + n * 864e5).toISOString().slice(0, 10);
 function range(p, from, to) {
   const t = localToday(), [y, m] = t.split('-').map(Number);
+  if (p === 'today') return [t, t];
+  if (p === 'yesterday') { const d = addDays(t, -1); return [d, d]; }
+  if (p === 'week') { const wd = (new Date(t + 'T12:00:00Z').getUTCDay() + 6) % 7; return [addDays(t, -wd), t]; }
   if (p === 'last_month') { const a = new Date(Date.UTC(y, m - 2, 1)).toISOString().slice(0, 10), b = new Date(Date.UTC(y, m - 1, 0)).toISOString().slice(0, 10); return [a, b]; }
   if (p === '30d') return [addDays(t, -29), t]; if (p === '90d') return [addDays(t, -89), t]; if (p === 'year') return [`${y}-01-01`, t];
   if (p === 'custom' && from && to) return [from, to];
@@ -73,61 +76,37 @@ function printReport(R, cols, company) {
   w.document.close(); w.focus(); setTimeout(() => w.print(), 300);
 }
 
-export default async function render({ root, query, app, route }) {
-  let CAT; try { CAT = await get('/reports/catalog'); } catch (e) { root.innerHTML = errorBox(e, false); return; }
-  const st = { key: CAT.reports.some(r => r.key === query.get('r')) ? query.get('r') : (CAT.reports[0] || {}).key, preset: 'month', from: '', to: '', compare: false, cols: null, saved: null };
-  root.innerHTML = `<div class="ph"><div><h2>${esc(app.label(route))}</h2><p>Relatórios com os dados reais dos módulos ativos. Compare períodos e exporte em PDF ou Excel.</p></div></div><div id="rpB"></div>`;
-  const box = $('#rpB', root);
-  if (!CAT.reports.length) { box.innerHTML = empty('bar-chart', 'Nenhum relatório disponível', 'Os relatórios aparecem conforme os módulos ativos (Finance, CRM, Agenda, PDV, OS, Tarefas, Marketing) e as suas permissões.'); return; }
-  const groups = [...new Set(CAT.reports.map(r => r.group))];
-  function layout() {
-    box.innerHTML = `<div style="display:grid;grid-template-columns:minmax(200px,250px) 1fr;gap:16px;align-items:start" class="rp-grid">
-      <nav class="card" style="padding:10px">${CAT.saved.length ? `<p class="hint" style="margin:4px 6px"><b>Personalizados</b></p>${CAT.saved.map(s => `<a href="javascript:void 0" class="rp-item ${st.saved && st.saved.id === s.id ? 'on' : ''}" data-sv="${s.id}">${icon('star')}${esc(s.name)}</a>`).join('')}` : ''}
-        ${groups.map(g => `<p class="hint" style="margin:10px 6px 4px"><b>${esc(g)}</b></p>${CAT.reports.filter(r => r.group === g).map(r => `<a href="javascript:void 0" class="rp-item ${!st.saved && st.key === r.key ? 'on' : ''}" data-rk="${r.key}">${esc(r.name)}</a>`).join('')}`).join('')}
-        ${CAT.unavailable_groups.length ? `<p class="hint" style="margin:12px 6px 4px">Sem acesso agora: ${CAT.unavailable_groups.map(esc).join(', ')} (módulo desligado ou sem permissão).</p>` : ''}</nav>
-      <section id="rpM">${skeleton(5)}</section></div>`;
-    $$('[data-rk]', box).forEach(a => a.onclick = () => { st.key = a.dataset.rk; st.saved = null; st.cols = null; layout(); });
-    $$('[data-sv]', box).forEach(a => a.onclick = () => { const s = CAT.saved.find(x => x.id === a.dataset.sv); st.saved = s; st.key = s.report_key; st.preset = s.params.preset; st.from = s.params.from || ''; st.to = s.params.to || ''; st.compare = !!s.params.compare; st.cols = s.params.cols; layout(); });
-    load();
-  }
+// Abre o painel com os relatórios da área. keys: relatórios da área; title: nome da área (ex.: "Contas a pagar").
+export async function openReports({ keys, title, company }) {
+  const m = modal({ title: 'Relatórios · ' + title, size: 'lg', body: `<div id="rpW">${skeleton(4)}</div>`, actions: '<button class="btn secondary" data-close>Fechar</button>' });
+  const box = $('#rpW', m.el);
+  let CAT; try { CAT = await get('/reports/catalog?keys=' + encodeURIComponent(keys.join(','))); } catch (e) { box.innerHTML = errorBox(e, false); return; }
+  if (!CAT.reports.length) { box.innerHTML = empty('bar-chart', 'Nenhum relatório disponível aqui', 'Os relatórios desta área dependem do módulo ativo e da sua permissão.'); return; }
+  const st = { key: CAT.reports[0].key, preset: 'today', from: '', to: '', compare: false };
   async function load() {
-    const M = $('#rpM', box), [f, t] = range(st.preset, st.from, st.to);
-    let R; try { R = await get(`/reports/run/${st.key}?from=${f}&to=${t}${st.compare ? '&compare=1' : ''}`); } catch (e) { M.innerHTML = errorBox(e); const r = $('[data-retry]', M); if (r) r.onclick = load; return; }
-    const cols = R.cols.filter((c, i) => i === 0 || !st.cols || st.cols.includes(c.k));
-    history.replaceState(null, '', `#/${route.path}?r=${st.key}`);
-    M.innerHTML = `<div class="card"><div class="card-h">${icon('bar-chart')}<h3>${esc(st.saved ? st.saved.name : R.name)}</h3>${st.saved ? `<span class="hint">${esc(R.name)}</span>` : ''}</div>
-      ${R.note ? `<p class="hint" style="margin:0 0 10px">${esc(R.note)}</p>` : ''}
+    const [f, t] = range(st.preset, st.from, st.to);
+    box.innerHTML = `${CAT.reports.length > 1 ? `<div class="seg fin-tabs" style="margin-bottom:12px">${CAT.reports.map(r => `<button type="button" data-rk="${r.key}" class="${r.key === st.key ? 'on' : ''}">${esc(r.name)}</button>`).join('')}</div>` : ''}
       <div class="toolbar" style="flex-wrap:wrap;gap:8px"><select class="select" id="rpP" style="width:auto" aria-label="Período">${opts(PRESETS, st.preset)}</select>
-        ${st.preset === 'custom' ? `<label class="fin-inl"><span>De</span><input class="input" type="date" id="rpF" value="${f}"></label><label class="fin-inl"><span>Até</span><input class="input" type="date" id="rpT" value="${t}"></label>` : `<span class="hint">${fmtDateFull(f)} a ${fmtDateFull(t)}</span>`}
+        ${st.preset === 'custom' ? `<label class="fin-inl"><span>De</span><input class="input" type="date" id="rpF" value="${f}"></label><label class="fin-inl"><span>Até</span><input class="input" type="date" id="rpT" value="${t}"></label>` : `<span class="hint">${f === t ? fmtDateFull(f) : `${fmtDateFull(f)} a ${fmtDateFull(t)}`}</span>`}
         <label class="check"><input type="checkbox" id="rpC" ${st.compare ? 'checked' : ''}> Comparar com o período anterior</label><span class="grow"></span>
-        <button class="btn secondary sm" id="rpCols">${icon('sliders')}Colunas</button><button class="btn secondary sm" id="rpPdf">${icon('file-text')}PDF</button><button class="btn secondary sm" id="rpX">${icon('upload')}Excel</button>
-        ${CAT.can.save ? `<button class="btn primary sm" id="rpS">${icon('star')}${st.saved && st.saved.mine ? 'Atualizar personalizado' : 'Salvar como personalizado'}</button>` : ''}</div>
-      ${R.prev ? `<p class="hint" style="margin:0 0 8px">Comparando com ${fmtDateFull(R.prev.from)} a ${fmtDateFull(R.prev.to)}.</p>` : ''}
+        <button type="button" class="btn secondary sm" id="rpPdf" disabled>${icon('file-text')}PDF</button><button type="button" class="btn secondary sm" id="rpX" disabled>${icon('download')}Excel</button></div>
+      <div id="rpM">${skeleton(4)}</div>`;
+    $$('[data-rk]', box).forEach(b => b.onclick = () => { st.key = b.dataset.rk; load(); });
+    $('#rpP', box).onchange = e => { st.preset = e.target.value; if (st.preset === 'custom' && !st.from) { st.from = f; st.to = t; } load(); };
+    const pf = $('#rpF', box), pt = $('#rpT', box); if (pf) pf.onchange = () => { st.from = pf.value; load(); }; if (pt) pt.onchange = () => { st.to = pt.value; load(); };
+    $('#rpC', box).onchange = e => { st.compare = e.target.checked; load(); };
+    const M = $('#rpM', box);
+    let R; try { R = await get(`/reports/run/${st.key}?from=${f}&to=${t}${st.compare ? '&compare=1' : ''}`); } catch (e) { M.innerHTML = errorBox(e, false); return; }
+    const cols = R.cols;
+    M.innerHTML = `${R.note ? `<p class="hint" style="margin:0 0 10px">${esc(R.note)}</p>` : ''}${R.prev ? `<p class="hint" style="margin:0 0 8px">Comparando com ${fmtDateFull(R.prev.from)} a ${fmtDateFull(R.prev.to)}.</p>` : ''}
       ${R.rows.length ? `<div class="table-wrap"><table class="t"><thead><tr>${cols.map(c => `<th class="${c.type === 'text' ? '' : 'r'}">${esc(c.label)}</th>`).join('')}</tr></thead><tbody>
         ${R.rows.map(r => `<tr>${cols.map((c, i) => `<td class="${c.type === 'text' ? '' : 'r num'}">${i === 0 ? `<b style="font-weight:550">${esc(fmt(r[c.k], c.type))}</b>` : esc(fmt(r[c.k], c.type))}${R.prev && r.prev && c.type !== 'text' ? delta(r[c.k] || 0, r.prev[c.k], c.type) : ''}</td>`).join('')}</tr>`).join('')}</tbody>
         <tfoot><tr>${cols.map((c, i) => `<td class="${i ? 'r num' : ''}"><b>${i === 0 ? 'Total' : (c.type === 'money' || c.type === 'int') ? esc(fmt(R.totals[c.k], c.type)) : ''}</b>${i && R.prev && (c.type === 'money' || c.type === 'int') ? delta(R.totals[c.k], R.prev.totals[c.k], c.type) : ''}</td>`).join('')}</tr></tfoot></table></div>`
-      : empty('bar-chart', 'Sem dados no período', 'Nada foi registrado neste período. Mude o período ou registre movimentações no módulo de origem.')}
-      ${st.saved && st.saved.mine ? '<p style="margin:12px 0 0"><button class="btn ghost sm" id="rpA">' + icon('archive') + 'Arquivar este personalizado</button></p>' : ''}</div>`;
-    $('#rpP', M).onchange = e => { st.preset = e.target.value; if (st.preset === 'custom' && !st.from) { st.from = f; st.to = t; } load(); };
-    const pf = $('#rpF', M), pt = $('#rpT', M); if (pf) pf.onchange = () => { st.from = pf.value; load(); }; if (pt) pt.onchange = () => { st.to = pt.value; load(); };
-    $('#rpC', M).onchange = e => { st.compare = e.target.checked; load(); };
-    $('#rpPdf', M).onclick = () => printReport(R, cols, CAT.company);
-    $('#rpX', M).onclick = () => { if (!R.rows.length) return toast('Não há dados para exportar', { tone: 'error' }); const a = document.createElement('a'); a.href = URL.createObjectURL(xlsx(R.name, cols, R.rows, R.totals)); a.download = `${R.name.replace(/[^\p{L}\p{N} -]/gu, '').trim()} ${f} a ${t}.xlsx`; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 3000); };
-    $('#rpCols', M).onclick = () => {
-      const m = modal({ title: 'Colunas do relatório', size: 'sm', body: `<div class="stack">${R.cols.map((c, i) => `<label class="check"><input type="checkbox" value="${c.k}" ${i === 0 ? 'checked disabled' : !st.cols || st.cols.includes(c.k) ? 'checked' : ''}> ${esc(c.label)}</label>`).join('')}</div>`, actions: '<button class="btn secondary" data-close>Voltar</button><button class="btn primary" data-ok>Aplicar</button>' });
-      $('[data-ok]', m.el).onclick = () => { st.cols = $$('input:checked', m.el).map(i => i.value); m.close(); load(); };
-    };
-    const sv = $('#rpS', M); if (sv) sv.onclick = () => {
-      const upd = st.saved && st.saved.mine;
-      const m = modal({ title: upd ? 'Atualizar relatório personalizado' : 'Salvar relatório personalizado', size: 'sm', body: `<form id="svF" class="stack"><label class="field"><span>Nome *</span><input class="input" name="name" maxlength="80" value="${esc(upd ? st.saved.name : R.name)}"></label>
-        <label class="check"><input type="checkbox" name="shared" ${!upd || st.saved.shared ? 'checked' : ''}> Visível para a equipe (quem tem acesso a este relatório)</label><p class="hint" style="margin:0">Guarda o relatório, o período (${esc(PRESETS.find(p => p[0] === st.preset)[1].toLowerCase())}), a comparação e as colunas escolhidas.</p></form>`,
-        actions: '<button class="btn secondary" data-close>Voltar</button><button class="btn primary" data-ok>Salvar</button>' });
-      $('[data-ok]', m.el).onclick = async ev => {
-        const btn = ev.currentTarget, g = $('#svF', m.el), b = { name: g.name.value, report_key: st.key, shared: g.shared.checked, params: { preset: st.preset, from: st.from, to: st.to, compare: st.compare, cols: st.cols } };
-        busy(btn, true); try { const r = upd ? await put('/reports/saved/' + st.saved.id, b) : await post('/reports/saved', b); m.close(); toast('Relatório salvo', { tone: 'success' }); CAT = await get('/reports/catalog'); st.saved = CAT.saved.find(s => s.id === (upd ? st.saved.id : r.id)) || null; layout(); } catch (x2) { toastError(x2); } finally { busy(btn, false); }
-      };
-    };
-    const ar = $('#rpA', M); if (ar) ar.onclick = async () => { if (!await confirmDialog({ title: 'Arquivar relatório personalizado', message: 'Ele sai da lista. Os dados dos módulos não mudam.', confirm: 'Arquivar' })) return; try { await put('/reports/saved/' + st.saved.id, { archive: true }); CAT = await get('/reports/catalog'); st.saved = null; layout(); } catch (x2) { toastError(x2); } };
+        : empty('bar-chart', st.preset === 'today' ? 'Nada registrado hoje' : 'Sem dados no período', 'Mude o período ou registre movimentações nesta área.')}`;
+    const pdf = $('#rpPdf', box), xl = $('#rpX', box);
+    pdf.disabled = xl.disabled = !R.rows.length;
+    pdf.onclick = () => printReport(R, cols, company || CAT.company);
+    xl.onclick = () => { if (!R.rows.length) return toast('Não há dados para exportar', { tone: 'error' }); const a = document.createElement('a'); a.href = URL.createObjectURL(xlsx(R.name, cols, R.rows, R.totals)); a.download = `${R.name.replace(/[^\p{L}\p{N} -]/gu, '').trim()} ${f === t ? f : f + ' a ' + t}.xlsx`; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); };
   }
-  layout();
+  load();
 }

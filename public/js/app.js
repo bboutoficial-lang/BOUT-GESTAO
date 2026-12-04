@@ -29,7 +29,6 @@ export const ROUTES = [
   { path: 'financeiro', title: 'Financeiro', icon: 'wallet', module: 'finance', perm: 'finance.view', load: () => import('./pages/financeiro.js') },
   { path: 'atendimento', title: 'Atendimento', icon: 'inbox', module: 'inbox', perm: 'inbox.view', load: () => import('./pages/atendimento.js') },
   { path: 'automacoes', title: 'Automações', icon: 'workflow', module: 'automations', perm: 'automations.view', load: () => import('./pages/automacoes.js') },
-  { path: 'relatorios', title: 'Relatórios', icon: 'bar-chart', module: 'reports', perm: 'reports.view', load: () => import('./pages/relatorios.js') },
   { path: 'documentos', title: 'Documentos', icon: 'file-text', module: 'documents', perm: 'documents.view', load: () => import('./pages/documentos.js') },
   // Serviços BOUT: abrem pelo Universo BOUT (sem item próprio no menu; o menu marca o Universo BOUT)
   { path: 'consultoria', title: 'BOUT Consulting', icon: 'handshake', module: 'consulting', perm: 'consulting.view', hub: 'universo', load: () => import('./pages/consultoria.js') },
@@ -60,7 +59,7 @@ export const ROUTES = [
   // Equipe BOUT: um item só no menu para os profissionais (consultoria, advocacia e contábeis), com uma aba para cada
   { path: 'profissionais-bout', title: 'Profissionais', icon: 'handshake', admin: true, tabs: ['consultoria-bout', 'juridico-pro', 'contabil-pro'] },
 ];
-const MAIN_NAV = ['inicio', 'meu-dia', 'atendimento', 'agenda', 'meu-trabalho', 'equipe', 'clientes', 'crm', 'tarefas', 'projetos', 'marketing', 'site', 'os', 'saude', 'barbearia', 'estetica', 'personal', 'pet', 'restaurante', 'pessoas', 'pdv', 'vendas-online', 'estoque', 'financeiro', 'relatorios', 'documentos', 'ia'];   // Cursos, Lives, Jurídico e Contábil ficam em botões do topo; Automações em Configurações
+const MAIN_NAV = ['inicio', 'meu-dia', 'atendimento', 'agenda', 'meu-trabalho', 'equipe', 'clientes', 'crm', 'tarefas', 'projetos', 'marketing', 'site', 'os', 'saude', 'barbearia', 'estetica', 'personal', 'pet', 'restaurante', 'pessoas', 'pdv', 'vendas-online', 'estoque', 'financeiro', 'documentos', 'ia'];   // Cursos, Lives, Jurídico e Contábil ficam em botões do topo; Automações em Configurações
 
 export const S = { boot: null };
 let root, cleanup = null, renderSeq = 0;
@@ -245,6 +244,7 @@ function markActive() {
 export async function route() {
   if (!S.boot || !S.boot.company) return;
   closePop();   // trocar de página fecha menus do topo abertos
+  if (rptObs) { rptObs.disconnect(); rptObs = null; }
   const { path, rest, query } = parseHash();
   const seq = ++renderSeq;
   if (cleanup) { try { cleanup(); } catch (_) {} cleanup = null; }
@@ -280,6 +280,7 @@ export async function route() {
       ? `<div class="page"><nav class="seg" style="margin-bottom:18px" aria-label="${esc(label(hubR))}">${hubR.tabs.map(routeBy).filter(routeOk).map(t => `<a href="#/${t.path}" class="${t.path === r.path ? 'on' : ''}"${t.path === r.path ? ' aria-current="page"' : ''}>${icon(t.icon)}${esc(label(t))}</a>`).join('')}</nav><div></div></div>`
       : '<div class="page"></div>';
     cleanup = await mod.default({ root: hubR ? page.firstElementChild.lastElementChild : page.firstElementChild, rest, query, app: API, route: r });
+    areaReports(r.path, seq);
     if (seq === renderSeq && document.activeElement === document.body) page.focus({ preventScroll: true });
   } catch (e) {
     if (seq !== renderSeq) return;
@@ -491,6 +492,35 @@ function openCommand() {
   });
   w.addEventListener('click', e => { if (e.target === w || e.target.closest('.cmdk-x')) return close(); const b = e.target.closest('[data-i]'); if (b) { const it = items[+b.dataset.i]; close(); it.run(); } });
   update(); input.focus();
+}
+
+/* ---------- relatórios dentro de cada área ---------- */
+// Botão "Relatórios" no topo da página da área (sem aba própria no menu). No Financeiro, os relatórios mudam
+// conforme a aba aberta (contas a pagar, caixas e bancos...). Só aparece se a pessoa tem algum relatório da área.
+const FIN_REPORTS = { resumo: ['fin_daily', 'fin_categories', 'fin_open', 'fin_units'], caixas: ['fin_daily', 'fin_accounts'], pagar: ['fin_payables', 'fin_open', 'fin_categories'],
+  receber: ['fin_receivables', 'fin_open', 'fin_categories'], fluxo: ['fin_daily', 'fin_accounts', 'fin_open'], dre: ['fin_categories', 'fin_units'], contas: ['fin_accounts', 'fin_categories'] };
+const FIN_TITLE = { resumo: 'Financeiro', caixas: 'Caixas e bancos', pagar: 'Contas a pagar', receber: 'Contas a receber', fluxo: 'Fluxo de caixa', dre: 'DRE', contas: 'Contas e categorias' };
+const AREA_REPORTS = { agenda: ['sch_daily', 'sch_professionals', 'sch_units'], pdv: ['pdv_daily', 'pdv_sellers'], os: ['ops_responsible'], tarefas: ['tasks_people'], 'meu-dia': ['tasks_people'],
+  crm: ['crm_owners', 'crm_sources'], marketing: ['mkt_campaigns'] };
+let rptBoot = null, rptKeys = null, rptObs = null;
+const reportKeys = () => { if (rptBoot !== S.boot) { rptBoot = S.boot; rptKeys = get('/reports/catalog').then(c => new Set(c.reports.map(r => r.key))).catch(() => new Set()); } return rptKeys; };
+function areaKeys(path) {
+  if (path === 'financeiro') { const b = $('#page .fin-tabs [data-tab].on'), t = (b && b.dataset.tab) || 'resumo'; return [FIN_REPORTS[t] || FIN_REPORTS.resumo, FIN_TITLE[t] || 'Financeiro']; }
+  return [AREA_REPORTS[path], label(routeBy(path))];
+}
+async function areaReports(path, seq) {
+  if (rptObs) { rptObs.disconnect(); rptObs = null; }
+  if (path !== 'financeiro' && !AREA_REPORTS[path]) return;
+  const ok = await reportKeys(); if (seq !== renderSeq) return;
+  if (!(path === 'financeiro' ? Object.values(FIN_REPORTS).flat() : AREA_REPORTS[path]).some(k => ok.has(k))) return;
+  const place = () => {
+    const ph = $('#page .ph'); if (!ph || ph.querySelector('[data-rpt]')) return;
+    let act = ph.querySelector(':scope > .actions'); if (!act) { act = document.createElement('div'); act.className = 'actions'; ph.append(act); }
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'btn secondary'; b.dataset.rpt = '1'; b.innerHTML = icon('bar-chart') + 'Relatórios';
+    b.onclick = async () => { const [keys, title] = areaKeys(path); (await import('./reports-panel.js')).openReports({ keys: keys.filter(k => ok.has(k)), title, company: S.boot.company.name }); };
+    act.prepend(b);
+  };
+  place(); rptObs = new MutationObserver(place); rptObs.observe($('#page'), { childList: true, subtree: true });
 }
 
 // Organizar menu (Configurações › Menu): ordem e favoritos de cada pessoa

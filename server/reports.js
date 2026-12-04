@@ -16,6 +16,15 @@ const isDate = v => /^\d{4}-\d{2}-\d{2}$/.test(v || '') && !isNaN(Date.parse(v +
 const LOG = (ctx, req, action, id, changes) => audit.log({ companyId: ctx.company.id, userId: ctx.user.id, action, entity: 'report', entityId: id, changes, ip: ipOf(req) });
 const pct = (a, b) => (b ? Math.round(a / b * 1000) / 10 : null);
 const NOUNIT = '(sem unidade)';
+const br = d => (d ? `${d.slice(8, 10)}/${d.slice(5, 7)}/${d.slice(0, 4)}` : '');
+// Lista de contas a pagar ou a receber com vencimento no período (para baixar o relatório do dia na própria aba)
+function bills(cid, kind, f, t) {
+  const late = today();
+  return D.all(`SELECT e.id, e.due_date, e.description, e.amount_cents, e.paid_date, COALESCE(c.name,'Sem categoria') category FROM fin_entries e LEFT JOIN fin_categories c ON c.id=e.category_id
+    WHERE e.company_id=? AND e.kind=? AND e.canceled_at IS NULL AND e.due_date BETWEEN ? AND ? ORDER BY e.due_date, e.description LIMIT 3000`, cid, kind, f, t)
+    .map(e => ({ key: e.id, due: br(e.due_date), description: e.description, category: e.category, amount: e.amount_cents,
+      status: e.paid_date ? `${kind === 'income' ? 'Recebida' : 'Paga'} em ${br(e.paid_date)}` : e.due_date < late ? 'Atrasada' : 'Em aberto' }));
+}
 
 const C = (k, label, type = 'text') => ({ k, label, type });
 // Cada relatório: grupo, módulo, permissão, colunas (a primeira é a chave da linha) e função de cálculo
@@ -106,6 +115,31 @@ const REPORTS = [
       return D.all('SELECT id, name FROM mkt_campaigns WHERE company_id=? AND archived_at IS NULL ORDER BY name', cid).map(c => { const m = M(c.id); return { key: c.id, campaign: c.name, spend: m.spend_cents, leads: m.leads, cpl: m.cpl_cents, sales: m.sales, revenue: m.revenue_cents, roi: m.roi_pct }; })
         .filter(x => x.spend || x.leads || x.sales || x.revenue);
     } },
+  // Relatórios do dia (ou de cada dia do período) e listas de contas: usados dentro de cada área
+  { key: 'fin_daily', group: 'Financeiro', name: 'Movimento diário (caixas e bancos)', module: 'finance', perm: 'finance.view', note: 'Recebido e pago em cada dia, pela data do pagamento. Sem lançamentos cancelados.',
+    cols: [C('day', 'Dia'), C('income', 'Entradas', 'money'), C('expense', 'Saídas', 'money'), C('net', 'Saldo do dia', 'money'), C('count', 'Lançamentos', 'int')],
+    run(cid, f, t) {
+      return D.all(`SELECT e.paid_date d, sum(CASE e.kind WHEN 'income' THEN e.amount_cents ELSE 0 END) income, sum(CASE e.kind WHEN 'expense' THEN e.amount_cents ELSE 0 END) expense, count(*) count
+        FROM fin_entries e WHERE e.company_id=? AND e.canceled_at IS NULL AND e.paid_date BETWEEN ? AND ? GROUP BY e.paid_date ORDER BY e.paid_date`, cid, f, t)
+        .map(x => ({ key: x.d, day: br(x.d), income: x.income, expense: x.expense, net: x.income - x.expense, count: x.count }));
+    } },
+  { key: 'fin_payables', group: 'Financeiro', name: 'Contas a pagar', module: 'finance', perm: 'finance.view', note: 'Contas com vencimento no período: pagas, em aberto e atrasadas.',
+    cols: [C('due', 'Vencimento'), C('description', 'Descrição'), C('category', 'Categoria'), C('amount', 'Valor', 'money'), C('status', 'Situação')], run: (cid, f, t) => bills(cid, 'expense', f, t) },
+  { key: 'fin_receivables', group: 'Financeiro', name: 'Contas a receber', module: 'finance', perm: 'finance.view', note: 'Contas com vencimento no período: recebidas, em aberto e atrasadas.',
+    cols: [C('due', 'Vencimento'), C('description', 'Descrição'), C('category', 'Categoria'), C('amount', 'Valor', 'money'), C('status', 'Situação')], run: (cid, f, t) => bills(cid, 'income', f, t) },
+  { key: 'sch_daily', group: 'Agenda', name: 'Agenda por dia', module: 'schedule', perm: 'schedule.view_all', note: 'Agendamentos de cada dia por situação; receita = preço dos realizados.',
+    cols: [C('day', 'Dia'), C('total', 'Agendados', 'int'), C('done', 'Realizados', 'int'), C('no_show', 'Faltas', 'int'), C('canceled', 'Cancelados', 'int'), C('revenue', 'Receita', 'money')],
+    run(cid, f, t) {
+      return D.all(`SELECT substr(a.starts_at,1,10) d, count(*) total, sum(a.status='done') done, sum(a.status='no_show') no_show, sum(a.status='canceled') canceled, sum(CASE WHEN a.status='done' THEN COALESCE(a.price_cents,0) ELSE 0 END) revenue
+        FROM sch_appointments a WHERE a.company_id=? AND substr(a.starts_at,1,10) BETWEEN ? AND ? GROUP BY d ORDER BY d`, cid, f, t).map(x => ({ ...x, key: x.d, day: br(x.d) }));
+    } },
+  { key: 'pdv_daily', group: 'Comercial', name: 'Vendas por dia (PDV)', module: 'pdv', perm: 'pdv.manage', note: 'Vendas concluídas no PDV em cada dia.',
+    cols: [C('day', 'Dia'), C('sales', 'Vendas', 'int'), C('total', 'Total vendido', 'money'), C('ticket', 'Ticket médio', 'money'), C('discount', 'Descontos', 'money')],
+    run(cid, f, t) {
+      return D.all(`SELECT date(s.created_at,'-3 hours') d, count(*) sales, sum(s.total_cents) total, sum(s.discount_cents) discount FROM pdv_sales s
+        WHERE s.company_id=? AND s.status='completed' AND date(s.created_at,'-3 hours') BETWEEN ? AND ? GROUP BY d ORDER BY d`, cid, f, t)
+        .map(x => ({ ...x, key: x.d, day: br(x.d), ticket: x.sales ? Math.round(x.total / x.sales) : null }));
+    } },
 ];
 const BY = Object.fromEntries(REPORTS.map(r => [r.key, r]));
 const allowed = (ctx, r) => ctx.modules.active.has(r.module) && can(ctx, r.perm);
@@ -124,16 +158,16 @@ function runReport(ctx, r, f, t, compare) {
 }
 
 function register(on) {
-  on('GET', '/reports/catalog', ctx => {
-    need(ctx, 'reports.view');
-    const list = REPORTS.filter(r => allowed(ctx, r)).map(r => ({ key: r.key, name: r.name, group: r.group, note: r.note }));
+  on('GET', '/reports/catalog', (ctx, req) => {
+    const keys = (qs(req).get('keys') || '').split(',').filter(k => BY[k]), pick = r => !keys.length || keys.includes(r.key);
+    const list = REPORTS.filter(r => pick(r) && allowed(ctx, r)).map(r => ({ key: r.key, name: r.name, group: r.group, note: r.note }));
     const saved = D.all('SELECT s.id, s.name, s.report_key, s.params_json, s.shared, s.created_by, u.name AS author FROM rpt_saved s LEFT JOIN users u ON u.id=s.created_by WHERE s.company_id=? AND s.archived_at IS NULL AND (s.shared=1 OR s.created_by=?) ORDER BY s.name COLLATE NOCASE', ctx.company.id, ctx.user.id)
       .filter(s => BY[s.report_key] && allowed(ctx, BY[s.report_key])).map(s => ({ ...s, params: JSON.parse(s.params_json), params_json: undefined, mine: s.created_by === ctx.user.id }));
-    const missing = REPORTS.filter(r => !allowed(ctx, r)).map(r => r.group).filter((g, i, a) => a.indexOf(g) === i && !list.some(l => l.group === g));
-    return { today: today(), reports: list, saved, can: { save: can(ctx, 'reports.manage') }, company: ctx.company.name, unavailable_groups: missing };
+    const missing = REPORTS.filter(r => pick(r) && !allowed(ctx, r)).map(r => r.group).filter((g, i, a) => a.indexOf(g) === i && !list.some(l => l.group === g));
+    return { today: today(), reports: list, saved: keys.length ? saved.filter(s => keys.includes(s.report_key)) : saved, can: { save: can(ctx, 'reports.manage') }, company: ctx.company.name, unavailable_groups: missing };
   });
   on('GET', '/reports/run/:key', (ctx, req, P) => {
-    need(ctx, 'reports.view'); const r = BY[P.key]; if (!r || !allowed(ctx, r)) fail(404, 'Relatório não disponível (módulo desligado ou sem permissão)');
+    const r = BY[P.key]; if (!r || !allowed(ctx, r)) fail(404, 'Relatório não disponível (módulo desligado ou sem permissão)');
     const q = qs(req), t = isDate(q.get('to')) ? q.get('to') : today(), f = isDate(q.get('from')) ? q.get('from') : t.slice(0, 8) + '01';
     if (t < f) fail(400, 'Período inválido'); if (Date.parse(t) - Date.parse(f) > 3 * 366 * 864e5) fail(400, 'Período máximo de 3 anos');
     return runReport(ctx, r, f, t, q.get('compare') === '1');

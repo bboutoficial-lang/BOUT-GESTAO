@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.75.0] · 04/12/2026 · Relatórios dentro de cada área
+### Alterado
+- **Relatórios saíram do menu e foram para dentro de cada área**: botão **Relatórios** no topo do Financeiro, Agenda, PDV, OS, Tarefas, Meu Dia, CRM e Marketing. Abre só os relatórios daquela área, com PDF e Excel.
+  - No Financeiro, os relatórios mudam conforme a aba: Contas a pagar, Contas a receber, Caixas e bancos, Fluxo de caixa, DRE e Contas e categorias.
+- **Relatórios em todos os planos** (Start incluso), sempre ativos. Cada pessoa vê os relatórios das áreas e permissões que já tem; não existe mais permissão separada para abrir relatórios.
+### Adicionado
+- **Relatório do dia**: o painel abre em "Hoje", com Ontem, Esta semana, Este mês e os demais períodos; comparação com o período anterior continua.
+- Novos relatórios: **Movimento diário (caixas e bancos)**, **Contas a pagar**, **Contas a receber** (com situação paga, em aberto ou atrasada), **Agenda por dia** e **Vendas por dia (PDV)**.
+### Banco
+- Migration `071_reports_everywhere`: relatórios no núcleo e em todos os planos; benefício do Start atualizado.
+
+## [0.74.1] · 04/12/2026 · Fechar busca e ações rápidas
+### Corrigido
+- Botão **X** para fechar a busca (lupa) e o painel de ações rápidas, inclusive no celular.
+- Páginas do Universo BOUT (Academy, Live, Consulting, Legal, Accounting) voltaram a abrir.
+
 ## [0.74.0] · 04/12/2026 · Universo BOUT
 ### Adicionado
 - **Universo BOUT** no menu lateral: uma central com BOUT Consulting, BOUT Academy, BOUT Live, BOUT Legal e BOUT Accounting, três cards por linha no notebook e um por linha no celular. Cada card mostra o que importa agora (próxima reunião, curso para continuar, próxima live, solicitações em aberto, contador) e abre a página do serviço.

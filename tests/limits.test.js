@@ -19,11 +19,12 @@ before(async () => {
 });
 after(() => S && S.stop());
 
-test('Start tem todas as profissões, sem BOUT IA, Automações, Relatórios, Site e Lives', async () => {
+test('Start tem todas as profissões e relatórios, sem BOUT IA, Automações, Site e Lives', async () => {
   const M = Object.fromEntries((await own.get('/modules')).data.map(m => [m.key, m]));
   for (const k of ['pet', 'barber', 'aesthetics', 'fitness', 'restaurant', 'health', 'schedule', 'finance', 'stock', 'pdv', 'commerce', 'marketing', 'people', 'operations', 'documents', 'inbox'])
     assert.equal(M[k].inPlan, true, k + ' no Start');
-  for (const k of ['intelligence', 'automations', 'reports', 'website', 'live', 'legal', 'accounting', 'white_label'])
+  assert.equal(M.reports.inPlan, true, 'relatórios em todos os planos');
+  for (const k of ['intelligence', 'automations', 'website', 'live', 'legal', 'accounting', 'white_label'])
     assert.equal(M[k].inPlan, false, k + ' fora do Start');
   const P = (await own.get('/plans')).data;
   const lim = id => Object.fromEntries(P.plans.find(p => p.id === id).limits.map(l => [l.key, l.max]));

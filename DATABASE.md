@@ -500,3 +500,7 @@ Usa as mesmas tabelas: `cm_channels` (`ext_user_id` = selling_partner_id), `cm_o
 ## Universo BOUT (v0.74.0, migration 070)
 - `lv_registrations` (company_id, user_id, event_id): inscrição de cada pessoa numa live. A live inscrita aparece na Agenda dessa pessoa; cancelar a inscrição apaga só esta linha.
 - O Universo BOUT não tem outras tabelas: "Meus serviços", "Benefícios" e os compromissos BOUT da Agenda são lidos de `cns_*`, `lgl_*`, `acc_*`, `ptn_*`, `lv_*`, `aca_*` e `plan_benefits` (`server/universe.js`).
+
+## Relatórios dentro de cada área (v0.75.0, migration 071)
+- Sem tabelas novas. O módulo `reports` passa a ser do núcleo (`is_core=1`, `always_on=1`) e entra em `plan_modules` de todos os planos.
+- Acesso a cada relatório = módulo da área ativo + permissão da área (ex.: `finance.view`, `schedule.view_all`); `reports.manage` continua só para salvar relatórios personalizados.
