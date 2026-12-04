@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.64.0] · 04/12/2026 · Atendimento sempre ativo
+### Alterado
+- **BOUT Inbox (Atendimento)** agora vem sempre ativo em todas as empresas e em todos os planos, desde o Start (como as Automações). Não aparece mais a opção de desligar; empresas que já existem passam a ter o Atendimento ligado.
+- Descrição do módulo cita o Direct do Instagram.
+### Corrigido
+- Instagram: a chave secreta e o ID do app da Meta são lidos sem espaços ou quebras de linha coladas por engano no painel do servidor.
+### Técnico
+- Migration 065 coloca o Inbox em todos os planos já existentes. Testes ajustados (300); o onboarding e a configuração recomendada não desligam mais o Atendimento.
 ## [0.63.0] · 04/12/2026 · Listas no padrão: OS, PDV e pedidos on-line
 ### Adicionado
 - **Ordens de serviço**: a lista ganhou o novo padrão.

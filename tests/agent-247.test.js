@@ -47,7 +47,6 @@ before(async () => {
   S = await startServer({ ALLOW_SIGNUP: '1', DEFAULT_PLAN: 'growth', WA_GRAPH_URL: `http://localhost:${GS.address().port}`, WA_VERIFY_TOKEN: 'v',
     ANTHROPIC_API_KEY: 'chave-ia-teste', ANTHROPIC_BASE_URL: `http://localhost:${AS.address().port}`, AGENT_DELAY_MS: '0', AGENT_CATCHUP_GRACE_MS: '0' });
   own = client(S.base); await own.post('/api/auth/signup', { name: 'Dona', email: 'dona@a247.com', password: 'SenhaSegura123', companyName: 'Studio 24h (fictício)', remember: true });
-  assert.equal((await own.post('/modules/inbox/toggle', { enabled: true, withDependencies: true })).status, 200);
   assert.equal((await own.post('/inbox/channels', { name: 'Studio', phone_number_id: PHONE_ID, waba_id: WABA, access_token: TOKEN, app_secret: SECRET })).status, 200);
 });
 after(() => { S && S.stop(); GS && GS.close(); AS && AS.close(); });

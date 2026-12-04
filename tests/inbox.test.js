@@ -43,10 +43,9 @@ before(async () => {
   G = await fakeGraph();
   S = await startServer({ ALLOW_SIGNUP: '1', DEFAULT_PLAN: 'growth', WA_GRAPH_URL: `http://localhost:${G.address().port}`, WA_VERIFY_TOKEN: VERIFY });
   own = client(S.base); await signup(own, 'Dona', 'dona@ib.com', 'Empresa IB');
-  assert.equal((await own.post('/modules/inbox/toggle', { enabled: true, withDependencies: true })).status, 200);
+  assert.equal((await own.get('/inbox')).status, 200, 'Atendimento já vem ativo na empresa nova');
   rec = await invite('reception', 'rec@ib.com', 'Recepção');
   other = client(S.base); await signup(other, 'Outro', 'outro@ib.com', 'Outra IB');
-  await other.post('/modules/inbox/toggle', { enabled: true, withDependencies: true });
 });
 after(() => { S && S.stop(); G && G.close(); });
 
@@ -126,9 +125,12 @@ test('webhook: verificação, assinatura, recebimento, rodízio, cliente, respos
   assert.equal(sent.length, 1);
 });
 
-test('permissões: módulo desligado e perfil sem acesso', async () => {
+test('permissões: Atendimento sempre ativo e perfil sem acesso', async () => {
   const fin = await invite('finance', 'fin@ib.com', 'Financeiro');
   assert.equal((await fin.get('/inbox')).status, 403);
-  assert.equal((await own.post('/modules/inbox/toggle', { enabled: false })).status, 200);
-  assert.equal((await own.get('/inbox')).status, 403);
+  assert.equal((await own.post('/modules/inbox/toggle', { enabled: false })).status, 400, 'não dá para desligar');
+  assert.equal((await own.get('/inbox')).status, 200);
+  const m = (await own.get('/modules')).data.find(x => x.key === 'inbox');
+  assert.ok(m.alwaysOn && m.active, 'sempre ativo');
+  assert.equal(m.minPlan, 'BOUT START', 'incluído desde o Start');
 });

@@ -73,8 +73,7 @@ before(async () => {
     IG_ECHO_DELAY_MS: '0', WA_VERIFY_TOKEN: 'vtok', ANTHROPIC_API_KEY: 'chave-ia-teste', ANTHROPIC_BASE_URL: `http://localhost:${AS.address().port}`, AGENT_DELAY_MS: '0' }, oldDb);
   own = client(S.base); await own.post('/api/auth/signup', { name: 'Dona', email: 'dona@ig.com', password: 'SenhaSegura123', companyName: 'Studio IG', remember: true });
   other = client(S.base); await other.post('/api/auth/signup', { name: 'Outro', email: 'outro@ig.com', password: 'SenhaSegura123', companyName: 'Outra IG', remember: true });
-  for (const k of ['inbox', 'schedule']) assert.equal((await own.post(`/modules/${k}/toggle`, { enabled: true, withDependencies: true })).status, 200, k);
-  await other.post('/modules/inbox/toggle', { enabled: true, withDependencies: true });
+  for (const k of ['schedule']) assert.equal((await own.post(`/modules/${k}/toggle`, { enabled: true, withDependencies: true })).status, 200, k);
 });
 after(() => { S && S.stop(); GS && GS.close(); AS && AS.close(); });
 

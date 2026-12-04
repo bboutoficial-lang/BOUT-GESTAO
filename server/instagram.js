@@ -15,8 +15,8 @@ const IB = () => require('./inbox').internals;
 
 const VER = 'v21.0';
 const base = () => (process.env.PUBLIC_URL || '').replace(/\/$/, '');
-const appId = () => process.env.IG_APP_ID || process.env.META_APP_ID || '';
-const appSecret = () => process.env.IG_APP_SECRET || process.env.META_APP_SECRET || '';
+const appId = () => (process.env.IG_APP_ID || process.env.META_APP_ID || '').trim();
+const appSecret = () => (process.env.IG_APP_SECRET || process.env.META_APP_SECRET || '').trim(); // colado no painel com espaço ou quebra de linha
 const cfg = {
   configured: () => !!(appId() && appSecret() && process.env.IG_CONFIG_ID),
   graph: () => (process.env.IG_GRAPH_URL || 'https://graph.facebook.com').replace(/\/$/, ''),

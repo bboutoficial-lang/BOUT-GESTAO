@@ -146,7 +146,7 @@ test('onboarding recomenda e ativa só módulos prontos do plano', async () => {
   assert.equal(b.branding.presetKey, 'clinic-minimal');
   assert.equal(b.branding.colorMode, 'light');
   const active = b.modules.filter(m => m.active).map(m => m.key).sort();
-  assert.deepEqual(active, ['automations', 'dashboard', 'my_day', 'tasks'], 'Meu Dia trouxe Tarefas; Finance não foi ativado; Clientes ficou desligado; Automações sempre ligadas');
+  assert.deepEqual(active, ['automations', 'dashboard', 'inbox', 'my_day', 'tasks'], 'Meu Dia trouxe Tarefas; Finance não foi ativado; Clientes ficou desligado; Automações e Atendimento sempre ligados');
   assert.equal((await a.post('/onboarding/recommend', { segment: 'nao-existe' })).status, 400);
 });
 

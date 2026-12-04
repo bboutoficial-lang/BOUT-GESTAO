@@ -34,7 +34,6 @@ before(async () => {
   S = await startServer({ ALLOW_SIGNUP: '1', DEFAULT_PLAN: 'growth', META_APP_ID: '424242', META_APP_SECRET: APP_SECRET, WA_CONFIG_ID: '999000', WA_GRAPH_URL: url, IG_GRAPH_URL: `http://localhost:${GS.address().port}`, IG_CONFIG_ID: '777' });
   own = client(S.base); await signup(own, 'Dona', 'dona@walogin.com', 'Studio WA (fictício)');
   other = client(S.base); await signup(other, 'Outro', 'outro@walogin.com', 'Outra WA (fictícia)');
-  for (const c of [own, other]) assert.equal((await c.post('/modules/inbox/toggle', { enabled: true, withDependencies: true })).status, 200);
   const roles = (await own.get('/team')).data.roles, inv = await own.post('/invites', { email: 'rec@walogin.com', roleId: roles.find(r => r.key === 'reception').id });
   rec = client(S.base); await signup(rec, 'Recepção', 'rec@walogin.com', null, { invite: inv.data.link.split('#convite/')[1] });
 });

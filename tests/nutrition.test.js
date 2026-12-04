@@ -43,7 +43,7 @@ before(async () => {
   S = await startServer({ ALLOW_SIGNUP: '1', DEFAULT_PLAN: 'enterprise', WA_GRAPH_URL: `http://localhost:${GS.address().port}`, WA_VERIFY_TOKEN: 'v' });
   own = client(S.base);
   await signup(own, 'Dona Nutri', 'dona@nutri.com', 'Nutri Vida (fictícia)');
-  for (const m of ['health', 'finance', 'inbox']) assert.equal((await own.post(`/modules/${m}/toggle`, { enabled: true, withDependencies: true })).status, 200);
+  for (const m of ['health', 'finance']) assert.equal((await own.post(`/modules/${m}/toggle`, { enabled: true, withDependencies: true })).status, 200);
   rec = await invite('reception', 'rec@nutri.com', 'Recepção');
   nut = await invite('professional', 'nut@nutri.com', 'Nutri. Ana');
   other = client(S.base); await signup(other, 'Outra', 'outra@nutri.com', 'Outra Nutri (fictícia)');
