@@ -1,6 +1,7 @@
 // BOUT Academy: catálogo de cursos (BOUT e treinamentos internos), trilhas, aulas com vídeo incorporado, materiais,
 // progresso, histórico, favoritos e avaliações. #/academia-bout: a equipe BOUT mantém o catálogo da BOUT.
 import { get, post, put } from '../api.js';
+import { uploadVideo, mb } from '../video-upload.js';
 import { $, $$, esc, icon, empty, errorBox, skeleton, modal, toast, toastError, busy, opts, badge, fmtDateTime, confirmDialog } from '../ui.js';
 
 const readFile = f => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = rej; r.readAsDataURL(f); });
@@ -166,32 +167,16 @@ export default async function render({ root, query, app, route }) {
           <label class="field"><span>Duração (min)</span><input class="input num" type="number" name="duration_min" min="1" max="600" value="${l && l.duration_min ? l.duration_min : ''}"></label>
           <label class="field full"><span>Texto da aula (opcional)</span><textarea class="textarea" name="body" rows="6" maxlength="20000">${esc(l && l.body ? l.body : '')}</textarea></label></form>`,
         actions: '<button class="btn secondary" data-close>Voltar</button><button class="btn primary" data-ok>Salvar</button>' });
-      const ok = $('[data-ok]', m.el), mb = n => (n >= 1073741824 ? (n / 1073741824).toFixed(1).replace('.', ',') + ' GB' : Math.round(n / 1048576) + ' MB');
+      const ok = $('[data-ok]', m.el);
       get(`${base}/storage`).then(s => { $('#vQ', m.el).textContent = `Até ${s.max_label} por vídeo${s.free_label ? ` · espaço livre no servidor: ${s.free_label}` : ''}. O vídeo fica guardado no BOUT e só quem tem acesso ao curso assiste.`; }).catch(() => {});
       const vx = $('#vX', m.el); if (vx) vx.onclick = () => { videoId = null; $('#vN', m.el).textContent = 'Sem vídeo enviado'; vx.remove(); };
       // envio em partes de 4 MB; se a internet cair, pergunta ao servidor o que já chegou e continua dali
       $('#vF', m.el).onchange = async e => {
         const f = e.target.files[0]; if (!f) return;
-        const type = f.type || ({ mp4: 'video/mp4', webm: 'video/webm', mov: 'video/quicktime' })[(f.name.split('.').pop() || '').toLowerCase()] || '';
         uploading = true; busy(ok, true); $('#vP', m.el).style.display = ''; const bar = $('#vB', m.el), stx = $('#vS', m.el);
-        const show = (n, extra = '') => { bar.style.width = Math.round(n / f.size * 100) + '%'; stx.textContent = `Enviando ${Math.round(n / f.size * 100)}% (${mb(n)} de ${mb(f.size)})${extra}`; };
+        const show = (n, total, off) => { bar.style.width = Math.round(n / total * 100) + '%'; stx.textContent = `Enviando ${Math.round(n / total * 100)}% (${mb(n)} de ${mb(total)})${off ? ' · sem conexão, tentando de novo…' : ''}`; };
         try {
-          const v = await post(`${base}/videos`, { name: f.name.slice(0, 160), mime: type, size: f.size }); let at = 0, fails = 0; show(0);
-          while (at < f.size) {
-            try {
-              const r = await fetch(`/api/v1${base}/videos/${v.id}/chunk?offset=${at}`, { method: 'PUT', credentials: 'same-origin', headers: { 'content-type': 'application/octet-stream', 'x-bout-upload': '1' }, body: f.slice(at, at + v.chunk) });
-              const j = await r.json().catch(() => ({}));
-              if (r.status === 409 && typeof j.received === 'number') { at = j.received; continue; }
-              if (!r.ok) throw Object.assign(new Error(j.erro || 'Falha no envio'), { status: r.status });
-              at = j.received; fails = 0; show(at);
-            } catch (x) {
-              if (x.status) throw x;
-              if (++fails > 8) throw new Error('Sem conexão. Escolha o mesmo arquivo de novo mais tarde para enviar outra vez.');
-              show(at, ' · sem conexão, tentando de novo…'); await new Promise(r => setTimeout(r, 3000));
-              try { at = (await get(`${base}/videos/${v.id}`)).received; } catch (_) { /* tenta de novo */ }
-            }
-          }
-          videoId = v.id; $('#vN', m.el).textContent = `Vídeo enviado: ${f.name}`; stx.textContent = 'Vídeo enviado. Salve a aula para publicar.'; bar.style.width = '100%';
+          videoId = await uploadVideo(base, f, show); $('#vN', m.el).textContent = `Vídeo enviado: ${f.name}`; stx.textContent = 'Vídeo enviado. Salve a aula para publicar.'; bar.style.width = '100%';
           const vu = $('[name=video_url]', m.el); if (vu) vu.value = '';
         } catch (x) { toastError(x); stx.textContent = 'Envio interrompido: ' + x.message; }
         finally { uploading = false; busy(ok, false); e.target.value = ''; }

@@ -74,3 +74,19 @@ test('assistir: arquivo íntegro, avanço por Range, só quem tem acesso', async
   assert.equal((await stream(other, bv.id)).status, 200, 'vídeo do guia para qualquer cliente');
   assert.equal((await own.post('/academy/edit/courses/' + IC + '/lessons', { title: 'Aula com vídeo da BOUT', video_id: bv.id })).status, 400, 'empresa não usa vídeo de outro dono');
 });
+
+test('aula em vídeo de cada área: equipe BOUT envia, todos que abrem a área assistem', async () => {
+  const av = (await admin.post('/admin/academy/videos', { name: 'Financeiro.mp4', mime: 'video/mp4', size: 30 })).data;
+  assert.equal((await admin.put('/admin/academy/area-videos/financeiro', { video_id: av.id, title: 'Como usar o Financeiro' })).status, 409, 'envio não terminou');
+  await chunk(admin, '/admin/academy', av.id, 0, Buffer.alloc(30, 2));
+  assert.equal((await own.put('/admin/academy/area-videos/financeiro', { video_id: av.id, title: 'x' })).status, 403, 'só a equipe BOUT');
+  assert.equal((await admin.put('/admin/academy/area-videos/../x', { video_id: av.id, title: 'x' })).status === 200, false);
+  assert.equal((await admin.put('/admin/academy/area-videos/financeiro', { video_id: VID, title: 'Vídeo de empresa' })).status, 400, 'só vídeo da BOUT');
+  assert.equal((await admin.put('/admin/academy/area-videos/financeiro', { video_id: av.id, title: 'Como usar o Financeiro', duration_min: 6 })).status, 200);
+  const B = (await staff.get('/bootstrap')).data; assert.equal(B.areaVideos.financeiro.title, 'Como usar o Financeiro'); assert.equal(B.areaVideos.financeiro.duration_min, 6);
+  // quem não tem a BOUT Academy também assiste a aula da área (é ajuda de uso)
+  assert.equal((await stream(other, av.id)).status, 200);
+  assert.equal((await admin.put('/admin/academy/area-videos/financeiro', { video_id: null })).status, 200);
+  assert.equal((await staff.get('/bootstrap')).data.areaVideos.financeiro, undefined, 'tirado da área');
+  assert.equal((await stream(other, av.id)).status, 404, 'sem área e sem aula, cliente não abre');
+});

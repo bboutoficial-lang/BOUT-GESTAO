@@ -171,6 +171,7 @@ export function renderShell() {
         <button class="icon-btn mob-only" id="menuBtn" aria-label="Abrir menu">${icon('menu')}</button>
         <button class="icon-btn collapse-btn" id="colBtn" aria-label="${p.collapsed ? 'Expandir menu' : 'Recolher menu'}" title="Recolher menu">${icon('panel-left')}</button>
         <h1 id="pageTitle"></h1>
+        <button class="icon-btn" id="avBtn" hidden aria-label="Aula em vídeo desta área" title="Aula em vídeo desta área">${icon('video')}</button>
         ${partnerSvcs().length ? `<button class="icon-btn" id="ptnBtn" aria-label="${partnerSvcs().map(x => x[1]).join(' e ')}: reuniões e relatórios" title="${partnerSvcs().map(x => x[1]).join(' e ')}: reuniões e relatórios">${icon('briefcase')}</button>` : ''}
         ${routeOk(routeBy('academia')) || routeOk(routeBy('live')) ? `<button class="icon-btn" id="tvBtn" aria-label="BOUT TV: BOUT Academy e lives" title="BOUT TV: BOUT Academy e lives">${icon('monitor')}${b.liveNow ? '<span class="dot" title="Live acontecendo agora"></span>' : ''}</button>` : ''}
         <button class="search-btn" id="searchBtn" aria-label="Buscar (Ctrl+K)">${icon('search')}<span>Buscar ou ir para…</span><kbd>${/Mac|iPhone|iPad/.test(navigator.platform) ? '⌘' : 'Ctrl'} K</kbd></button>
@@ -196,6 +197,8 @@ export function renderShell() {
   </div>`;
 
   if (keepPage) { $('#page').replaceWith(keepPage); const r = routeBy(parseHash().path); if (r) $('#pageTitle').textContent = label(r); markActive(); }
+  $('#avBtn').onclick = () => openAreaVideo(parseHash().path);
+  areaBtn(parseHash().path);
   const shell = $('#shell');
   const closeMenu = () => shell.classList.remove('menu-open');
   $('#menuBtn').onclick = $('#menuTab').onclick = () => shell.classList.add('menu-open');
@@ -259,7 +262,7 @@ export async function route() {
     page.innerHTML = `<div class="page">${empty('lock', 'Página indisponível', r.module && S.boot.blocked ? 'O acesso está pausado até o pagamento da mensalidade em atraso.' : r.module && !moduleActive(r.module) ? 'Este módulo não está ativo na sua empresa.' : 'Você não tem permissão para acessar esta página.', `<a class="btn secondary" href="#/${defaultRoute()}">Voltar ao início</a>`)}</div>`;
     $('#pageTitle').textContent = label(r); markActive(); return;
   }
-  $('#pageTitle').textContent = label(r);
+  $('#pageTitle').textContent = label(r); areaBtn(path);
   document.title = `${label(r)} · ${(S.boot.branding && S.boot.branding.displayName) || S.boot.company.name}`;
   markActive();
   page.innerHTML = `<div class="page">${skeleton(5)}</div>`;
@@ -275,6 +278,45 @@ export async function route() {
     page.innerHTML = `<div class="page">${errorBox(e)}</div>`;
     page.querySelector('[data-retry]').onclick = route;
   }
+}
+
+/* ---------- aula em vídeo de cada área ---------- */
+// Quem usa a área vê o botão quando há vídeo; a equipe BOUT vê sempre, para enviar ou trocar o vídeo daquela área.
+const AREA_SKIP = ['onboarding', 'admin', 'academia-bout', 'live-bout', 'consultoria-bout', 'juridico-pro', 'contabil-pro'];
+function areaBtn(path) {
+  const b = $('#avBtn'); if (!b || !S.boot) return;
+  const has = !!(S.boot.areaVideos || {})[path], admin = !!S.boot.user.platformAdmin && !AREA_SKIP.includes(path) && !!routeBy(path);
+  b.hidden = !(has || admin);
+  b.classList.toggle('av-on', has);
+  b.title = has ? `Aula em vídeo: ${S.boot.areaVideos[path].title}` : 'Enviar a aula em vídeo desta área'; b.setAttribute('aria-label', b.title);
+}
+async function openAreaVideo(path) {
+  const r = routeBy(path); if (!r) return;
+  const cur = (S.boot.areaVideos || {})[path], admin = !!S.boot.user.platformAdmin, area = label(r);
+  const player = cur ? `<video controls playsinline autoplay preload="metadata" src="${esc(cur.url)}" style="width:100%;aspect-ratio:16/9;border-radius:12px;background:var(--muted);display:block"></video>
+    <p class="hint" style="margin-top:6px">${cur.duration_min ? cur.duration_min + ' min · ' : ''}Mais aulas na BOUT Academy.</p>` : '';
+  if (!admin) { modal({ title: cur.title, size: 'lg', body: player, actions: `${routeOk(routeBy('academia')) ? '<a class="btn secondary" href="#/academia" data-close>BOUT Academy</a>' : ''}<button class="btn primary" data-close>Fechar</button>` }); return; }
+  const { uploadVideo, mb, VIDEO_ACCEPT } = await import('./video-upload.js');
+  let vid = cur ? cur.video_id : null, busyUp = false;
+  const m = modal({ title: `Aula em vídeo · ${area}`, size: 'lg', body: `${player || `<p class="hint">Esta área ainda não tem aula em vídeo. O vídeo enviado aparece para todos os clientes que abrirem <b>${esc(area)}</b>.</p>`}
+      <form id="avF" class="form-grid" novalidate style="margin-top:12px"><label class="field full"><span>Título da aula *</span><input class="input" name="title" maxlength="160" value="${esc(cur ? cur.title : 'Como usar ' + area)}"></label>
+        <label class="field"><span>Duração (min)</span><input class="input num" type="number" name="duration_min" min="1" max="600" value="${cur && cur.duration_min ? cur.duration_min : ''}"></label>
+        <div class="field full"><span>Vídeo</span><div class="row" style="gap:8px;align-items:center;flex-wrap:wrap"><label class="btn secondary sm" style="cursor:pointer">${icon('upload')}${cur ? 'Trocar vídeo' : 'Enviar vídeo'}<input type="file" id="avFile" accept="${VIDEO_ACCEPT}" hidden></label><span class="hint" id="avN">${cur ? 'Vídeo atual mantido' : 'MP4, WebM ou MOV'}</span></div>
+          <div id="avP" style="margin-top:8px;display:none"><div style="height:8px;border-radius:99px;background:var(--muted);overflow:hidden"><i id="avB" style="display:block;height:100%;width:0;background:var(--primary)"></i></div><span class="hint" id="avS"></span></div></div></form>`,
+    actions: `${cur ? '<button class="btn ghost" data-rm>Tirar vídeo da área</button>' : ''}<button class="btn secondary" data-close>Fechar</button><button class="btn primary" data-ok>Salvar</button>` });
+  const ok = $('[data-ok]', m.el), done = () => { areaBtn(parseHash().path); };
+  $('#avFile', m.el).onchange = async e => {
+    const f = e.target.files[0]; if (!f) return; busyUp = true; ok.disabled = true; $('#avP', m.el).style.display = '';
+    try { vid = await uploadVideo('/admin/academy', f, (n, t, off) => { $('#avB', m.el).style.width = Math.round(n / t * 100) + '%'; $('#avS', m.el).textContent = `Enviando ${Math.round(n / t * 100)}% (${mb(n)} de ${mb(t)})${off ? ' · sem conexão, tentando de novo…' : ''}`; });
+      $('#avN', m.el).textContent = `Novo vídeo: ${f.name}`; $('#avS', m.el).textContent = 'Vídeo enviado. Salve para publicar nesta área.'; }
+    catch (x) { toastError(x); $('#avS', m.el).textContent = 'Envio interrompido: ' + x.message; }
+    finally { busyUp = false; ok.disabled = false; e.target.value = ''; }
+  };
+  ok.onclick = async () => { if (busyUp) return; if (!vid) return toastError({ message: 'Envie o vídeo da aula' });
+    const f = $('#avF', m.el);
+    try { await put(`/admin/academy/area-videos/${path}`, { video_id: vid, title: f.title.value, duration_min: f.duration_min.value || null });
+      const rows = (await get('/academy/area-videos')).rows; S.boot.areaVideos = rows; m.close(); toast(`Aula em vídeo publicada em ${area}`, { tone: 'success' }); done(); } catch (x) { toastError(x); } };
+  const rm = $('[data-rm]', m.el); if (rm) rm.onclick = async () => { try { await put(`/admin/academy/area-videos/${path}`, { video_id: null }); delete S.boot.areaVideos[path]; m.close(); toast('Vídeo retirado da área'); done(); } catch (x) { toastError(x); } };
 }
 
 /* ---------- popovers ---------- */

@@ -63,6 +63,10 @@ function refreshDone(ctx, courseId) {
   D.run('UPDATE aca_enrollments SET completed_at=? WHERE company_id=? AND user_id=? AND course_id=?', tot && done >= tot ? D.now() : null, ctx.company.id, ctx.user.id, courseId);
 }
 
+// aulas em vídeo por área (rota do app → vídeo); vai no /bootstrap para o botão do topo aparecer sem outra chamada
+const areaVideos = () => Object.fromEntries(D.all("SELECT a.area, a.title, a.duration_min, a.video_id, a.updated_at FROM aca_area_videos a JOIN aca_videos v ON v.id=a.video_id AND v.status='ready' AND v.archived_at IS NULL")
+  .map(a => [a.area, { title: a.title, duration_min: a.duration_min, video_id: a.video_id, url: `/api/v1/academy/videos/${a.video_id}/stream`, updated_at: a.updated_at }]));
+
 function summary(ctx) {
   const e = D.all('SELECT e.course_id, e.completed_at, e.last_at, c.title FROM aca_enrollments e JOIN aca_courses c ON c.id=e.course_id WHERE e.company_id=? AND e.user_id=? AND c.archived_at IS NULL ORDER BY e.last_at DESC', ctx.company.id, ctx.user.id);
   const cont = e.find(x => !x.completed_at);
@@ -134,9 +138,12 @@ function register(on) {
   });
   // Vídeo enviado: só quem pode assistir a uma aula que usa o vídeo (ou quem edita); aceita Range (avançar/voltar)
   on('GET', '/academy/videos/:id/stream', (ctx, req, P, res) => {
-    need(ctx, 'academy.view'); const v = D.get("SELECT * FROM aca_videos WHERE id=? AND status='ready' AND archived_at IS NULL", P.id); if (!v) fail(404, 'Vídeo não encontrado');
+    need(ctx); const v = D.get("SELECT * FROM aca_videos WHERE id=? AND status='ready' AND archived_at IS NULL", P.id); if (!v) fail(404, 'Vídeo não encontrado');
+    // aula em vídeo de uma área do sistema: qualquer pessoa logada assiste (é ajuda de uso, da BOUT)
+    const area = !v.owner_company_id && D.get('SELECT 1 FROM aca_area_videos WHERE video_id=?', v.id);
     const editor = (v.owner_company_id === ctx.company.id && can(ctx, 'academy.manage')) || (!v.owner_company_id && ctx.user.is_platform_admin);
-    if (!editor) {
+    if (!editor && !area) {
+      need(ctx, 'academy.view');
       const ok = D.all('SELECT course_id FROM aca_lessons WHERE video_id=? AND archived_at IS NULL', v.id).some(l => { const c = D.get('SELECT * FROM aca_courses WHERE id=?', l.course_id), a = access(ctx, c); return a && !a.locked; });
       if (!ok) fail(404, 'Vídeo não encontrado');
     }
@@ -148,6 +155,20 @@ function register(on) {
       if (start > end || start >= size) { res.writeHead(416, { ...base, 'content-range': `bytes */${size}` }); return res.end(); }
       res.writeHead(206, { ...base, 'content-range': `bytes ${start}-${end}/${size}`, 'content-length': end - start + 1 }); fs.createReadStream(file, { start, end }).pipe(res);
     } else { res.writeHead(200, { ...base, 'content-length': size }); fs.createReadStream(file).pipe(res); }
+  });
+  /* ----- aula em vídeo de cada área do sistema ----- */
+  on('GET', '/academy/area-videos', ctx => { need(ctx); return { rows: areaVideos() }; });
+  on('PUT', '/admin/academy/area-videos/:area', async (ctx, req, P) => {
+    if (!ctx.user.is_platform_admin) fail(403, 'Área exclusiva da equipe BOUT');
+    const area = String(P.area || ''); if (!/^[a-z0-9-]{2,40}$/.test(area)) fail(400, 'Área inválida');
+    const b = await readJson(req), t = D.now();
+    if (!b.video_id) { D.run('DELETE FROM aca_area_videos WHERE area=?', area); LOG(ctx, req, 'remove', 'academy_area_video', area); return { ok: true }; }
+    const v = D.get('SELECT * FROM aca_videos WHERE id=? AND owner_company_id IS NULL AND archived_at IS NULL', b.video_id); if (!v) fail(400, 'Vídeo enviado não encontrado'); if (v.status !== 'ready') fail(409, 'O envio do vídeo ainda não terminou');
+    const title = V.str(b.title, { name: 'Título da aula', min: 2, max: 160, required: true });
+    const dur = b.duration_min === undefined || b.duration_min === null || b.duration_min === '' ? null : Number(b.duration_min); if (dur !== null && (!Number.isInteger(dur) || dur < 1 || dur > 600)) fail(400, 'Duração inválida (1 a 600 minutos)');
+    D.run('INSERT INTO aca_area_videos (area, video_id, title, duration_min, updated_by, updated_at) VALUES (?,?,?,?,?,?) ON CONFLICT(area) DO UPDATE SET video_id=excluded.video_id, title=excluded.title, duration_min=excluded.duration_min, updated_by=excluded.updated_by, updated_at=excluded.updated_at',
+      area, v.id, title, dur, ctx.user.id, t);
+    LOG(ctx, req, 'update', 'academy_area_video', area, { video: v.id, titulo: title }); return { ok: true };
   });
   on('GET', '/academy/history', ctx => {
     need(ctx, 'academy.view');
@@ -296,4 +317,4 @@ function register(on) {
   });
 }
 
-module.exports = { register, summary, CATEGORIES };
+module.exports = { register, summary, CATEGORIES, areaVideos };

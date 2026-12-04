@@ -44,6 +44,7 @@ function overdueNotifications(ctx) {
 on('GET', '/bootstrap', ctx => {
   const base = { user: { ...auth.pubUser(ctx.user), legalPro: require('./legal').isPro(ctx.user.id), accountingPro: require('./accounting').isPro(ctx.user.id), agendaPro: require('./agendas').isPro(ctx.user.id) }, companies: auth.userCompanies(ctx.user.id), canCreateCompany: process.env.ALLOW_SIGNUP === '1' || !!ctx.user.is_platform_admin };
   if (ctx.company && can(ctx, 'live.view')) base.liveNow = require('./live').liveNow(ctx.company.id);
+  base.areaVideos = require('./academy').areaVideos();   // aula em vídeo de cada área (botão no topo)
   if (!ctx.company) return base;
   if (can(ctx, 'tasks.view')) overdueNotifications(ctx);
   if (can(ctx, 'my_day.view')) dueReminders(ctx);

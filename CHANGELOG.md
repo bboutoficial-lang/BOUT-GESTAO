@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.57.0] · 04/12/2026 · Aula em vídeo em cada área
+### Adicionado
+- **Botão "Aula em vídeo" no topo de cada área** do sistema (Clínica, Barbearia, Pet, Financeiro, Agenda…). A equipe BOUT vê o botão em todas as áreas e envia (ou troca, ou retira) o vídeo ali mesmo, com título e duração; o envio é em partes, com barra de progresso, e continua se a internet cair. Quem abre a área vê o botão destacado e assiste na hora, no computador ou no celular, mesmo sem a BOUT Academy contratada.
+### Técnico
+- Migration `060_area_videos`: `aca_area_videos` (área = rota do app → vídeo da BOUT). Rotas `GET /academy/area-videos` e `PUT /admin/academy/area-videos/:area`; `/bootstrap` traz `areaVideos`. Envio de vídeo compartilhado em `public/js/video-upload.js` (aulas da Academy e áreas). Teste em `tests/academy-videos.test.js`.
 ## [0.56.0] · 04/12/2026 · BOUT Academy: vídeos enviados e guias por profissão
 ### Alterado
 - A aba **Cursos** passou a se chamar **BOUT Academy** (menu, botão do topo, painel BOUT, widget do Início e avisos). Dentro dela, a aba de cursos virou **Catálogo**.

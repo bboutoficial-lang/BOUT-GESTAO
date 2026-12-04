@@ -443,3 +443,6 @@ Usa as mesmas tabelas: `cm_channels` (`ext_user_id` = selling_partner_id), `cm_o
 - `aca_videos`: vídeo enviado (dono: empresa ou BOUT), nome, tipo (mp4/webm/mov), tamanho, bytes recebidos, status uploading/ready. Arquivo em `DATA_DIR/academy-videos/<id>.bin`.
 - `aca_lessons.video_id`: aula com vídeo enviado (alternativa ao link do YouTube/Vimeo).
 - `aca_courses`: + `guide_key` (único), `guide_version`, `profile_key` (cursos-guia da BOUT por profissão).
+
+## Aula em vídeo por área (v0.57.0, migration 060)
+- `aca_area_videos`: `area` (rota do app, ex.: saude, financeiro) → `video_id` (vídeo da BOUT em `aca_videos`), título, duração, quem atualizou.
