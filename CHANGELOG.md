@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.67.2] · 04/12/2026 · Correção no menu
+### Corrigido
+- "Organizar menu" aparecia marcado como item ativo nas telas comuns.
 ## [0.67.1] · 04/12/2026 · Ordem do menu e correção
 ### Alterado
 - **Menu**: Configurações e Painel BOUT ficam logo acima de "Organizar menu".

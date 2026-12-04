@@ -236,7 +236,7 @@ const initials = n => String(n || '?').split(/\s+/).filter(Boolean).slice(0, 2).
 function markActive() {
   const { path } = parseHash();
   const hub = (routeBy(path) || {}).hub;
-  $$('.nav-item').forEach(a => a.classList.toggle('on', a.dataset.path === path || a.dataset.path === hub));
+  $$('.nav-item').forEach(a => a.classList.toggle('on', a.dataset.path === path || (!!hub && a.dataset.path === hub)));
   $$('.tabbar [data-tab]').forEach(a => a.classList.toggle('on', a.dataset.tab === path));
 }
 
