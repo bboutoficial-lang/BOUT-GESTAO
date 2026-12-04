@@ -39,7 +39,7 @@ export default async function render({ root }) {
       <div style="padding:clamp(20px,4vw,40px)"><div class="hint" style="text-transform:uppercase;letter-spacing:.12em;font-weight:700">Nossa história</div>
         <h3 style="font-size:clamp(30px,4.4vw,52px);line-height:1;letter-spacing:-.05em;margin:14px 0">Do comércio<br>à gestão.</h3>
         <p style="color:var(--muted-foreground);max-width:560px;margin:0">A BOUT começou vendendo roupas. Hoje, levamos a experiência do balcão, do e-commerce e do atendimento a clientes para a consultoria, o marketing e o desenvolvimento de sistemas.</p></div>
-      <div style="background:var(--primary);display:grid;place-items:center;min-height:200px"><img src="/img/bout-simbolo.webp" alt="Símbolo da BOUT" style="width:100%;max-width:320px;height:auto"></div>
+      <div style="min-height:200px;max-height:340px;overflow:hidden"><img src="/img/bout-simbolo.webp" alt="Símbolo da BOUT" style="display:block;width:100%;height:100%;object-fit:cover"></div>
     </section>
     <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));margin-bottom:16px">
       ${HISTORY.map(([t, p]) => `<section class="card"><b style="font-size:15px">${esc(t)}</b><p class="hint" style="font-size:13.5px;margin:6px 0 0">${esc(p)}</p></section>`).join('')}
