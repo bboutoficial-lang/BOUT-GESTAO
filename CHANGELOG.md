@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.51.0] · 03/12/2026 · Perfil Psicólogo
+### Adicionado
+- **Perfil Psicólogo (v2)**: solo ou equipe no primeiro acesso; abre no Painel Hoje do BOUT Health com sessões de hoje (com a presença), retornos dos próximos 7 dias, honorários vencidos (só para o financeiro) e evolução pendente (só para quem tem prontuário). Cada pendência abre o registro.
+- **Indicador "Faltas ÷ sessões previstas"** (mês até hoje no painel; período e unidade na janela do indicador) com a lista das faltas de origem; sem sessão prevista aparece "sem base no período".
+- **Valor por sessão e responsável financeiro** na ficha do paciente (nome, CPF/CNPJ, telefone, e-mail).
+- **Honorários** (aba nova): lançar os honorários de uma sessão já registrada pela recepção (uma vez só), confirmar recebimento, **relatório CSV** com vencimento, pagamento, paciente, responsável e valor (sem conteúdo clínico) e **recibo em PDF** emitido só depois do pagamento confirmado, em nome do responsável financeiro.
+- **Anotação restrita**: registro que só quem escreveu lê (fica fora da visão geral do prontuário, da exportação de outros usuários, do PDF de outros usuários, dos anexos, da cobrança, do recibo e dos lembretes).
+- **PDF das sessões** com prévia antes de emitir: intervalo, número de sessões, páginas, primeira e última linha de cada sessão e avisos de texto (caracteres que a fonte não tem, palavras longas). PDF com acentos e "Página N de M".
+### Técnico
+- `server/pdf.js`: gerador de PDF sem dependências (Courier, WinAnsi, paginação) e leitura do texto para conferência. `sendFile` em `server/http.js` e `download()` em `public/js/api.js` para arquivos.
+- Migration `054_health_psych`: `hlt_patients` + `session_price_cents`, `payer_name`, `payer_document`, `payer_phone`, `payer_email`; `hlt_records.private`. Rotas `GET /health/absence`, `GET /health/fees`, `GET /health/fees/export`, `GET /health/fees/:id/receipt`, `POST /health/sessions/:id/charge`, `GET /health/patients/:id/records/pdf`. Testes em `tests/psych.test.js`.
 ## [0.50.0] · 03/12/2026 · Perfil Fisioterapeuta
 ### Adicionado
 - **Perfil Fisioterapeuta (v2)**: abre no novo **Painel Hoje** do BOUT Health (Clínica › Hoje) com próximas sessões, evolução pendente (só para quem tem acesso clínico) e reavaliações vencidas.

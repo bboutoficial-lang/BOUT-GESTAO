@@ -165,15 +165,15 @@ function register(on) {
     const anamneses = D.all('SELECT * FROM hlt_anamneses WHERE company_id=? AND patient_id=? ORDER BY created_at DESC', cid, p.id)
       .map(a => ({ id: a.id, template_name: a.template_name, version: a.version, source: a.source, created_at: a.created_at, filled_by: uname(a.filled_by), content: dec(a.content_enc, 'anamnesis:' + a.id) }));
     const records = D.all(`SELECT x.*, r.name AS professional FROM hlt_records x LEFT JOIN hlt_professionals h ON h.id=x.professional_id LEFT JOIN sch_resources r ON r.id=h.resource_id
-        WHERE x.company_id=? AND x.patient_id=? AND x.archived_at IS NULL AND (x.status='signed' OR x.created_by=?) ORDER BY x.date DESC, COALESCE(x.seq, 0) DESC, x.created_at DESC`, cid, p.id, ctx.user.id)
+        WHERE x.company_id=? AND x.patient_id=? AND x.archived_at IS NULL AND (x.status='signed' OR x.created_by=?) AND (x.private=0 OR x.created_by=?) ORDER BY x.date DESC, COALESCE(x.seq, 0) DESC, x.created_at DESC`, cid, p.id, ctx.user.id, ctx.user.id)
       .map(x => ({ id: x.id, date: x.date, status: x.status, session_id: x.session_id, professional: x.professional, author: uname(x.created_by), mine: x.created_by === ctx.user.id,
-        kind: x.kind, origin: x.origin, seq: x.seq, package_id: x.package_id, updated_at: x.updated_at,
+        kind: x.kind, origin: x.origin, seq: x.seq, package_id: x.package_id, updated_at: x.updated_at, private: !!x.private,
         signer_name: x.signer_name, signer_council: x.signer_council, signed_at: x.signed_at, content: dec(x.content_enc, 'record:' + x.id),
         intact: null,
         addenda: D.all('SELECT * FROM hlt_record_addenda WHERE company_id=? AND record_id=? ORDER BY created_at', cid, x.id).map(a => ({ id: a.id, signer_name: a.signer_name, created_at: a.created_at, text: (dec(a.content_enc, 'addendum:' + a.id) || {}).text })) }));
     // integridade: o conteúdo assinado precisa bater com o hash gravado na assinatura
     for (const r of records) if (r.status === 'signed') { const row = D.get('SELECT content_hash, patient_id, date FROM hlt_records WHERE id=?', r.id); r.intact = row.content_hash === recordHash(row, r.content); }
-    const photos = D.all('SELECT id, record_id, kind, caption_enc, taken_on, created_by, created_at FROM hlt_clinical_photos WHERE company_id=? AND patient_id=? AND archived_at IS NULL ORDER BY taken_on DESC, created_at DESC', cid, p.id)
+    const photos = D.all('SELECT id, record_id, kind, caption_enc, taken_on, created_by, created_at FROM hlt_clinical_photos WHERE company_id=? AND patient_id=? AND archived_at IS NULL AND (record_id IS NULL OR record_id NOT IN (SELECT id FROM hlt_records WHERE private=1 AND created_by<>?)) ORDER BY taken_on DESC, created_at DESC', cid, p.id, ctx.user.id)
       .map(f => ({ id: f.id, record_id: f.record_id, kind: f.kind, taken_on: f.taken_on, caption: f.caption_enc ? (dec(f.caption_enc, 'photo_caption:' + f.id) || {}).text : null, mine: f.created_by === ctx.user.id }));
     const sessions = D.all(`SELECT s.id, s.date, r.name AS professional FROM hlt_sessions s JOIN hlt_professionals h ON h.id=s.professional_id JOIN sch_resources r ON r.id=h.resource_id
         WHERE s.company_id=? AND s.patient_id=? AND s.status='attended' AND s.canceled_at IS NULL AND NOT EXISTS (SELECT 1 FROM hlt_records x WHERE x.session_id=s.id AND x.archived_at IS NULL) ORDER BY s.date DESC LIMIT 30`, cid, p.id);
@@ -251,7 +251,7 @@ function register(on) {
     const id = D.uuid(), t = D.now(), r = { id, patient_id: p.id, date, professional_id: prof };
     D.tx(() => {
       const seq = (D.get('SELECT max(seq) s FROM hlt_records WHERE patient_id=?', p.id).s || 0) + 1;
-      try { D.run('INSERT INTO hlt_records (id, company_id, patient_id, professional_id, session_id, date, content_enc, created_by, created_at, updated_at, kind, seq, package_id) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)', id, cid, p.id, prof, session ? session.id : null, date, enc(content, 'record:' + id), ctx.user.id, t, t, kind, seq, pkg ? pkg.id : null); }
+      try { D.run('INSERT INTO hlt_records (id, company_id, patient_id, professional_id, session_id, date, content_enc, created_by, created_at, updated_at, kind, seq, package_id, private) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)', id, cid, p.id, prof, session ? session.id : null, date, enc(content, 'record:' + id), ctx.user.id, t, t, kind, seq, pkg ? pkg.id : null, b.private ? 1 : 0); }
       catch (e) { if (/UNIQUE/.test(e.message)) fail(409, 'Esta sessão já tem registro de atendimento'); throw e; }
       if (b.sign) sign(ctx, r, content);
       if (pkg && kind !== 'evolution' && pkg.reeval_every_days) D.run('UPDATE hlt_packages SET reeval_due=? WHERE id=?', new Date(Date.parse(date + 'T00:00:00Z') + pkg.reeval_every_days * 864e5).toISOString().slice(0, 10), pkg.id);
@@ -271,7 +271,8 @@ function register(on) {
   });
   on('POST', '/health/records/:id/addenda', async (ctx, req, P) => {
     need(ctx, 'health.clinical'); const x = D.get('SELECT * FROM hlt_records WHERE id=? AND company_id=? AND archived_at IS NULL', P.id, ctx.company.id); if (!x) fail(404, 'Registro não encontrado');
-    chartAccess(ctx, x.patient_id); if (x.status !== 'signed') fail(409, 'Rascunhos são editados diretamente');
+    chartAccess(ctx, x.patient_id); if (x.private && x.created_by !== ctx.user.id) fail(404, 'Registro não encontrado');
+    if (x.status !== 'signed') fail(409, 'Rascunhos são editados diretamente');
     const text = V.str((await readJson(req)).text, { name: 'Adendo', required: true, max: 4000 }), id = D.uuid(), me = D.get('SELECT name FROM users WHERE id=?', ctx.user.id);
     D.run('INSERT INTO hlt_record_addenda (id, company_id, record_id, content_enc, content_hash, signer_name, created_by, created_at) VALUES (?,?,?,?,?,?,?,?)', id, ctx.company.id, x.id, enc({ text }, 'addendum:' + id), sha(x.id + '|' + text), me.name, ctx.user.id, D.now());
     LOG(ctx, req, 'create', 'clinical_addendum', id, { registro: x.id }); return { id };
@@ -293,7 +294,7 @@ function register(on) {
   // adendos e anexos (lista e contagem). O manifesto traz as contagens para conferir antes de migrar.
   on('GET', '/health/patients/:id/records/export', (ctx, req, P) => {
     const p = chartAccess(ctx, P.id), cid = ctx.company.id, uname = id => (D.get('SELECT name FROM users WHERE id=?', id) || {}).name || null;
-    const records = D.all("SELECT * FROM hlt_records WHERE company_id=? AND patient_id=? AND archived_at IS NULL AND status='signed' ORDER BY date, COALESCE(seq, 0), created_at", cid, p.id).map(x => ({
+    const records = D.all("SELECT * FROM hlt_records WHERE company_id=? AND patient_id=? AND archived_at IS NULL AND status='signed' AND (private=0 OR created_by=?) ORDER BY date, COALESCE(seq, 0), created_at", cid, p.id, ctx.user.id).map(x => ({
       id: x.id, seq: x.seq, date: x.date, kind: x.kind, origin: x.origin, external_ref: x.external_ref, author: x.origin === 'import' ? x.signer_name : uname(x.created_by), signer_name: x.signer_name, signer_council: x.signer_council,
       signed_at: x.signed_at, session_id: x.session_id, package_id: x.package_id, content: dec(x.content_enc, 'record:' + x.id),
       addenda: D.all('SELECT id, signer_name, created_at, content_enc FROM hlt_record_addenda WHERE record_id=? ORDER BY created_at', x.id).map(a => ({ id: a.id, signer_name: a.signer_name, created_at: a.created_at, text: (dec(a.content_enc, 'addendum:' + a.id) || {}).text })),
@@ -349,7 +350,44 @@ function register(on) {
   });
   on('GET', '/health/photos/:id', (ctx, req, P) => {
     need(ctx, 'health.clinical'); const f = D.get('SELECT * FROM hlt_clinical_photos WHERE id=? AND company_id=? AND archived_at IS NULL', P.id, ctx.company.id); if (!f) fail(404, 'Foto não encontrada');
-    chartAccess(ctx, f.patient_id); LOG(ctx, req, 'view', 'clinical_photo', f.id); return { photo: dec(f.photo_enc, 'photo:' + f.id) };
+    chartAccess(ctx, f.patient_id);
+    if (f.record_id && D.get('SELECT 1 FROM hlt_records WHERE id=? AND private=1 AND created_by<>?', f.record_id, ctx.user.id)) fail(404, 'Foto não encontrada');
+    LOG(ctx, req, 'view', 'clinical_photo', f.id); return { photo: dec(f.photo_enc, 'photo:' + f.id) };
+  });
+
+  /* ----- PDF das sessões: prévia (intervalo, nº de sessões, páginas, avisos) e emissão ----- */
+  // Só registros assinados no intervalo; anotações restritas só entram para quem as escreveu. Cada sessão começa com
+  // um cabeçalho próprio; a prévia mostra a primeira e a última linha de cada uma para conferir antes de emitir.
+  on('GET', '/health/patients/:id/records/pdf', (ctx, req, P, res) => {
+    const p = chartAccess(ctx, P.id), cid = ctx.company.id, q = new URL(req.url, 'http://x').searchParams;
+    const to = V.date(q.get('to'), 'Até') || today(), from = V.date(q.get('from'), 'De') || '2000-01-01';
+    if (from > to) fail(400, 'Intervalo inválido');
+    const rows = D.all(`SELECT x.*, r.name AS professional FROM hlt_records x LEFT JOIN hlt_professionals h ON h.id=x.professional_id LEFT JOIN sch_resources r ON r.id=h.resource_id
+      WHERE x.company_id=? AND x.patient_id=? AND x.archived_at IS NULL AND x.status='signed' AND (x.private=0 OR x.created_by=?) AND x.date BETWEEN ? AND ? ORDER BY x.date, COALESCE(x.seq, 0), x.created_at`, cid, p.id, ctx.user.id, from, to);
+    if (!rows.length) fail(404, 'Nenhuma sessão assinada neste intervalo');
+    const PDF = require('./pdf'), br = d => d.split('-').reverse().join('/'), KIND = { evaluation: 'Avaliação', evolution: 'Evolução', reevaluation: 'Reavaliação' };
+    const blocks = [{ text: companyName(cid), bold: true }, { text: `Registros de atendimento · ${p.name}` }, { text: `Intervalo: ${br(from === '2000-01-01' ? rows[0].date : from)} a ${br(to)} · ${rows.length} sessão(ões)` },
+      { text: 'Documento confidencial: dados de saúde protegidos pela LGPD (Lei 13.709/2018).' }];
+    const items = [];
+    rows.forEach((x, i) => {
+      const c = dec(x.content_enc, 'record:' + x.id) || {}, head = blocks.length, texts = [];
+      blocks.push({ text: `Sessão ${i + 1} de ${rows.length} · ${br(x.date)} · ${KIND[x.kind] || 'Evolução'}${x.private ? ' · anotação restrita' : ''}`, bold: true, gap: true });
+      for (const [k, n] of FIELDS) if (c[k]) { blocks.push({ text: n, bold: true }); texts.push(blocks.length); blocks.push({ text: c[k], indent: 2 }); }
+      blocks.push({ text: `Assinado por ${x.signer_name}${x.signer_council ? ' (' + x.signer_council + ')' : ''} em ${x.signed_at.slice(0, 16).replace('T', ' ')}` });
+      for (const a of D.all('SELECT * FROM hlt_record_addenda WHERE record_id=? ORDER BY created_at', x.id)) blocks.push({ text: `Adendo · ${a.signer_name} · ${a.created_at.slice(0, 16).replace('T', ' ')}: ${(dec(a.content_enc, 'addendum:' + a.id) || {}).text || ''}`, indent: 2 });
+      items.push({ date: x.date, head, texts });
+    });
+    const prep = PDF.prepare(blocks);
+    // linha inicial de cada bloco no documento → primeira e última linha do texto de cada sessão, e a página em que começa
+    let li = 0; const at = [], len = []; blocks.forEach((b, bi) => { li += b.gap ? 1 : 0; at[bi] = li; len[bi] = PDF.wrap(b.text, b.indent || 0).lines.length; li += len[bi]; });
+    const line = n => prep.lines[n].text.trim();
+    const preview = { from: from === '2000-01-01' ? rows[0].date : from, to, sessions: rows.length, pages: prep.pages, lines: prep.lines_count, warnings: prep.warnings,
+      items: items.map((it, n) => { const f = it.texts[0], z = it.texts[it.texts.length - 1];
+        return { n: n + 1, date: it.date, page: Math.floor(at[it.head] / prep.per_page) + 1, lines: len.slice(it.head, (items[n + 1] ? items[n + 1].head : blocks.length)).reduce((a, b) => a + b, 0),
+          first: f === undefined ? '' : line(at[f]), last: z === undefined ? '' : line(at[z] + len[z] - 1) }; }) };
+    if (q.get('preview') === '1') return preview;
+    LOG(ctx, req, 'clinical_pdf', 'clinical_chart', p.id, { sessoes: rows.length, de: preview.from, ate: to, paginas: prep.pages });
+    require('./http').sendFile(res, PDF.render(prep, { title: `Registros · ${p.name}`, footer: `${p.name} · ${br(preview.from)} a ${br(to)}` }), 'application/pdf', `sessoes-${p.name}-${preview.from}-a-${to}.pdf`);
   });
   on('POST', '/health/photos/:id/archive', (ctx, req, P) => {
     need(ctx, 'health.clinical'); const f = D.get('SELECT * FROM hlt_clinical_photos WHERE id=? AND company_id=? AND archived_at IS NULL', P.id, ctx.company.id); if (!f) fail(404, 'Foto não encontrada');

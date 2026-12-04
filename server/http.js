@@ -19,6 +19,15 @@ function send(res, status, body, headers = {}) {
   res.end(typeof body === 'string' ? body : JSON.stringify(body));
 }
 
+// Arquivo para baixar (PDF, CSV): nome sem acentos no cabeçalho e o nome completo codificado (RFC 5987)
+function sendFile(res, buf, type, filename) {
+  if (res.headersSent) return;
+  const ascii = filename.normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^A-Za-z0-9._-]+/g, '-');
+  res.writeHead(200, { ...SECURITY_HEADERS, 'content-type': type, 'cache-control': 'no-store', 'content-length': buf.length,
+    'content-disposition': `attachment; filename="${ascii}"; filename*=UTF-8''${encodeURIComponent(filename)}` });
+  res.end(buf);
+}
+
 function readBody(req, limit = 1.5e6) {
   return new Promise((resolve, reject) => {
     let size = 0; const chunks = [];
@@ -82,4 +91,4 @@ const V = {
   },
 };
 
-module.exports = { HttpError, fail, send, readBody, readJson, cookies, ipOf, rateLimit, V, SECURITY_HEADERS };
+module.exports = { HttpError, fail, send, sendFile, readBody, readJson, cookies, ipOf, rateLimit, V, SECURITY_HEADERS };

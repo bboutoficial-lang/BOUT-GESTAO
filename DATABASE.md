@@ -411,3 +411,8 @@ Usa as mesmas tabelas: `cm_channels` (`ext_user_id` = selling_partner_id), `cm_o
 - `hlt_packages` (plano de sessões): + `goal_enc` (objetivo funcional criptografado, contexto `goal:<id>`), `reeval_due` (próxima reavaliação), `reeval_every_days` (7 a 365).
 - `hlt_records`: + `kind` (evaluation, evolution, reevaluation), `origin` (manual, import), `external_ref` (referência do sistema de origem; única por paciente), `seq` (ordem por paciente), `package_id` (plano).
 - Parcelas do pacote: um `fin_entries` por parcela ("Pacote X · Paciente · 1/3"); `hlt_packages.fin_entry_id` aponta para a 1ª.
+
+## Perfil Psicólogo (v0.51.0, migration 054)
+- `hlt_patients`: + `session_price_cents` (valor por sessão quando o agendamento não tem valor), `payer_name`, `payer_document` (só dígitos, CPF ou CNPJ), `payer_phone`, `payer_email` (responsável financeiro: recebe o recibo).
+- `hlt_records`: + `private` (1 = anotação restrita: só `created_by` lê, inclusive fotos ligadas ao registro).
+- Honorários são `fin_entries` (document 'Health' ou 'Pacote') ligados ao paciente pelo cliente; `hlt_sessions.fin_entry_id` marca a sessão já cobrada.

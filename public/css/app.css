@@ -112,6 +112,8 @@ table.t{width:100%;border-collapse:collapse;font-size:13.5px}
 .t tbody tr{transition:background .12s}
 .t tbody tr.click{cursor:pointer}
 .t tbody tr.click:hover{background:var(--muted)}
+.card.kpi.click{cursor:pointer}
+.card.kpi.click:hover,.card.kpi.click:focus-visible{border-color:var(--primary)}
 .t .r{text-align:right}
 .t td.sub{color:var(--muted-foreground);font-size:12.5px}
 .pager{display:flex;align-items:center;justify-content:flex-end;gap:10px;margin-top:12px;font-size:13px;color:var(--muted-foreground)}

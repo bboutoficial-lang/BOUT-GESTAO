@@ -277,7 +277,9 @@ const PROFILE_SETUP = {
   // v2 (perfil Fisioterapeuta): plano de sessões com objetivo funcional e reavaliação; abre no painel Hoje do Health
   fisioterapia: { version: 2, name: 'Fisioterapeuta', labels: { customers: 'Pacientes' }, home: 'saude?aba=hoje', home_module: 'health', income: ['Sessões', 'Pacotes de sessões'] },
   odontologia: { labels: { customers: 'Pacientes' }, income: ['Consultas', 'Tratamentos'] },
-  psicologia: { labels: { customers: 'Pacientes' }, income: ['Sessões'] },
+  // v2 (perfil Psicólogo): série semanal na agenda, presença, honorários com recibo ao responsável financeiro e
+  // anotação restrita; abre no painel Hoje do Health com o indicador de faltas
+  psicologia: { version: 2, name: 'Psicólogo', labels: { customers: 'Pacientes' }, home: 'saude?aba=hoje', home_module: 'health', income: ['Sessões', 'Honorários'] },
   nutricao: { labels: { customers: 'Pacientes' }, income: ['Consultas'] },
   // v2 (perfil Esteticista): avaliações, pacotes e agenda de salas no BOUT Estética; abre no painel Hoje
   estetica: { version: 2, name: 'Esteticista', modules: ['schedule', 'aesthetics', 'finance', 'inbox'], home: 'estetica?aba=hoje', home_module: 'aesthetics', income: ['Procedimentos', 'Pacotes de sessões'] },

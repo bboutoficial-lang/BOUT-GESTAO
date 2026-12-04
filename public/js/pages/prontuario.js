@@ -1,7 +1,7 @@
 // BOUT Health · Prontuário do paciente: consentimento (LGPD), anamneses por especialidade (no atendimento ou por link),
 // histórico de atendimento com evolução assinada, adendos, fotos antes/depois e impressão. Modelos de anamnese editáveis.
 // O conteúdo clínico vem criptografado do banco e só é aberto no servidor para quem tem permissão; cada acesso é auditado.
-import { get, post, put } from '../api.js';
+import { get, post, put, download } from '../api.js';
 import { $, $$, esc, icon, errorBox, skeleton, drawer, modal, toast, toastError, busy, opts, badge, fmtDateFull, fmtDateTime, localToday, confirmDialog } from '../ui.js';
 
 const SRC = { professional: 'Preenchida no atendimento', link: 'Respondida pelo paciente (link)' };
@@ -114,7 +114,7 @@ export async function openChart(app, patientId, onChange) {
       <div class="row" style="gap:6px;flex-wrap:wrap">
         <button class="btn primary sm" id="aRec">${icon('plus')}Registrar atendimento</button><button class="btn secondary sm" id="aAn">${icon('file-text')}Preencher anamnese</button>
         <button class="btn secondary sm" id="aLk">${icon('link')}Anamnese por link</button><button class="btn secondary sm" id="aPh">${icon('upload')}Adicionar foto</button><button class="btn secondary sm" id="aPr">${icon('file-text')}Imprimir</button>
-        <button class="btn secondary sm" id="aEx">${icon('download')}Exportar evolução</button><button class="btn secondary sm" id="aIm">${icon('upload')}Importar histórico</button></div>
+        <button class="btn secondary sm" id="aPdf">${icon('file-text')}PDF das sessões</button><button class="btn secondary sm" id="aEx">${icon('download')}Exportar evolução</button><button class="btn secondary sm" id="aIm">${icon('upload')}Importar histórico</button></div>
       ${C.plans.length ? `<section class="card"><div class="card-h"><h3>Plano de sessões</h3></div>${C.plans.map(k => `<div class="hc-rec">
           <div class="row" style="gap:8px;flex-wrap:wrap"><b>${esc(k.name)}</b>${k.status === 'finished' ? badge('Concluído', 'neutral') : k.reeval_late ? badge('Reavaliação vencida', 'destructive') : badge('Ativo', 'success')}<span class="grow"></span><button class="btn secondary sm" data-pl="${k.id}">${icon('edit')}Plano</button></div>
           <p>${k.used_sessions} de ${k.total_sessions} sessões · <b>${k.remaining} restante(s)</b></p>
@@ -123,7 +123,7 @@ export async function openChart(app, patientId, onChange) {
       ${C.sessions.length ? `<section class="card"><div class="card-h"><h3>Sessões sem registro de atendimento</h3></div><div class="list">${C.sessions.map(s => `<div><span class="t1">${fmtDateFull(s.date)} · ${esc(s.professional)}</span><button class="btn secondary sm" data-ss="${s.id}">Registrar</button></div>`).join('')}</div></section>` : ''}
       ${C.links.length ? `<section class="card"><div class="card-h"><h3>Anamneses aguardando o paciente</h3></div><div class="list">${C.links.map(l => `<div><span class="t1">${esc(l.template_name)}<br><span class="hint">enviado ${fmtDateTime(l.created_at)} · vale até ${fmtDateTime(l.expires_at)}</span></span><button class="btn secondary sm" data-lc="${l.id}">Cancelar link</button></div>`).join('')}</div></section>` : ''}
       <section class="card"><div class="card-h"><h3>Histórico de atendimento</h3></div>
-        ${C.records.map(r => `<div class="hc-rec"><div class="row" style="gap:8px;flex-wrap:wrap"><b>${fmtDateFull(r.date)}</b>${badge(RKIND[r.kind] || 'Evolução', r.kind === 'evolution' ? 'neutral' : 'accent')}${r.origin === 'import' ? badge('Importado', 'neutral') : ''}<span class="hint">${esc(r.origin === 'import' ? r.signer_name || '' : r.professional || r.author || '')}${r.package_id ? ` · ${esc((C.plans.find(k => k.id === r.package_id) || {}).name || '')}` : ''}</span><span class="grow"></span>
+        ${C.records.map(r => `<div class="hc-rec"><div class="row" style="gap:8px;flex-wrap:wrap"><b>${fmtDateFull(r.date)}</b>${badge(RKIND[r.kind] || 'Evolução', r.kind === 'evolution' ? 'neutral' : 'accent')}${r.origin === 'import' ? badge('Importado', 'neutral') : ''}${r.private ? badge('Restrita · só você lê', 'warning') : ''}<span class="hint">${esc(r.origin === 'import' ? r.signer_name || '' : r.professional || r.author || '')}${r.package_id ? ` · ${esc((C.plans.find(k => k.id === r.package_id) || {}).name || '')}` : ''}</span><span class="grow"></span>
             ${r.status === 'draft' ? badge('Rascunho (só você vê)', 'warning') : r.intact === false ? badge('Conteúdo não confere com a assinatura', 'destructive') : badge('Assinado', 'success')}</div>
           ${r.content && r.content._error ? `<p class="hint">${esc(r.content._error)}</p>` : FIELDS.filter(([k]) => r.content && r.content[k]).map(([k, n]) => `<p><b>${n}</b><br>${nl(r.content[k])}</p>`).join('')}
           ${r.status === 'signed' ? `<p class="hint">Assinado por ${esc(r.signer_name)}${r.signer_council ? ` (${esc(r.signer_council)})` : ''} · ${fmtDateTime(r.signed_at)}</p>` : ''}
@@ -146,6 +146,7 @@ export async function openChart(app, patientId, onChange) {
         a.href = URL.createObjectURL(new Blob([JSON.stringify(r, null, 2)], { type: 'application/json' })); a.download = `evolucao-${C.patient.name.replace(/[^\p{L}\p{N}]+/gu, '-')}-${C.today}.json`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
         toast(`${r.manifest.records} registro(s) exportado(s)`); } catch (x) { toastError(x); } finally { busy(btn, false); } };
     $('#aIm', body).onclick = () => importForm(C, done);
+    $('#aPdf', body).onclick = () => pdfForm(C);
     $$('[data-pl]', body).forEach(b => b.onclick = () => planForm(C.plans.find(k => k.id === b.dataset.pl), done));
     $$('[data-ss]', body).forEach(b => b.onclick = () => recordForm(C, null, b.dataset.ss, done));
     $$('[data-re]', body).forEach(b => b.onclick = () => recordForm(C, C.records.find(r => r.id === b.dataset.re), null, done));
@@ -204,12 +205,34 @@ function importForm(C, done) {
   };
 }
 
+// PDF das sessões: escolha o intervalo, veja a prévia (nº de sessões, páginas, 1ª e última linha de cada sessão,
+// avisos de texto) e só então emita
+function pdfForm(C) {
+  const signed = C.records.filter(r => r.status === 'signed').map(r => r.date).sort(), first = signed[0] || C.today;
+  const m = modal({ title: 'PDF das sessões', size: 'lg', body: `<div class="toolbar"><input class="input" type="date" id="p1" value="${first}" max="${C.today}" style="width:auto"><span class="hint">até</span><input class="input" type="date" id="p2" value="${C.today}" max="${C.today}" style="width:auto"></div><div id="pB">${skeleton(3)}</div>`,
+    actions: '<button class="btn secondary" data-close>Fechar</button><button class="btn primary" data-ok disabled>Emitir PDF</button>' });
+  const ok = $('[data-ok]', m.el), q = () => `from=${$('#p1', m.el).value}&to=${$('#p2', m.el).value}`;
+  const load = async () => {
+    ok.disabled = true; $('#pB', m.el).innerHTML = skeleton(3);
+    try { const r = await get(`/health/patients/${C.patient.id}/records/pdf?${q()}&preview=1`);
+      $('#pB', m.el).innerHTML = `<div class="callout" style="margin-bottom:10px"><b>${fmtDateFull(r.from)} a ${fmtDateFull(r.to)}</b> · ${r.sessions} sessão(ões) · ${r.pages} página(s)</div>
+        ${r.warnings.length ? `<div class="callout" style="margin-bottom:10px;border-color:var(--warning)">${r.warnings.map(w => esc(w)).join('<br>')}</div>` : ''}
+        ${r.items.map(it => `<div class="hc-rec"><p><b>Sessão ${it.n}</b> · ${fmtDateFull(it.date)} <span class="hint">· página ${it.page} · ${it.lines} linha(s)</span></p>
+          <p style="word-break:break-word"><span class="hint">Começa:</span> ${esc(it.first)}</p><p style="word-break:break-word"><span class="hint">Termina:</span> ${esc(it.last)}</p></div>`).join('')}`;
+      ok.disabled = false;
+    } catch (x) { $('#pB', m.el).innerHTML = `<p class="hint">${esc(x.message)}</p>`; }
+  };
+  ['#p1', '#p2'].forEach(s => { $(s, m.el).onchange = load; }); load();
+  ok.onclick = async () => { busy(ok, true); try { await download(`/health/patients/${C.patient.id}/records/pdf?${q()}`, 'sessoes.pdf'); toast('PDF emitido'); } catch (x) { toastError(x); } finally { busy(ok, false); } };
+}
+
 function recordForm(C, rec, sessionId, done) {
   const c = rec ? rec.content || {} : {}, active = (C.plans || []).filter(k => k.status === 'active');
   const sess = rec ? '' : `<label class="field"><span>Sessão</span><select class="select" name="session_id">${opts([['', 'Atendimento avulso'], ...C.sessions.map(s => [s.id, `${fmtDateFull(s.date)} · ${s.professional}`])], sessionId || '')}</select></label>
       <label class="field"><span>Data</span><input class="input" type="date" name="date" max="${C.today}" value="${C.today}"></label>
       <label class="field"><span>Tipo</span><select class="select" name="kind">${opts(Object.entries(RKIND), C.records.some(r => r.status === 'signed') ? 'evolution' : 'evaluation')}</select></label>
-      ${active.length ? `<label class="field"><span>Plano de sessões</span><select class="select" name="package_id">${opts([['', 'Nenhum'], ...active.map(k => [k.id, `${k.name} · ${k.remaining} restante(s)`])], active[0].id)}</select></label>` : ''}`;
+      ${active.length ? `<label class="field"><span>Plano de sessões</span><select class="select" name="package_id">${opts([['', 'Nenhum'], ...active.map(k => [k.id, `${k.name} · ${k.remaining} restante(s)`])], active[0].id)}</select></label>` : ''}
+      <label class="field full row" style="gap:8px;align-items:center"><input type="checkbox" name="private"><span>Anotação restrita: só eu leio (fica fora de cobrança, recibo, lembrete e da visão geral do prontuário)</span></label>`;
   const m = modal({ title: rec ? 'Continuar registro' : 'Registrar atendimento', size: 'lg', body: `<form id="rcF" class="form-grid" novalidate>${sess}
       ${FIELDS.map(([k, n]) => `<label class="field full"><span>${n}</span><textarea class="textarea" name="${k}" maxlength="5000" rows="${k === 'evolution' ? 5 : 3}">${esc(c[k] || '')}</textarea></label>`).join('')}
       <p class="hint full">Depois de assinado, o registro não pode ser alterado nem apagado; correções entram como adendo.</p></form>`,
@@ -218,7 +241,7 @@ function recordForm(C, rec, sessionId, done) {
   if (f.session_id) { const s = () => { f.date.disabled = !!f.session_id.value; }; f.session_id.onchange = s; s(); }
   const save = sign => async ev => { const btn = ev.currentTarget;
     const b = Object.fromEntries(FIELDS.map(([k]) => [k, f[k].value])); b.sign = sign;
-    if (!rec) { b.session_id = f.session_id.value || null; b.date = f.session_id.value ? null : f.date.value || null; b.kind = f.kind.value; if (f.package_id) b.package_id = f.package_id.value || null; }
+    if (!rec) { b.session_id = f.session_id.value || null; b.date = f.session_id.value ? null : f.date.value || null; b.kind = f.kind.value; if (f.package_id) b.package_id = f.package_id.value || null; b.private = f.private.checked; }
     if (sign && !await confirmDialog({ title: 'Assinar registro', message: 'Confirma a assinatura? Depois disso o texto não pode ser alterado.', confirm: 'Assinar' })) return;
     busy(btn, true);
     try { if (rec) await put('/health/records/' + rec.id, b); else await post(`/health/patients/${C.patient.id}/records`, b); toast(sign ? 'Atendimento assinado' : 'Rascunho salvo'); m.close(); done(); }

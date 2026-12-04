@@ -25,6 +25,15 @@ export async function api(path, { method = 'GET', body, signal } = {}) {
   return data;
 }
 
+// Baixa um arquivo gerado pelo servidor (PDF, CSV) com o nome que ele informar
+export async function download(path, fallbackName = 'arquivo') {
+  let r; try { r = await fetch('/api/v1' + path, { credentials: 'same-origin' }); } catch (_) { throw new ApiError(0, 'Sem conexão com o servidor. Verifique a internet e tente de novo.'); }
+  if (!r.ok) { const data = await r.json().catch(() => ({})); throw new ApiError(r.status, data.erro || 'Não foi possível gerar o arquivo', data); }
+  const cd = r.headers.get('content-disposition') || '', m = cd.match(/filename\*=UTF-8''([^;]+)/), name = m ? decodeURIComponent(m[1]) : fallbackName;
+  const a = document.createElement('a'); a.href = URL.createObjectURL(await r.blob()); a.download = name; document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 10000); return name;
+}
+
 export const get = (p, o) => api(p, o);
 export const post = (p, body = {}) => api(p, { method: 'POST', body });
 export const put = (p, body = {}) => api(p, { method: 'PUT', body });

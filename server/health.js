@@ -83,6 +83,29 @@ function indicators(ctx, from, to) {
 }
 const toMin = hm => { const [h, m] = hm.split(':').map(Number); return h * 60 + m; };
 
+/* ---------- faltas ÷ sessões previstas ---------- */
+// Previstas = agendamentos de pacientes (não cancelados) do período até hoje + sessões avulsas registradas;
+// faltas = agendamentos marcados como falta + faltas avulsas. Sem sessão prevista: pct nulo ("sem base no período").
+function absence(ctx, from, to, unit, rIds, pIds, withRows) {
+  const cid = ctx.company.id, end = to < today() ? to : today(), ph = a => a.map(() => '?').join(',') || "''";
+  if (from > end) return { from, to: end, unit, expected: 0, missed: 0, pct: null, rows: withRows ? [] : undefined };
+  const aw = `a.company_id=? AND a.status IN ('scheduled','confirmed','done','no_show') AND substr(a.starts_at,1,10) BETWEEN ? AND ?
+    AND EXISTS (SELECT 1 FROM hlt_patients p WHERE p.company_id=a.company_id AND p.customer_id=a.customer_id)${unit ? ' AND a.unit_id=?' : ''}${rIds ? ` AND a.resource_id IN (${ph(rIds)})` : ''}`;
+  const aa = [cid, from, end, ...(unit ? [unit] : []), ...(rIds || [])];
+  const ap = D.get(`SELECT count(*) n, sum(a.status='no_show') m FROM sch_appointments a WHERE ${aw}`, ...aa);
+  const sw = `s.company_id=? AND s.appointment_id IS NULL AND s.canceled_at IS NULL AND s.date BETWEEN ? AND ?${pIds ? ` AND s.professional_id IN (${ph(pIds)})` : ''}`, sa = [cid, from, end, ...(pIds || [])];
+  const se = unit ? { n: 0, m: 0 } : D.get(`SELECT count(*) n, sum(s.status='no_show') m FROM hlt_sessions s WHERE ${sw}`, ...sa);
+  const expected = (ap.n || 0) + (se.n || 0), missed = (ap.m || 0) + (se.m || 0);
+  const out = { from, to: end, unit, expected, missed, pct: expected ? Math.round(missed / expected * 1000) / 10 : null };
+  if (withRows) out.rows = [
+    ...D.all(`SELECT a.id, substr(a.starts_at,1,10) AS date, a.starts_at, c.name AS patient, r.name AS professional, 'agenda' AS origin,
+        (SELECT p.id FROM hlt_patients p WHERE p.company_id=a.company_id AND p.customer_id=a.customer_id) AS patient_id
+      FROM sch_appointments a JOIN customers c ON c.id=a.customer_id JOIN sch_resources r ON r.id=a.resource_id WHERE ${aw} AND a.status='no_show'`, ...aa),
+    ...(unit ? [] : D.all(`SELECT s.id, s.date, s.date AS starts_at, c.name AS patient, r.name AS professional, 'avulsa' AS origin, s.patient_id FROM hlt_sessions s JOIN hlt_patients p ON p.id=s.patient_id JOIN customers c ON c.id=p.customer_id
+      JOIN hlt_professionals h ON h.id=s.professional_id JOIN sch_resources r ON r.id=h.resource_id WHERE ${sw} AND s.status='no_show'`, ...sa))].sort((x, y) => y.starts_at.localeCompare(x.starts_at));
+  return out;
+}
+
 function register(on) {
   on('GET', '/health/setup', ctx => {
     need(ctx, 'health.view'); const cid = ctx.company.id;
@@ -114,8 +137,13 @@ function register(on) {
       FROM hlt_patients p JOIN customers c ON c.id=p.customer_id WHERE ${where} ORDER BY c.name COLLATE NOCASE LIMIT 500`, ...a) };
   });
   const readPatient = b => ({ birth_date: V.date(b.birth_date, 'Nascimento'), insurance: V.str(b.insurance, { name: 'Convênio', max: 80 }), insurance_number: V.str(b.insurance_number, { name: 'Carteirinha', max: 40 }),
-    emergency_name: V.str(b.emergency_name, { name: 'Contato de emergência', max: 120 }), emergency_phone: V.str(b.emergency_phone, { name: 'Telefone de emergência', max: 30 }), admin_notes: V.str(b.admin_notes, { name: 'Observações administrativas', max: 1000 }) });
-  const PCOLS = ['birth_date', 'insurance', 'insurance_number', 'emergency_name', 'emergency_phone', 'admin_notes'];
+    emergency_name: V.str(b.emergency_name, { name: 'Contato de emergência', max: 120 }), emergency_phone: V.str(b.emergency_phone, { name: 'Telefone de emergência', max: 30 }), admin_notes: V.str(b.admin_notes, { name: 'Observações administrativas', max: 1000 }),
+    // valor por sessão e responsável financeiro (quem paga e recebe o recibo; ex.: pais de paciente menor)
+    session_price_cents: int(b.session_price_cents, 'Valor por sessão', { max: 1e10 }), payer_name: V.str(b.payer_name, { name: 'Responsável financeiro', max: 120 }),
+    payer_document: (v => { if (!v) return null; const d = v.replace(/\D/g, ''); if (d.length !== 11 && d.length !== 14) fail(400, 'CPF/CNPJ do responsável inválido'); return d; })(V.str(b.payer_document, { name: 'CPF/CNPJ do responsável', max: 20 })),
+    payer_phone: V.str(b.payer_phone, { name: 'Telefone do responsável', max: 30 }),
+    payer_email: (v => { if (v && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v)) fail(400, 'E-mail do responsável inválido'); return v; })(V.str(b.payer_email, { name: 'E-mail do responsável', max: 160 })) });
+  const PCOLS = ['birth_date', 'insurance', 'insurance_number', 'emergency_name', 'emergency_phone', 'admin_notes', 'session_price_cents', 'payer_name', 'payer_document', 'payer_phone', 'payer_email'];
   on('POST', '/health/patients', async (ctx, req) => {
     need(ctx, 'health.manage'); const b = await readJson(req), o = readPatient(b);
     if (!b.customer_id) fail(400, 'Escolha o cliente');
@@ -202,7 +230,8 @@ function register(on) {
     }
     if (date > today()) fail(400, 'Só é possível registrar sessões de hoje ou de datas passadas');
     const prof = D.get('SELECT * FROM hlt_professionals WHERE id=?', profId), pat = D.get('SELECT p.*, c.name FROM hlt_patients p JOIN customers c ON c.id=p.customer_id WHERE p.id=?', patientId);
-    let pkg = null, price = int(b.price_cents, 'Valor', { def: appt && appt.price_cents !== null ? appt.price_cents : 0 });
+    // valor: o informado, o do agendamento ou o valor por sessão do paciente
+    let pkg = null, price = int(b.price_cents, 'Valor', { def: appt && appt.price_cents !== null ? appt.price_cents : pat.session_price_cents || 0 });
     if (status === 'attended' && b.package_id) {
       pkg = D.get('SELECT * FROM hlt_packages WHERE id=? AND company_id=? AND patient_id=?', b.package_id, cid, patientId); if (!pkg) fail(400, 'Pacote inválido para este paciente');
       if (pkg.status !== 'active') fail(409, 'Este pacote não está ativo'); if (pkg.valid_until && pkg.valid_until < date) fail(409, 'Este pacote estava vencido nessa data');
@@ -226,6 +255,20 @@ function register(on) {
       D.run('INSERT INTO hlt_returns (id, company_id, patient_id, professional_id, due_date, reason, created_by, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?)', rid, cid, patientId, profId, addDays(date, days), `Retorno de ${days} dias`, ctx.user.id, t, t);
     }
     LOG(ctx, req, 'create', 'hlt_session', id, { status: [null, status], price_cents: [null, price], package: [null, pkg ? pkg.name : null] }); return { id, price_cents: price, repasse_cents: repasse };
+  });
+  // Honorários de uma sessão já registrada pela recepção (presença): o financeiro lança uma vez só
+  on('POST', '/health/sessions/:id/charge', async (ctx, req, P) => {
+    need(ctx, 'health.finance'); if (!ctx.modules.active.has('finance')) fail(400, 'Ative o BOUT Finance para lançar honorários');
+    const s = D.get('SELECT s.*, c.name AS patient, p.customer_id FROM hlt_sessions s JOIN hlt_patients p ON p.id=s.patient_id JOIN customers c ON c.id=p.customer_id WHERE s.id=? AND s.company_id=?', P.id, ctx.company.id);
+    if (!s) fail(404, 'Sessão não encontrada'); if (s.canceled_at) fail(409, 'Sessão estornada'); if (s.package_id) fail(409, 'Sessão de pacote já foi cobrada na venda do pacote');
+    const b = await readJson(req), price = int(b.price_cents, 'Valor', { def: s.price_cents }); if (!price) fail(400, 'Informe o valor dos honorários');
+    let fin;
+    D.tx(() => {
+      if (D.get('SELECT fin_entry_id FROM hlt_sessions WHERE id=?', s.id).fin_entry_id) fail(409, 'Os honorários desta sessão já foram lançados');
+      fin = income(ctx, { amount: price, description: `${s.status === 'attended' ? 'Sessão' : 'Falta'} · ${s.patient} · ${s.date.split('-').reverse().join('/')}`, customer_id: s.customer_id, document: 'Health', paid: !!b.paid, due: V.date(b.due_date, 'Vencimento') || s.date, account_id: b.account_id });
+      D.run('UPDATE hlt_sessions SET fin_entry_id=?, price_cents=? WHERE id=?', fin, price, s.id);
+    });
+    LOG(ctx, req, 'charge', 'hlt_session', s.id, { price_cents: [s.price_cents, price] }); return { fin_entry_id: fin };
   });
   on('POST', '/health/sessions/:id/cancel', async (ctx, req, P) => {
     need(ctx, 'health.finance'); const s = D.get('SELECT * FROM hlt_sessions WHERE id=? AND company_id=?', P.id, ctx.company.id); if (!s) fail(404, 'Sessão não encontrada');
@@ -300,10 +343,22 @@ function register(on) {
     const clinical = can(ctx, 'health.clinical'), all = can(ctx, 'health.clinical_all');
     const mine = D.all('SELECT h.id, h.resource_id FROM hlt_professionals h JOIN sch_resources r ON r.id=h.resource_id WHERE h.company_id=? AND r.user_id=? AND h.archived_at IS NULL', cid, ctx.user.id);
     const onlyMine = !all && mine.length > 0, rIds = mine.map(m => m.resource_id), pIds = mine.map(m => m.id), ph = a => a.map(() => '?').join(',') || "''";
-    const next = D.all(`SELECT a.id, a.starts_at, a.ends_at, a.status, c.name AS patient, r.name AS professional, sv.name AS service,
-        (SELECT p.id FROM hlt_patients p WHERE p.company_id=a.company_id AND p.customer_id=a.customer_id) AS patient_id
+    // sessões de hoje (todas, com a presença) e as que ainda vão acontecer
+    const sessions = D.all(`SELECT a.id, a.starts_at, a.ends_at, a.status, c.name AS patient, r.name AS professional, sv.name AS service,
+        (SELECT p.id FROM hlt_patients p WHERE p.company_id=a.company_id AND p.customer_id=a.customer_id) AS patient_id,
+        (SELECT s.status FROM hlt_sessions s WHERE s.appointment_id=a.id AND s.canceled_at IS NULL) AS presence
       FROM sch_appointments a JOIN sch_resources r ON r.id=a.resource_id LEFT JOIN customers c ON c.id=a.customer_id LEFT JOIN sch_services sv ON sv.id=a.service_id
-      WHERE a.company_id=? AND a.status IN ('scheduled','confirmed') AND substr(a.starts_at,1,10)=? AND a.ends_at >= ? ${onlyMine ? `AND a.resource_id IN (${ph(rIds)})` : ''} ORDER BY a.starts_at LIMIT 50`, cid, t, now, ...(onlyMine ? rIds : []));
+      WHERE a.company_id=? AND a.status<>'canceled' AND substr(a.starts_at,1,10)=? ${onlyMine ? `AND a.resource_id IN (${ph(rIds)})` : ''} ORDER BY a.starts_at LIMIT 80`, cid, t, ...(onlyMine ? rIds : []));
+    const next = sessions.filter(a => ['scheduled', 'confirmed'].includes(a.status) && a.ends_at >= now);
+    const returns = D.all(`SELECT x.id, x.due_date, x.reason, x.patient_id, c.name AS patient FROM hlt_returns x JOIN hlt_patients p ON p.id=x.patient_id JOIN customers c ON c.id=p.customer_id
+      WHERE x.company_id=? AND x.status='pending' AND x.due_date <= ? ${onlyMine ? `AND x.professional_id IN (${ph(pIds)})` : ''} ORDER BY x.due_date LIMIT 50`, cid, addDays(t, 7), ...(onlyMine ? pIds : []))
+      .map(x => ({ ...x, late: x.due_date < t }));
+    // honorários em aberto: só para quem cuida do financeiro da clínica
+    const fees = can(ctx, 'health.finance') && ctx.modules.active.has('finance') ? D.all(`SELECT e.id, e.description, e.amount_cents, e.due_date, p.id AS patient_id, c.name AS patient FROM fin_entries e
+        JOIN hlt_patients p ON p.company_id=e.company_id AND p.customer_id=e.customer_id JOIN customers c ON c.id=e.customer_id
+      WHERE e.company_id=? AND e.kind='income' AND e.paid_date IS NULL AND e.canceled_at IS NULL AND e.document IN ('Health','Pacote') AND e.due_date <= ? ORDER BY e.due_date LIMIT 50`, cid, t)
+      .map(e => ({ ...e, late: e.due_date < t })) : null;
+    const prof = (D.get('SELECT profile_key FROM company_profiles WHERE company_id=?', cid) || {}).profile_key || null;
     const pending = clinical ? D.all(`SELECT s.id AS session_id, s.date, s.patient_id, c.name AS patient, r.name AS professional FROM hlt_sessions s JOIN hlt_patients p ON p.id=s.patient_id JOIN customers c ON c.id=p.customer_id
         JOIN hlt_professionals h ON h.id=s.professional_id JOIN sch_resources r ON r.id=h.resource_id
       WHERE s.company_id=? AND s.status='attended' AND s.canceled_at IS NULL AND s.date >= ? AND NOT EXISTS (SELECT 1 FROM hlt_records x WHERE x.session_id=s.id AND x.archived_at IS NULL)
@@ -314,8 +369,61 @@ function register(on) {
     // indicador: planos com reavaliação vencida ÷ planos ativos (sem plano ativo = sem base no período)
     const active = D.get(`SELECT count(*) n FROM hlt_packages k WHERE k.company_id=? AND k.status='active' ${scope}`, cid, ...sa).n;
     const late = D.get(`SELECT count(*) n FROM hlt_packages k WHERE k.company_id=? AND k.status='active' AND k.reeval_due IS NOT NULL AND k.reeval_due < ? ${scope}`, cid, t, ...sa).n;
-    return { today: t, next, pending_records: pending, reeval_late: reeval, scope: onlyMine ? 'mine' : 'all',
-      indicator: { label: 'Planos com reavaliação vencida', late, active, pct: active ? Math.round(late / active * 1000) / 10 : null } };
+    return { today: t, profile: prof, sessions, next, pending_records: pending, reeval_late: reeval, returns, fees, scope: onlyMine ? 'mine' : 'all',
+      indicator: { label: 'Planos com reavaliação vencida', late, active, pct: active ? Math.round(late / active * 1000) / 10 : null },
+      absence: absence(ctx, t.slice(0, 8) + '01', t, null, onlyMine ? rIds : null, onlyMine ? pIds : null, false) };
+  });
+
+  /* ----- faltas ÷ sessões previstas no período (por unidade), com os registros de origem ----- */
+  on('GET', '/health/absence', (ctx, req) => {
+    need(ctx, 'health.view'); const q = qs(req), to = V.date(q.get('to'), 'Até') || today(), from = V.date(q.get('from'), 'De') || to.slice(0, 8) + '01';
+    if (from > to) fail(400, 'Período inválido'); if (Date.parse(to) - Date.parse(from) > 370 * 864e5) fail(400, 'Período muito longo (máximo de um ano)');
+    const unit = q.get('unit') ? (D.get('SELECT id FROM units WHERE id=? AND company_id=?', q.get('unit'), ctx.company.id) || fail(400, 'Unidade inválida')).id : null;
+    const mine = !can(ctx, 'health.clinical_all') ? D.all('SELECT h.id, h.resource_id FROM hlt_professionals h JOIN sch_resources r ON r.id=h.resource_id WHERE h.company_id=? AND r.user_id=? AND h.archived_at IS NULL', ctx.company.id, ctx.user.id) : [];
+    return absence(ctx, from, to, unit, mine.length ? mine.map(m => m.resource_id) : null, mine.length ? mine.map(m => m.id) : null, true);
+  });
+
+  /* ----- honorários: lista, relatório financeiro (sem conteúdo clínico) e recibo ----- */
+  const feeRows = (ctx, from, to, status) => D.all(`SELECT e.id, e.description, e.amount_cents, e.due_date, e.paid_date, e.document, p.id AS patient_id, c.name AS patient, p.payer_name, p.payer_document
+      FROM fin_entries e JOIN hlt_patients p ON p.company_id=e.company_id AND p.customer_id=e.customer_id JOIN customers c ON c.id=e.customer_id
+      WHERE e.company_id=? AND e.kind='income' AND e.canceled_at IS NULL AND e.document IN ('Health','Pacote') AND e.due_date BETWEEN ? AND ?
+        ${status === 'open' ? 'AND e.paid_date IS NULL' : status === 'paid' ? 'AND e.paid_date IS NOT NULL' : ''} ORDER BY e.due_date, c.name LIMIT 2000`, ctx.company.id, from, to);
+  const feePeriod = req => { const q = qs(req), to = V.date(q.get('to'), 'Até') || addDays(today(), 31), from = V.date(q.get('from'), 'De') || today().slice(0, 8) + '01'; if (from > to) fail(400, 'Período inválido'); return { from, to, status: V.oneOf(q.get('status') || 'all', ['all', 'open', 'paid'], 'Situação') }; };
+  on('GET', '/health/fees', (ctx, req) => {
+    need(ctx, 'health.finance'); if (!ctx.modules.active.has('finance')) fail(400, 'Ative o BOUT Finance para lançar honorários');
+    const f = feePeriod(req), rows = feeRows(ctx, f.from, f.to, f.status).map(r => ({ ...r, late: !r.paid_date && r.due_date < today() }));
+    return { ...f, rows, total_cents: rows.reduce((a, r) => a + r.amount_cents, 0), open_cents: rows.filter(r => !r.paid_date).reduce((a, r) => a + r.amount_cents, 0) };
+  });
+  on('GET', '/health/fees/export', (ctx, req, P, res) => {
+    need(ctx, 'health.finance'); if (!ctx.modules.active.has('finance')) fail(400, 'Ative o BOUT Finance');
+    const f = feePeriod(req), rows = feeRows(ctx, f.from, f.to, f.status), br = d => d ? d.split('-').reverse().join('/') : '';
+    const cell = v => { const s = String(v ?? ''); return /[;"\n\r]/.test(s) || /^[=+\-@]/.test(s) ? `"${s.replace(/^([=+\-@])/, "'$1").replace(/"/g, '""')}"` : s; };
+    const lines = [['Vencimento', 'Pago em', 'Paciente', 'Responsável financeiro', 'CPF/CNPJ do responsável', 'Descrição', 'Valor (R$)', 'Situação'].join(';'),
+      ...rows.map(r => [br(r.due_date), br(r.paid_date), r.patient, r.payer_name || '', r.payer_document || '', r.description, (r.amount_cents / 100).toFixed(2).replace('.', ','), r.paid_date ? 'Pago' : r.due_date < today() ? 'Atrasado' : 'Em aberto'].map(cell).join(';'))];
+    LOG(ctx, req, 'export', 'hlt_fees', ctx.company.id, { de: f.from, ate: f.to, linhas: rows.length });
+    require('./http').sendFile(res, Buffer.from('﻿' + lines.join('\r\n') + '\r\n', 'utf8'), 'text/csv; charset=utf-8', `honorarios-${f.from}-a-${f.to}.csv`);
+  });
+  // Recibo só de pagamento confirmado; emitido em nome do responsável financeiro (ou do paciente) e sem conteúdo clínico
+  on('GET', '/health/fees/:id/receipt', (ctx, req, P, res) => {
+    need(ctx, 'health.finance'); const cid = ctx.company.id;
+    const e = D.get(`SELECT e.*, p.id AS patient_id, c.name AS patient, c.document AS patient_document, p.payer_name, p.payer_document FROM fin_entries e JOIN hlt_patients p ON p.company_id=e.company_id AND p.customer_id=e.customer_id
+      JOIN customers c ON c.id=e.customer_id WHERE e.id=? AND e.company_id=? AND e.kind='income' AND e.document IN ('Health','Pacote')`, P.id, cid);
+    if (!e) fail(404, 'Lançamento não encontrado'); if (e.canceled_at) fail(409, 'Lançamento cancelado');
+    if (!e.paid_date) fail(409, 'O recibo só pode ser emitido depois de o pagamento ser confirmado');
+    const s = D.get('SELECT s.date, r.name AS professional, h.council FROM hlt_sessions s JOIN hlt_professionals h ON h.id=s.professional_id JOIN sch_resources r ON r.id=h.resource_id WHERE s.fin_entry_id=?', e.id);
+    const co = D.get('SELECT c.name, b.display_name FROM companies c LEFT JOIN company_branding b ON b.company_id=c.id WHERE c.id=?', cid) || {};
+    const br = d => d.split('-').reverse().join('/'), money = c => (c / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }).replace(/\s/g, ' ');
+    const doc = d => !d ? '' : d.length === 11 ? d.replace(/(\d{3})(\d{3})(\d{3})(\d{2})/, '$1.$2.$3-$4') : d.replace(/(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})/, '$1.$2.$3/$4-$5');
+    const who = e.payer_name || e.patient, whoDoc = e.payer_name ? e.payer_document : e.patient_document;
+    const PDF = require('./pdf'), prep = PDF.prepare([
+      { text: co.display_name || co.name || '', bold: true },
+      { text: 'RECIBO', bold: true, gap: true }, { text: `Valor: ${money(e.amount_cents)}`, bold: true },
+      { text: `Recebemos de ${who}${whoDoc ? ' (CPF/CNPJ ' + doc(whoDoc) + ')' : ''} a importância de ${money(e.amount_cents)}, referente a ${s ? 'atendimento' : 'pacote de atendimentos'} de ${e.patient}${s ? ' em ' + br(s.date) : ''}.`, gap: true },
+      ...(s ? [{ text: `Profissional: ${s.professional}${s.council ? ' · ' + s.council : ''}` }] : []),
+      { text: `Pagamento confirmado em ${br(e.paid_date)}. Recibo nº ${e.id.slice(0, 8).toUpperCase()}.`, gap: true },
+      { text: `Emitido em ${br(today())}.` }]);
+    LOG(ctx, req, 'receipt', 'fin_entry', e.id, { paciente: e.patient_id });
+    require('./http').sendFile(res, PDF.render(prep, { title: 'Recibo', footer: co.display_name || co.name || '' }), 'application/pdf', `recibo-${e.patient}-${e.paid_date}.pdf`);
   });
 
   /* ----- indicadores ----- */
