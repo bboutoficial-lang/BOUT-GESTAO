@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.71.0] · 04/12/2026 · Profissões: o app personalizado de cada empresa
+### Adicionado
+- **Profissões** (nova aba no menu): mostra o que vem na profissão da empresa e o que vem em cada uma das outras, com busca.
+  - Quem gerencia os módulos (dono, administrador ou a equipe BOUT dentro da empresa) pode **tirar** o que não usa e **pegar** módulos de outras profissões. Vale só para aquela empresa.
+  - Usa o mesmo liga/desliga de Módulos: nada é apagado, desligar só esconde do menu, avisa o que está em aberto e as dependências, e fica na auditoria.
+- A tela de Módulos aponta para Profissões.
 ## [0.70.0] · 04/12/2026 · Módulos só com o que serve a todas as profissões
 ### Alterado
 - **Módulos**: a tela mostra só os módulos que servem a qualquer profissão, como Agenda, Documentos, Projetos, Operações, Automações e Relatórios.

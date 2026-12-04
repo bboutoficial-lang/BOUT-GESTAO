@@ -11,7 +11,7 @@ export default async function render({ root, app }) {
   let tab = 'all', mods = [];
   root.innerHTML = `<div class="ph"><div><h2>Módulos</h2><p>Recursos que servem a qualquer profissão. Ative só o que a sua empresa usa: ao desativar, os dados ficam guardados e voltam quando reativar.</p></div></div>
     <div class="toolbar"><div class="seg" role="group" aria-label="Filtro">${[['all', 'Todos'], ['active', 'Ativos'], ['available', 'Disponíveis'], ['planned', 'Em desenvolvimento'], ['plans', 'Planos']].map(([k, t]) => `<button data-t="${k}" class="${k === tab ? 'on' : ''}">${t}</button>`).join('')}</div></div>
-    <div class="callout" style="margin-bottom:16px">${icon('info')}<span>Os recursos da sua profissão (por exemplo Saúde, Barbearia, Estética, Personal, Pet e Restaurante) já vêm com o perfil da empresa.${can('settings.company') ? ' Para trocar de profissão, vá em <a href="#/configuracoes/empresa" style="color:var(--primary-text);font-weight:600">Configurações › Empresa</a>.' : ''}</span></div>
+    <div class="callout" style="margin-bottom:16px">${icon('info')}<span>Os recursos da sua profissão (por exemplo Saúde, Barbearia, Estética, Personal, Pet e Restaurante) já vêm com o perfil da empresa. Para ver o que vem em cada profissão, tirar o que não usa ou pegar de outras profissões, abra <a href="#/profissoes" style="color:var(--primary-text);font-weight:600">Profissões</a>.</span></div>
     <div id="rec"></div><div id="box">${skeleton(4)}</div>`;
 
   // Configuração do app recomendada pela consultoria BOUT (montada no painel BOUT): a empresa vê aqui, aplica ou volta à anterior.

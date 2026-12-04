@@ -33,6 +33,7 @@ export const ROUTES = [
   { path: 'consultoria', title: 'Consultoria', icon: 'handshake', admin: true, load: () => import('./pages/consultoria.js') },
   { path: 'ia', title: 'BOUT IA', icon: 'sparkles', module: 'intelligence', perm: 'ai.use', load: () => import('./pages/ia.js') },
   { path: 'modulos', title: 'Módulos', icon: 'grid', fixed: true, load: () => import('./pages/modulos.js') },
+  { path: 'profissoes', title: 'Profissões', icon: 'layers', fixed: true, load: () => import('./pages/profissoes.js') },
   { path: 'configuracoes', title: 'Configurações', icon: 'settings', fixed: true, load: () => import('./pages/configuracoes.js') },
   { path: 'ajuda', title: 'Central de ajuda', icon: 'help-circle', fixed: true, load: () => import('./pages/ajuda.js') },
   { path: 'conheca-a-bout', title: 'Conheça a BOUT', icon: 'info', fixed: true, load: () => import('./pages/conheca.js') },
@@ -163,7 +164,7 @@ export function renderShell() {
         <div class="sb-sec">Menu</div>${nav.map(r => item(r)).join('') || '<p class="hint" style="padding:0 10px">Nenhum módulo liberado para você.</p>'}
       </nav>
       <div class="sb-foot">
-        ${['modulos', 'marca', 'ajuda', 'conheca-a-bout', 'profissionais-bout', 'minha-agenda', 'parceiros-pro', 'academia-bout', 'live-bout', 'configuracoes', 'admin'].map(routeBy).filter(routeOk).map(r => item(r, { fav: false })).join('')}
+        ${['modulos', 'profissoes', 'marca', 'ajuda', 'conheca-a-bout', 'profissionais-bout', 'minha-agenda', 'parceiros-pro', 'academia-bout', 'live-bout', 'configuracoes', 'admin'].map(routeBy).filter(routeOk).map(r => item(r, { fav: false })).join('')}
         <button class="nav-item btnlike" id="orgBtn" title="Organizar menu">${icon('sliders')}<span class="nl">Organizar menu</span></button>
         ${S.boot.whiteLabel && S.boot.whiteLabel.hide_bout ? '' : `<div class="pw">${BOUT_MARK}<span>Powered by BOUT</span></div>`}
       </div>
