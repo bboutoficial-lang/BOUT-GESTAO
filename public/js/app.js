@@ -162,7 +162,7 @@ export function renderShell() {
         <div class="sb-sec">Menu</div>${nav.map(r => item(r)).join('') || '<p class="hint" style="padding:0 10px">Nenhum módulo liberado para você.</p>'}
       </nav>
       <div class="sb-foot">
-        ${['modulos', 'configuracoes', 'marca', 'ajuda', 'admin', 'profissionais-bout', 'minha-agenda', 'parceiros-pro', 'academia-bout', 'live-bout'].map(routeBy).filter(routeOk).map(r => item(r, { fav: false })).join('')}
+        ${['modulos', 'marca', 'ajuda', 'profissionais-bout', 'minha-agenda', 'parceiros-pro', 'academia-bout', 'live-bout', 'configuracoes', 'admin'].map(routeBy).filter(routeOk).map(r => item(r, { fav: false })).join('')}
         <button class="nav-item btnlike" id="orgBtn" title="Organizar menu">${icon('sliders')}<span class="nl">Organizar menu</span></button>
         ${S.boot.whiteLabel && S.boot.whiteLabel.hide_bout ? '' : `<div class="pw">${BOUT_MARK}<span>Powered by BOUT</span></div>`}
       </div>
@@ -236,7 +236,7 @@ const initials = n => String(n || '?').split(/\s+/).filter(Boolean).slice(0, 2).
 function markActive() {
   const { path } = parseHash();
   const hub = (routeBy(path) || {}).hub;
-  $('.nav-item').forEach(a => a.classList.toggle('on', a.dataset.path === path || a.dataset.path === hub));
+  $$('.nav-item').forEach(a => a.classList.toggle('on', a.dataset.path === path || a.dataset.path === hub));
   $$('.tabbar [data-tab]').forEach(a => a.classList.toggle('on', a.dataset.tab === path));
 }
 

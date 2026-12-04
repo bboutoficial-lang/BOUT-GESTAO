@@ -1,6 +1,6 @@
 {
   "name": "bout-business",
-  "version": "0.67.0",
+  "version": "0.67.1",
   "private": true,
   "description": "BOUT Business — sistema operacional empresarial da BOUT Marketing & Consulting (SWaS: software, IA, consultoria e serviços)",
   "main": "server.js",

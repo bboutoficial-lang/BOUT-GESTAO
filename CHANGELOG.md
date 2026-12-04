@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.67.1] · 04/12/2026 · Ordem do menu e correção
+### Alterado
+- **Menu**: Configurações e Painel BOUT ficam logo acima de "Organizar menu".
+### Corrigido
+- A 0.67.0 deixava as telas sem carregar (erro ao marcar o item ativo do menu).
 ## [0.67.0] · 04/12/2026 · Menu "Profissionais" da equipe BOUT
 ### Alterado
 - **Menu da equipe BOUT**: Consultoria BOUT, BOUT Legal · Profissionais e BOUT Accounting · Contadores viraram um item só, **Profissionais**, com as abas Consultoria, Advocacia e Contábeis.
