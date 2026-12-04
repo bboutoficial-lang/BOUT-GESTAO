@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.70.0] · 04/12/2026 · Módulos só com o que serve a todas as profissões
+### Alterado
+- **Módulos**: a tela mostra só os módulos que servem a qualquer profissão, como Agenda, Documentos, Projetos, Operações, Automações e Relatórios.
+  - Os módulos de cada profissão saíram dali: Saúde, Barbearia, Estética, Personal, Pet e Restaurante. Eles vêm com o perfil escolhido no onboarding ou em Configurações › Empresa.
+  - Nada foi desligado: quem já usa continua com eles no menu.
 ## [0.69.0] · 04/12/2026 · Apresentação da BOUT
 ### Adicionado
 - **Apresentação da BOUT** em `/apresentacao`, página pública, sem login. Tem:
