@@ -85,6 +85,7 @@ function register(on) {
       register: reg ? { ...reg, ...registerSummary(reg) } : null, units: D.all('SELECT id, name FROM units WHERE company_id=? AND archived_at IS NULL ORDER BY is_primary DESC, name', ctx.company.id),
       sellers: D.all("SELECT u.id, u.name FROM memberships m JOIN users u ON u.id=m.user_id WHERE m.company_id=? AND m.status='active' ORDER BY u.name", ctx.company.id),
       accounts: ctx.modules.active.has('finance') ? D.all('SELECT id, name FROM fin_accounts WHERE company_id=? AND archived_at IS NULL ORDER BY name', ctx.company.id) : [],
+      profile: (D.get('SELECT profile_key FROM company_profiles WHERE company_id=?', ctx.company.id) || {}).profile_key || null,
       can: { manage: can(ctx, 'pdv.manage') }, methods: METHODS };
   });
   on('PUT', '/pdv/settings', async (ctx, req) => {

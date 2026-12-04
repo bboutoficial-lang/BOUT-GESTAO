@@ -1,5 +1,22 @@
 # Changelog
 
+## [0.60.0] · 04/12/2026 · Perfil Lojista de vestuário
+### Adicionado
+- **Perfil Lojista de vestuário** (segmento "Loja de roupas", dentro do PDV): o PDV ganha as abas **Hoje**, **Grade de produtos** e **Trocas**; o Estoque mostra a Grade para o estoquista.
+  - O Painel Hoje mostra as vendas do turno, as variantes em ruptura (inclusive quando o modelo ainda tem saldo em outra cor ou tamanho), as trocas do dia e os recebimentos com divergência.
+  - O indicador **unidades vendidas por cor e tamanho** abre com período, unidade e as vendas e trocas de origem. Sem movimento no período, mostra "sem base no período".
+- **Modelo cadastrado uma vez**: cores × tamanhos viram variantes. Cada variante tem SKU (REF-COR-TAM), código de barras e preço próprios e é vendida no PDV pelo leitor. A foto do modelo é opcional.
+- **Recebimento em grade**: esperado × contado por variante. A variante que bate entra no estoque; a divergente fica pendente e o gestor autoriza só aquela variante, sem mexer nas demais. Repetir o envio não lança duas vezes.
+- **Troca pelo SKU correto**: uma variante volta e a outra sai, com o motivo registrado e ligação opcional à venda.
+  - Diferença em dinheiro: entra como suprimento ou sai como sangria do caixa.
+  - Diferença em Pix ou cartão: vira lançamento no financeiro.
+  - Repetir a troca não troca duas vezes.
+- **Papéis**: o vendedor vende e troca, sem ver custo; o estoquista cadastra e recebe; o gestor autoriza a divergência.
+### Técnico
+- Migration `063_apparel`:
+  - Tabelas novas: `vt_models`, `vt_receipts`, `vt_receipt_lines`, `vt_exchanges`.
+  - `stk_products` ganha `model_id`, `color` e `size`.
+- Rotas em `server/apparel.js` (`/apparel/*`); tela em `public/js/pages/vestuario.js`, aberta pelo PDV e pelo Estoque. Teste em `tests/apparel.test.js`.
 ## [0.59.0] · 04/12/2026 · Perfil Comerciante de autopeças
 ### Adicionado
 - **Perfil Comerciante de autopeças** (BOUT Stock, versão 2): o Estoque ganha as abas **Hoje**, **Balcão** e **Aplicações**.

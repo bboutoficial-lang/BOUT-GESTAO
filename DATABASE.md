@@ -460,3 +460,9 @@ Usa as mesmas tabelas: `cm_channels` (`ext_user_id` = selling_partner_id), `cm_o
 - `ap_applications`: aplicação por veículo (marca, modelo, `year_from`–`year_to`, motor, posição, `qty_m` por veículo, `source`, `status` unconfirmed/confirmed, quem confirmou). `ap_files`: comprovante da aplicação.
 - `ap_requests`: pedido de balcão (draft/pending/done/canceled). `ap_request_lines`: linha reservada/em falta/entregue/liberada; `immediate` = atendida na hora (base do indicador); `client_ref` único por pedido.
 - `ap_channel_stock`: saldo anunciado por canal (`source` manual enquanto não houver integração). `ap_adjustments`: contagem do estoquista (pending) → aprovada/recusada pelo gestor.
+
+## Perfil Lojista de vestuário (v0.60.0, migration 063)
+- `vt_models`: modelo (nome, referência única por empresa, categoria, preço, custo, foto opcional).
+- `stk_products` + `model_id`, `color`, `size`: cada variante é um produto do estoque (único por modelo + cor + tamanho).
+- `vt_receipts` / `vt_receipt_lines`: recebimento em grade; linha ok (entra), divergent (pendente) ou corrected (autorizada pelo gestor, `applied_m` = o que entrou). `client_ref` torna o envio repetível.
+- `vt_exchanges`: troca (variante que volta, variante que sai, preços, `diff_cents`, forma de acerto, motivo, venda ligada, movimento de caixa ou lançamento no financeiro).

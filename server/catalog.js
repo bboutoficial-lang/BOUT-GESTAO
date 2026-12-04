@@ -258,6 +258,7 @@ const SEGMENTS = [
   { key: 'academia', name: 'Academia', theme: 'carbon-black', modules: ['schedule', 'finance', 'people'] },
   { key: 'personal', name: 'Personal trainer', theme: 'carbon-black', modules: ['fitness', 'schedule', 'finance'] },
   { key: 'comercio', name: 'Comércio físico', theme: 'bout-original', modules: ['pdv', 'stock', 'finance'] },
+  { key: 'vestuario', name: 'Loja de roupas', theme: 'bout-original', modules: ['pdv', 'stock', 'finance'] },
   { key: 'autopecas', name: 'Autopeças', theme: 'carbon-black', modules: ['stock', 'pdv', 'commerce', 'finance'] },
   { key: 'oficina', name: 'Oficina', theme: 'carbon-black', modules: ['operations', 'stock', 'finance'] },
   { key: 'ecommerce', name: 'E-commerce', theme: 'bout-original', modules: ['commerce', 'stock', 'finance', 'marketing'] },
@@ -303,6 +304,9 @@ const PROFILE_SETUP = {
   // v2 (perfil Comerciante de autopeças): balcão com busca por código original/paralelo e aplicação confirmada,
   // reserva por linha com conferência da prateleira, conciliação do saldo informado pelos canais; abre no painel Hoje do Estoque
   autopecas: { version: 2, name: 'Comerciante de autopeças', home: 'estoque?aba=hoje', home_module: 'stock', income: ['Venda de peças'] },
+  // v1 (perfil Lojista de vestuário): modelo com grade de cor e tamanho, recebimento em grade com divergência por variante,
+  // troca pelo SKU correto com ajuste no caixa; abre no painel Hoje do PDV
+  vestuario: { name: 'Lojista de vestuário', home: 'pdv?aba=hoje', home_module: 'pdv', income: ['Vendas de roupas'] },
   agencia: { income: ['Contratos mensais'] },
   consultoria: { income: ['Honorários'] },
   contabil: { income: ['Honorários'] },

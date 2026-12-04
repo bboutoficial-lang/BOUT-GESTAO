@@ -35,8 +35,10 @@ export default async function render({ root, query, app, route }) {
   let ST;
   try { ST = await get('/pdv/state'); } catch (e) { root.innerHTML = errorBox(e, false); return; }
   const M = ST.can.manage;
-  const TABS = [['vender', 'Vender', 'scan-barcode'], ['vendas', 'Vendas', 'file-text'], ['caixas', 'Caixas', 'wallet'], ...(M ? [['relatorios', 'Relatórios', 'bar-chart'], ['config', 'Configurar', 'settings']] : [])];
-  const st = { tab: TABS.some(t => t[0] === query.get('aba')) ? query.get('aba') : 'vender', cart: [], discount: 0, pays: [], customer: null, seller: app.S.boot.user.id, date: localToday() };
+  const VT = ST.profile === 'vestuario' ? await import('./vestuario.js') : null;   // perfil Lojista de vestuário
+  const TABS = [...(VT ? [['hoje', 'Hoje', 'calendar']] : []), ['vender', 'Vender', 'scan-barcode'], ...(VT ? [['grade', 'Grade de produtos', 'layers'], ['trocas', 'Trocas', 'rotate-ccw']] : []), ['vendas', 'Vendas', 'file-text'], ['caixas', 'Caixas', 'wallet'], ...(M ? [['relatorios', 'Relatórios', 'bar-chart'], ['config', 'Configurar', 'settings']] : [])];
+  const st = { tab: TABS.some(t => t[0] === query.get('aba')) ? query.get('aba') : VT ? 'hoje' : 'vender', cart: [], discount: 0, pays: [], customer: null, seller: app.S.boot.user.id, date: localToday() };
+  const VX = VT && { state: {}, go: tab => { st.tab = tab; box.innerHTML = skeleton(5); show(); }, refresh: () => show(), refreshState: () => refreshState(), openSale: id => openSale(id).catch(toastError) };
   root.innerHTML = `<div class="ph"><div><h2>${esc(app.label(route))}</h2><p>Vendas no balcão com baixa no estoque e entrada no financeiro.</p></div><div class="actions" id="regBar"></div></div>
     <div class="seg fin-tabs" style="margin-bottom:18px">${TABS.map(([k, t, ic]) => `<button data-tab="${k}" class="${k === st.tab ? 'on' : ''}">${icon(ic)}${t}</button>`).join('')}</div><div id="pdv">${skeleton(5)}</div>`;
   const box = $('#pdv', root);
@@ -50,7 +52,7 @@ export default async function render({ root, query, app, route }) {
     $$('[data-tab]', root).forEach(b => b.classList.toggle('on', b.dataset.tab === st.tab));
     history.replaceState(null, '', `#/${route.path}?aba=${st.tab}`);
     drawBar();
-    try { await ({ vender, vendas, caixas, relatorios, config })[st.tab](); } catch (e) { box.innerHTML = errorBox(e); const r = $('[data-retry]', box); if (r) r.onclick = show; }
+    try { if (VT && ['hoje', 'grade', 'trocas'].includes(st.tab)) await VT[st.tab](box, VX); else await ({ vender, vendas, caixas, relatorios, config })[st.tab](); } catch (e) { box.innerHTML = errorBox(e); const r = $('[data-retry]', box); if (r) r.onclick = show; }
   }
 
   /* ----- vender ----- */

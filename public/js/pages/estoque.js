@@ -149,9 +149,11 @@ export default async function render({ root, query, app, route }) {
     full = false; S = { profile: P.profile, units_list: P.units, categories: [], suppliers: [], can: { manage: false, purchase: false, counter: true, approve: false, finance: false } };
   }
   const AP = S.profile === 'autopecas' ? await import('./autopecas.js') : null;   // perfil Comerciante de autopeças
-  const TABS = [...(AP ? [['hoje', 'Hoje', 'calendar'], ['balcao', 'Balcão', 'handshake'], ['aplicacoes', 'Aplicações', 'search']] : []),
+  const VT = S.profile === 'vestuario' ? await import('./vestuario.js') : null;   // perfil Lojista de vestuário: grade para o estoquista receber
+  const VX = VT && { state: {}, go: () => {}, refresh: () => show(), openSale: () => {} };
+  const TABS = [...(AP ? [['hoje', 'Hoje', 'calendar'], ['balcao', 'Balcão', 'handshake'], ['aplicacoes', 'Aplicações', 'search']] : []), ...(VT ? [['grade', 'Grade de produtos', 'layers']] : []),
     ...(full ? [['produtos', AP ? 'Estoque' : 'Produtos', 'package'], ['movimentos', 'Movimentações', 'history'], ['compras', 'Compras', 'shopping-bag'], ['inventario', 'Inventário', 'check-square'], ['relatorios', 'Relatórios', 'bar-chart'], ['cadastros', 'Fornecedores e categorias', 'layers']] : [])];
-  const st = { tab: TABS.some(t => t[0] === query.get('aba')) ? query.get('aba') : AP ? 'hoje' : 'produtos', q: '', unit: '', low: false, page: 1, pst: 'ordered', kind: '', range: '90' };
+  const st = { tab: TABS.some(t => t[0] === query.get('aba')) ? query.get('aba') : AP ? 'hoje' : VT ? 'grade' : 'produtos', q: '', unit: '', low: false, page: 1, pst: 'ordered', kind: '', range: '90' };
   const APX = AP && { state: {}, find: {}, go: (tab, params) => { if (params) APX.find = params; st.tab = tab; show(); }, refresh: () => show(), remember: q => { APX.find = q; } };
   root.innerHTML = `<div class="ph"><div><h2>${esc(app.label(route))}</h2><p>${AP ? 'Balcão com código equivalente, aplicação confirmada e saldo; reservas, reposição e conciliação com os canais.' : 'Produtos, saldos, compras e inventário com histórico que não pode ser alterado.'}</p></div>
     <div class="actions">${S.can.manage ? `<button class="btn secondary" id="nMv">${icon('arrow-up-right')}Movimentar</button><button class="btn primary" id="nP">${icon('plus')}Novo produto</button>` : ''}</div></div>
@@ -160,7 +162,7 @@ export default async function render({ root, query, app, route }) {
   async function show() {
     $$('[data-tab]', root).forEach(b => b.classList.toggle('on', b.dataset.tab === st.tab));
     history.replaceState(null, '', `#/${route.path}?aba=${st.tab}`);
-    try { if (AP && st.tab === 'hoje') await AP.hoje(box, APX); else if (AP && st.tab === 'balcao') await AP.balcao(box, APX); else if (AP && st.tab === 'aplicacoes') await AP.aplicacoes(box, APX, APX.find);
+    try { if (VT && st.tab === 'grade') await VT.grade(box, VX); else if (AP && st.tab === 'hoje') await AP.hoje(box, APX); else if (AP && st.tab === 'balcao') await AP.balcao(box, APX); else if (AP && st.tab === 'aplicacoes') await AP.aplicacoes(box, APX, APX.find);
       else await ({ produtos, movimentos, compras, inventario, relatorios, cadastros })[st.tab](); }
     catch (e) { box.innerHTML = errorBox(e); const r = $('[data-retry]', box); if (r) r.onclick = show; }
   }

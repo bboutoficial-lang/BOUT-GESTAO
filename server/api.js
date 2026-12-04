@@ -910,6 +910,7 @@ require('./nutrition').register(on);
 require('./vet').register(on);
 require('./workshop').register(on);
 require('./autoparts').register(on);
+require('./apparel').register(on);
 require('./marketing').register(on);
 require('./consulting').register(on);
 require('./documents').register(on);
