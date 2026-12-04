@@ -741,3 +741,17 @@ kbd{font:11px/1 Geist,system-ui;padding:4px 6px;border-radius:6px;border:1px sol
   .lv-q{max-width:none}
 }
 @media (max-width:600px){.lv-q{flex:1 1 120px}.lv-per{width:100%;order:5}.lv-per .input{flex:1;min-width:0}.lv-top .grow{display:none}.lv-bulk{gap:6px 10px}}
+
+/* ---------- onboarding guiado: busca da profissão, áreas e perguntas ---------- */
+.ob-find{display:flex;gap:8px;flex-wrap:wrap}
+.ob-find .input{flex:1 1 240px;width:auto}
+.ob-areas{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0}
+.ob-areas button{height:30px;padding:0 12px;border-radius:999px;border:1px solid var(--border);background:var(--card);color:var(--card-foreground);font:inherit;font-size:12.5px;font-weight:550;cursor:pointer}
+.ob-areas button:hover{border-color:color-mix(in srgb,var(--foreground) 30%,var(--border))}
+.ob-areas button.on{background:var(--foreground);color:var(--background);border-color:var(--foreground)}
+.ob-quiz{display:grid;gap:10px;padding:14px;border:1px solid var(--border);border-radius:var(--radius-lg);background:var(--card)}
+.ob-quiz-h{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.ob-quiz-h b{flex:1;font-weight:600}
+.ob-quiz>.btn{justify-self:start}
+#segSel:empty{display:none}
+#segSel .i{width:15px;height:15px;vertical-align:-3px;margin-right:4px}

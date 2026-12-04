@@ -1,5 +1,27 @@
 # Changelog
 
+## [0.62.0] · 04/12/2026 · Onboarding guiado
+### Adicionado
+- **Achar a profissão ficou mais fácil**: a pessoa digita a profissão como fala no dia a dia ("dentista", "loja de roupa", "vendo no Mercado Livre", "manicure") e a lista se filtra.
+  - A busca ignora palavras como "de", "no" e "sou" e aceita variações (loja/lojista, roupa/roupas).
+  - Também dá para filtrar por área: Saúde, Beleza, Esporte, Comércio, Internet, Alimentação, Automotivo, Pets, Escritório, Marketing e Serviços técnicos.
+- **"Não sei qual escolher"**: perguntas curtas (o que mais faz, que tipo de atendimento, onde vende…) levam a um ou poucos perfis para escolher.
+- **Nova etapa "Conte um pouco do seu trabalho"**, que monta o perfil da empresa com estas perguntas:
+  - especialidade;
+  - como os clientes chegam;
+  - como cobra;
+  - onde atende;
+  - o que mais atrapalha hoje.
+- **O que muda com as respostas**:
+  - Os interruptores de "Como a empresa funciona" já vêm marcados pela profissão e pelas respostas.
+  - Os objetivos já vêm marcados pelo que mais atrapalha.
+  - A recomendação de módulos usa o perfil: WhatsApp → Atendimento; redes ou Google → Marketing; marketplaces → Vendas on-line; venda no balcão → PDV; contrato mensal → Documentos; orçamento → Ordens de serviço (fora da saúde).
+  - A tela de módulos mostra o resumo **Perfil montado**.
+- O perfil respondido fica guardado por empresa, para a consultoria e a IA usarem: `GET /onboarding/answers`, só para quem configura a empresa.
+### Técnico
+- Migration `064_onboarding_profile`: tabela `onboarding_answers`, uma linha por empresa.
+- O catálogo ganhou `AREAS`, `SEGMENT_HINTS` (área, palavras-chave e o que cada profissão costuma fazer) e `PROFILE_Q`.
+- O servidor só guarda valores conhecidos. Teste em `tests/onboarding-guided.test.js`.
 ## [0.61.0] · 04/12/2026 · Listas no padrão com filtro e barra lateral
 ### Adicionado
 - **Novo padrão das listas** (componente `public/js/listview.js`), já aplicado no Financeiro (Caixas e bancos, Contas a pagar, Contas a receber), em Clientes e no Estoque (Produtos, Movimentações, Compras). Os painéis não mudaram.

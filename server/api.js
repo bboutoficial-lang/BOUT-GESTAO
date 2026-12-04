@@ -71,7 +71,17 @@ on('GET', '/bootstrap', ctx => {
 
 /* ================= onboarding ================= */
 // Perfis profissionais: registro navegável com versão e estado (Em desenvolvimento / Disponível)
-on('GET', '/onboarding/options', () => ({ segments: profiles.registry().map(p => pick(p, ['key', 'name', 'version', 'status', 'home', 'home_module'])), team_modes: profiles.TEAM, goals: C.GOALS.map(([key, name]) => ({ key, name })), presets: PRESETS }));
+const FLAG = { s: 'sells_products', v: 'provides_services', a: 'uses_scheduling', e: 'has_inventory', o: 'sells_online', t: 'has_sales_team' };
+on('GET', '/onboarding/options', () => ({
+  segments: profiles.registry().map(p => { const h = C.SEGMENT_HINTS[p.key] || ['outros', '', '']; return { ...pick(p, ['key', 'name', 'version', 'status', 'home', 'home_module']), area: h[0], keywords: h[1], flags: [...h[2]].map(c => FLAG[c]).filter(Boolean) }; }),
+  areas: C.AREAS.map(([key, name]) => ({ key, name })), questions: C.PROFILE_Q,
+  team_modes: profiles.TEAM, goals: C.GOALS.map(([key, name]) => ({ key, name })), presets: PRESETS }));
+// Respostas do onboarding guiado (perfil da empresa), para a consultoria e a IA usarem depois.
+on('GET', '/onboarding/answers', ctx => {
+  need(ctx, 'settings.company');
+  const r = D.get('SELECT answers_json, updated_at FROM onboarding_answers WHERE company_id=?', ctx.company.id);
+  return r ? { ...JSON.parse(r.answers_json), updated_at: r.updated_at } : null;
+});
 
 function recommend(ans, ctx) {
   const seg = C.SEGMENTS.find(s => s.key === ans.segment) || C.SEGMENTS.find(s => s.key === 'outro');
@@ -90,6 +100,13 @@ function recommend(ans, ctx) {
   if (goals.includes('vender_mais')) set.add('crm');
   if (goals.includes('organizar_agenda')) set.add('schedule');
   if (goals.includes('controlar_estoque')) set.add('stock');
+  const pf = ans.profile || {};
+  if ((pf.channels || []).includes('whatsapp')) set.add('inbox');
+  if ((pf.channels || []).some(c => c === 'redes' || c === 'google')) set.add('marketing');
+  if ((pf.channels || []).includes('marketplace')) set.add('commerce');
+  if ((pf.billing || []).includes('balcao')) set.add('pdv');
+  if ((pf.billing || []).includes('contrato')) set.add('documents');
+  if ((pf.billing || []).includes('orcamento') && !['health', 'aesthetics', 'pet', 'restaurant'].some(k => set.has(k))) set.add('operations');
   if (ans.team_mode === 'solo') set.delete('people');   // quem trabalha sozinho não precisa da gestão de equipe
   const mods = D.all('SELECT key, name, icon, status, description FROM modules ORDER BY sort');
   return {
@@ -105,7 +122,16 @@ function readAnswers(b) {
     employees_range: team_mode === 'solo' ? '1' : V.oneOf(b.employees_range, ['1', '2-5', '6-20', '21-50', '51-200', '200+'], 'Número de colaboradores', null),
     units_planned: b.units_planned ? Math.max(1, Math.min(999, parseInt(b.units_planned, 10) || 1)) : null,
     sells_products: V.bool(b.sells_products), provides_services: V.bool(b.provides_services), uses_scheduling: V.bool(b.uses_scheduling),
-    has_inventory: V.bool(b.has_inventory), sells_online: V.bool(b.sells_online), has_sales_team: V.bool(b.has_sales_team), goals };
+    has_inventory: V.bool(b.has_inventory), sells_online: V.bool(b.sells_online), has_sales_team: V.bool(b.has_sales_team), goals, profile: readProfile(b.profile) };
+}
+// Perfil montado nas perguntas guiadas: só valores conhecidos entram.
+function readProfile(p) {
+  if (!p || typeof p !== 'object') return {};
+  const many = (v, k) => (Array.isArray(v) ? [...new Set(v.filter(x => C.PROFILE_Q[k].some(q => q[0] === x)))] : []);
+  return { channels: many(p.channels, 'channels'), billing: many(p.billing, 'billing'), pains: many(p.pains, 'pains'),
+    where: C.PROFILE_Q.where.some(q => q[0] === p.where) ? p.where : null,
+    search: V.str(p.search, { name: 'Profissão digitada', max: 80 }) || null,
+    specialty: V.str(p.specialty, { name: 'Especialidade', max: 120 }) || null };
 }
 on('POST', '/onboarding/recommend', async (ctx, req) => { need(ctx, 'settings.company'); return recommend(readAnswers(await readJson(req)), ctx); });
 
@@ -134,6 +160,9 @@ on('POST', '/onboarding/complete', async (ctx, req) => {
       ON CONFLICT(company_id, module_key) DO UPDATE SET enabled=excluded.enabled, changed_at=excluded.changed_at, changed_by=excluded.changed_by`, cid, k, wanted.has(k) ? 1 : 0, t, ctx.user.id);
     D.run('UPDATE company_branding SET theme_id=?, color_mode=?, updated_at=?, updated_by=? WHERE company_id=?', 'preset:' + preset.key, colorMode, t, ctx.user.id, cid);
     LOG(ctx, req, 'complete', 'onboarding', cid, { segment: a.segment, theme: preset.key, modules: [...wanted].filter(k => avail.has(k)) });
+    const ans = JSON.stringify({ segment: a.segment, team_mode: a.team_mode, employees_range: a.employees_range, units_planned: a.units_planned, goals: a.goals, profile: a.profile,
+      flags: Object.fromEntries(Object.values(FLAG).map(k => [k, !!a[k]])) });
+    D.run('INSERT INTO onboarding_answers (company_id, answers_json, created_at, updated_at) VALUES (?,?,?,?) ON CONFLICT(company_id) DO UPDATE SET answers_json=excluded.answers_json, updated_at=excluded.updated_at', cid, ans, t, t);
     // Perfil profissional na versão atual: nomes do menu e dados iniciais (os módulos são os escolhidos acima)
     profiles.apply(ctx, req, { key: a.segment, teamMode: a.team_mode, source: 'onboarding', enableModules: false });
   });

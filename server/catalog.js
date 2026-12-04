@@ -326,4 +326,44 @@ const GOALS = [
   ['marketing', 'Melhorar o marketing'], ['automatizar', 'Automatizar tarefas'],
 ];
 
-module.exports = { MODULES, PERMISSIONS, PLANS, planModules, ROLE_TEMPLATES, SEGMENTS, PROFILES, GOALS };
+/* ---------- onboarding guiado: áreas, palavras que a pessoa digita e o que cada profissão costuma fazer ---------- */
+const AREAS = [['saude', 'Saúde'], ['beleza', 'Beleza e bem-estar'], ['esporte', 'Esporte e treino'], ['comercio', 'Loja e comércio'],
+  ['online', 'Vendas pela internet'], ['alimentacao', 'Alimentação'], ['automotivo', 'Automotivo'], ['pets', 'Pets'],
+  ['escritorio', 'Escritório e consultoria'], ['marketing', 'Marketing e criação'], ['servicos', 'Serviços técnicos e em domicílio'], ['outros', 'Outros']];
+// flags: s = vende produtos, v = presta serviços, a = agenda, e = estoque, o = vende on-line, t = equipe comercial
+const SEGMENT_HINTS = {
+  clinica: ['saude', 'medico medica consultorio clinica consulta medicina clinico geral pediatra ginecologista dermatologista cardiologista', 'va'],
+  fisioterapia: ['saude', 'fisio fisioterapeuta reabilitacao rpg pilates clinico ortopedia', 'va'],
+  odontologia: ['saude', 'dentista dente odonto ortodontia implante aparelho clareamento', 'va'],
+  psicologia: ['saude', 'psicologo psicologa terapia terapeuta psicoterapia psicanalista saude mental', 'va'],
+  nutricao: ['saude', 'nutricionista dieta plano alimentar emagrecimento nutri', 'va'],
+  estetica: ['beleza', 'esteticista estetica depilacao limpeza de pele sobrancelha cilios unha manicure salao spa massagem harmonizacao', 'va'],
+  barbearia: ['beleza', 'barbeiro barba corte masculino barbershop cabeleireiro', 'vase'],
+  academia: ['esporte', 'academia ginastica musculacao crossfit studio pilates funcional box luta', 'va'],
+  personal: ['esporte', 'personal trainer treinador treino educador fisico consultoria de treino', 'va'],
+  comercio: ['comercio', 'loja comercio mercado mercearia varejo papelaria conveniencia material de construcao armarinho presentes', 'se'],
+  vestuario: ['comercio', 'loja de roupas roupa roupas moda boutique confeccao calcados lingerie infantil multimarcas brecho', 'se'],
+  autopecas: ['automotivo', 'loja de autopecas autopecas auto pecas pecas de carro distribuidora de pecas balcao de pecas moto pecas', 'se'],
+  oficina: ['automotivo', 'mecanico mecanica oficina funilaria pintura auto center carro moto revisao freio suspensao', 'vea'],
+  ecommerce: ['online', 'loja virtual ecommerce e-commerce marketplace mercado livre shopee amazon vendedor online dropshipping', 'seo'],
+  agencia: ['marketing', 'agencia social media trafego pago gestor de marketing designer conteudo midias sociais', 'vt'],
+  consultoria: ['escritorio', 'consultor consultoria mentoria mentor coach treinamento empresarial', 'vt'],
+  contabil: ['escritorio', 'contador contadora contabilidade contabil escritorio contabil fiscal imposto', 'v'],
+  juridico: ['escritorio', 'advogado advogada advocacia juridico processos escritorio de advocacia', 'v'],
+  petshop: ['pets', 'pet shop petshop loja de racao banho e tosa racao acessorios pet', 'svea'],
+  veterinaria: ['pets', 'veterinario veterinaria clinica veterinaria vet vacina animal', 'va'],
+  restaurante: ['alimentacao', 'restaurante bar lanchonete hamburgueria pizzaria delivery cafeteria marmita padaria comida', 'se'],
+  servicos: ['servicos', 'prestador eletricista encanador tecnico manutencao instalacao reforma limpeza diarista ar condicionado assistencia tecnica', 'va'],
+  outro: ['outros', 'outro outros nao encontrei', ''],
+};
+// Perguntas do perfil: o que a resposta muda na recomendação fica no servidor (recommend) e nos objetivos.
+const PROFILE_Q = {
+  channels: [['indicacao', 'Indicação de clientes'], ['redes', 'Instagram, TikTok ou Facebook'], ['whatsapp', 'WhatsApp'], ['google', 'Google ou site próprio'], ['ponto', 'Loja ou ponto físico'], ['marketplace', 'Marketplaces (Mercado Livre, Shopee, Amazon…)']],
+  billing: [['atendimento', 'Por atendimento ou consulta'], ['pacote', 'Pacotes ou planos mensais'], ['orcamento', 'Orçamento aprovado pelo cliente'], ['balcao', 'Venda no balcão ou caixa'], ['contrato', 'Contrato mensal ou honorários'], ['online', 'Pagamento on-line (Pix, link, cartão)']],
+  where: [['local', 'No meu espaço'], ['cliente', 'Na casa ou empresa do cliente'], ['online', 'On-line'], ['misto', 'Um pouco de cada']],
+  pains: [['agenda', 'Faltas e agenda bagunçada', ['organizar_agenda']], ['lucro', 'Não sei quanto sobra no fim do mês', ['organizar_financeiro']], ['custos', 'Gasto mais do que deveria', ['reduzir_custos']],
+    ['estoque', 'Produto que some ou acaba sem aviso', ['controlar_estoque']], ['clientes', 'Poucos clientes novos', ['vender_mais', 'marketing']], ['cobranca', 'Clientes que atrasam pagamento', ['organizar_financeiro']],
+    ['equipe', 'Equipe desorganizada', ['gerir_equipe']], ['manual', 'Muito trabalho manual e repetido', ['automatizar']]],
+};
+
+module.exports = { MODULES, PERMISSIONS, PLANS, planModules, ROLE_TEMPLATES, SEGMENTS, PROFILES, GOALS, AREAS, SEGMENT_HINTS, PROFILE_Q };

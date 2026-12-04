@@ -466,3 +466,11 @@ Usa as mesmas tabelas: `cm_channels` (`ext_user_id` = selling_partner_id), `cm_o
 - `stk_products` + `model_id`, `color`, `size`: cada variante é um produto do estoque (único por modelo + cor + tamanho).
 - `vt_receipts` / `vt_receipt_lines`: recebimento em grade; linha ok (entra), divergent (pendente) ou corrected (autorizada pelo gestor, `applied_m` = o que entrou). `client_ref` torna o envio repetível.
 - `vt_exchanges`: troca (variante que volta, variante que sai, preços, `diff_cents`, forma de acerto, motivo, venda ligada, movimento de caixa ou lançamento no financeiro).
+
+## Onboarding guiado (v0.62.0, migration 064)
+- `onboarding_answers`: uma linha por empresa (`company_id` é a chave) com `answers_json`:
+  - segmento, modo de equipe, colaboradores e unidades;
+  - objetivos;
+  - o que a empresa faz (`flags`);
+  - perfil: canais, cobrança, onde atende, o que atrapalha, especialidade e o texto buscado.
+  - Atualizada quando o onboarding é refeito.
