@@ -35,6 +35,7 @@ export const ROUTES = [
   { path: 'modulos', title: 'Módulos', icon: 'grid', fixed: true, load: () => import('./pages/modulos.js') },
   { path: 'configuracoes', title: 'Configurações', icon: 'settings', fixed: true, load: () => import('./pages/configuracoes.js') },
   { path: 'ajuda', title: 'Central de ajuda', icon: 'help-circle', fixed: true, load: () => import('./pages/ajuda.js') },
+  { path: 'conheca-a-bout', title: 'Conheça a BOUT', icon: 'info', fixed: true, load: () => import('./pages/conheca.js') },
   { path: 'admin', title: 'Painel BOUT', icon: 'shield', admin: true, load: () => import('./pages/admin.js') },
   // Jurídico e contábil: o profissional parceiro atende fora do BOUT; aqui ficam só agenda (com o link) e relatórios.
   // As telas antigas ficam só para a equipe BOUT (cadastro de advogados e contadores e histórico).
@@ -162,7 +163,7 @@ export function renderShell() {
         <div class="sb-sec">Menu</div>${nav.map(r => item(r)).join('') || '<p class="hint" style="padding:0 10px">Nenhum módulo liberado para você.</p>'}
       </nav>
       <div class="sb-foot">
-        ${['modulos', 'marca', 'ajuda', 'profissionais-bout', 'minha-agenda', 'parceiros-pro', 'academia-bout', 'live-bout', 'configuracoes', 'admin'].map(routeBy).filter(routeOk).map(r => item(r, { fav: false })).join('')}
+        ${['modulos', 'marca', 'ajuda', 'conheca-a-bout', 'profissionais-bout', 'minha-agenda', 'parceiros-pro', 'academia-bout', 'live-bout', 'configuracoes', 'admin'].map(routeBy).filter(routeOk).map(r => item(r, { fav: false })).join('')}
         <button class="nav-item btnlike" id="orgBtn" title="Organizar menu">${icon('sliders')}<span class="nl">Organizar menu</span></button>
         ${S.boot.whiteLabel && S.boot.whiteLabel.hide_bout ? '' : `<div class="pw">${BOUT_MARK}<span>Powered by BOUT</span></div>`}
       </div>
@@ -290,7 +291,7 @@ export async function route() {
 
 /* ---------- aula em vídeo de cada área ---------- */
 // Quem usa a área vê o botão quando há vídeo; a equipe BOUT vê sempre, para enviar ou trocar o vídeo daquela área.
-const AREA_SKIP = ['onboarding', 'admin', 'academia-bout', 'live-bout', 'profissionais-bout', 'consultoria-bout', 'juridico-pro', 'contabil-pro'];
+const AREA_SKIP = ['onboarding', 'conheca-a-bout', 'admin', 'academia-bout', 'live-bout', 'profissionais-bout', 'consultoria-bout', 'juridico-pro', 'contabil-pro'];
 function areaBtn(path) {
   const b = $('#avBtn'); if (!b || !S.boot) return;
   const has = !!(S.boot.areaVideos || {})[path], admin = !!S.boot.user.platformAdmin && !AREA_SKIP.includes(path) && !!routeBy(path);

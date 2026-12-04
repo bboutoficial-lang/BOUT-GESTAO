@@ -477,3 +477,8 @@ Usa as mesmas tabelas: `cm_channels` (`ext_user_id` = selling_partner_id), `cm_o
 
 ## Funcionário IA: nome no Instagram (v0.68.0, migration 066)
 - `agent_settings.instagram_name`: nome da IA no Direct (2 a 40 letras). Vazio usa `name`.
+
+## Apresentação da BOUT (v0.69.0, migration 067)
+- `presentation_layout`: uma linha (`id = 'official'`) com o agrupamento oficial dos perfis em segmentos (`layout_json`: groups e order). Só a equipe BOUT muda.
+- `presentation_user_layouts`: "minha seleção" de cada pessoa por empresa (`layout_json`: groups, order e hidden).
+- O número de perfis vem do catálogo (`profiles` disponíveis, sem "Outro segmento"), nunca destas tabelas.

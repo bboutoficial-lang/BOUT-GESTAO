@@ -492,6 +492,7 @@ http.createServer(async (req, res) => {
       // BOUT Commerce: retorno da autorização da conta do Mercado Livre (OAuth)
       if (p.startsWith('/api/public/commerce/')) return await require('./server/commerce').publicApi(req, res, p);
       if (p.startsWith('/api/public/site/')) return await require('./server/website').publicApi(req, res, p);
+      if (p === '/api/public/apresentacao') return await require('./server/presentation').publicApi(req, res, p);
       // Pagamentos: aviso do gateway (autenticado por token, sem sessão)
       if (p === '/api/billing/webhook' && req.method === 'POST') return await ONE_BILLING.webhook(req, res);
       // BOUT Business: autenticação e API (com proteção contra requisições de outros sites)
@@ -540,6 +541,15 @@ http.createServer(async (req, res) => {
     if (p === '/privacidade' && req.method === 'GET') return ONE_SITE.privacy(req, res);
     if (p === '/healthz') { ONE_DB.get('SELECT 1'); return send(res, 200, { ok: true }); }
     if (p === '/index.html') return redirect(res, '/entrar');
+    // Apresentação da BOUT: história, expansão e segmentos atendidos (já com os números do catálogo)
+    if (p === '/apresentacao.html') return redirect(res, '/apresentacao');
+    if (p === '/apresentacao' || p === '/apresentacao/') return fs.readFile(path.join(PUBLIC_DIR, 'apresentacao.html'), 'utf8', (e, tpl) => {
+      if (e) return send(res, 404, 'not found', { 'content-type': 'text/plain' });
+      let html; try { html = require('./server/presentation').pageHtml(tpl); } catch (x) { console.error(x); return send(res, 500, 'erro', { 'content-type': 'text/plain' }); }
+      res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-cache', ...SECURITY_HEADERS,
+        'content-security-policy': "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'" });
+      res.end(html);
+    });
     // BOUT Website: /site/<endereço> (pode ser indexada pelo Google; a prévia usa ?previa=1 e exige login)
     if (/^\/site\/[a-z0-9-]{3,40}\/?$/.test(p)) return fs.readFile(path.join(PUBLIC_DIR, 'pagina.html'), (e, data) => {
       if (e) return send(res, 404, 'not found', { 'content-type': 'text/plain' });

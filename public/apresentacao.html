@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="pt-BR"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#151612">
+<meta name="description" content="A BOUT começou vendendo roupas. Hoje leva a experiência do balcão, do e-commerce e do atendimento para a consultoria, o marketing e o desenvolvimento de sistemas.">
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<title>BOUT • Nossa história</title>
+<link rel="stylesheet" href="/css/apresentacao.css">
+<script src="/js/apresentacao.js" defer></script>
+</head><body>
+<header><nav><span class="brand">BOUT</span><span class="small">Marketing &amp; Consulting</span><button type="button" id="edit">Editar segmentos</button></nav></header>
+<main>
+<section class="hero"><div class="intro"><div class="eyebrow">Nossa história</div><h1>Do comércio<br>à gestão.</h1><p>A BOUT começou vendendo roupas. Hoje, levamos a experiência do balcão, do e-commerce e do atendimento a clientes para a consultoria, o marketing e o desenvolvimento de sistemas.</p></div><div class="mark"><img id="logo" alt="Símbolo da BOUT" src="/img/bout-simbolo.webp" width="650" height="650"></div></section>
+<h2>Como chegamos aqui</h2>
+<div class="history">
+<article><b>2023 • A origem</b><p>A Bueno Outlet Unique Trends nasceu como marca de roupas. Foi daí que veio o nome BOUT.</p></article>
+<article><b>2026 • A retomada</b><p>Em setembro, a BOUT retomou suas atividades e reuniu e-commerce, consultoria empresarial e marketing na mesma operação.</p></article>
+<article><b>Hoje • O sistema</b><p>Com o BOUT Empresarial, cada negócio organiza o trabalho de acordo com sua atividade. Na oficina, o atendimento começa pelo veículo. Na consultoria, começa pela reunião com o cliente.</p></article>
+</div>
+<section class="growth" aria-labelledby="gT"><h2 id="gT">Nossa expansão</h2>
+<div class="metricrow"><div><span class="eyebrow">Hoje</span><strong class="num" id="now">{{now}}</strong><span id="currentLabel">{{current}}</span></div><div><span class="eyebrow">Meta • {{goalLabel}}</span><strong class="num" id="goal">{{goal}}</strong><span>perfis profissionais e de negócios</span></div></div>
+<div class="bar" role="progressbar" aria-label="Progresso até a meta" aria-valuemin="0" aria-valuemax="{{goal}}" aria-valuenow="{{now}}"><i id="fill" style="width:{{width}}%"></i></div>
+<p class="status" id="progress">{{progress}}</p></section>
+<section aria-labelledby="groupTitle"><h2 id="groupTitle">{{groupTitle}}</h2><p class="mine" id="mine" hidden></p>
+<ul class="prof" id="list">{{list}}</ul>
+<p class="status">Também há a opção “Outros segmentos” para quem precisa de uma configuração geral.</p></section>
+</main>
+<footer>BOUT Marketing &amp; Consulting</footer>
+<dialog id="dlg" aria-labelledby="dT"><form method="dialog" id="dF"><h2 id="dT">Editar segmentos</h2>
+<p class="help">Escolha o segmento de cada perfil. Para criar um segmento, digite o nome e toque em Criar; para renomear, mude o nome na lista de segmentos. Isso muda só a apresentação: os recursos e o número de perfis lançados continuam os mesmos.</p>
+<div id="dBody"></div>
+<p id="note" class="notice" role="status"></p>
+<div class="actions" id="dAct"></div></form></dialog>
+<script id="seed" type="application/json">{{seed}}</script>
+</body></html>

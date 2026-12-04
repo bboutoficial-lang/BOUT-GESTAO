@@ -995,6 +995,7 @@ require('./commerce').register(on);
 require('./whitelabel').register(on);
 require('./cep').register(on);
 profiles.register(on);
+require('./presentation').register(on);
 
 /* ================= despacho ================= */
 async function handle(req, res, p) {

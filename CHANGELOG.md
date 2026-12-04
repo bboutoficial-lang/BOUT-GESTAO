@@ -1,5 +1,25 @@
 # Changelog
 
+## [0.69.0] · 04/12/2026 · Apresentação da BOUT
+### Adicionado
+- **Apresentação da BOUT** em `/apresentacao`, página pública, sem login. Tem:
+  - a história;
+  - a expansão: perfis lançados contados direto do catálogo, meta de 90 perfis para maio de 2027, barra de progresso e quantos faltam;
+  - os segmentos atendidos, com os perfis de cada um.
+- **Editar segmentos**: criar, renomear e juntar segmentos e mover perfis entre eles. É só visual: não muda módulos, permissões nem o número de perfis.
+  - Logado: "Salvar para mim" guarda a sua organização, separada da de cada outra pessoa.
+  - Com perfis escondidos, a lista aparece como "Minha seleção". O progresso continua contando o catálogo lançado.
+  - Equipe BOUT: "Salvar como oficial" muda o que todos veem. Fica registrado na auditoria.
+  - Sem login: "Salvar neste navegador". Em qualquer caso: "Baixar cópia atualizada", um arquivo .html que abre sozinho com a organização escolhida.
+- **Conheça a BOUT**: nova aba no menu do app, para todos, com a mesma apresentação. Mostra os segmentos da pessoa ou os oficiais e tem os botões "Editar segmentos" e "Copiar link da apresentação".
+- A versão de impressão não mostra os controles de edição.
+### Técnico
+- Migration `067_presentation`: tabelas `presentation_layout` (oficial) e `presentation_user_layouts` (usuário + empresa). Rotas:
+  - `GET /apresentacao`;
+  - `PUT /apresentacao/minha`;
+  - `PUT /apresentacao/oficial` (só equipe BOUT);
+  - `GET /api/public/apresentacao`.
+- Símbolo original em `public/img/bout-simbolo.webp`. Testes: 307.
 ## [0.68.0] · 04/12/2026 · Funcionário IA com um nome por canal
 ### Adicionado
 - **Funcionário IA**: campo "Nome no Instagram". Ex.: Bianca atende no WhatsApp e Julia no Direct. Vazio: usa o mesmo nome do WhatsApp.
