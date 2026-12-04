@@ -208,11 +208,14 @@ async function webhook(req, res) {
   rateLimit('ighook:' + ipOf(req), 600, 6e4);
   const raw = await readBody(req, 1e6), secret = appSecret();
   const sig = String(req.headers['x-hub-signature-256'] || ''), exp = 'sha256=' + crypto.createHmac('sha256', secret).update(raw).digest('hex');
-  if (!secret || sig.length !== exp.length || !crypto.timingSafeEqual(Buffer.from(sig), Buffer.from(exp))) return send(res, 401, { erro: 'Assinatura inválida' });
+  // Registros de diagnóstico (sem conteúdo das mensagens): mostram no painel do servidor o que a Meta entregou
+  if (!secret || sig.length !== exp.length || !crypto.timingSafeEqual(Buffer.from(sig), Buffer.from(exp))) { console.warn('[instagram] webhook recusado: assinatura inválida (confira META_APP_SECRET)'); return send(res, 401, { erro: 'Assinatura inválida' }); }
   let b; try { b = JSON.parse(raw || '{}'); } catch (_) { return send(res, 400, { erro: 'JSON inválido' }); }
-  if (b.object !== 'instagram') return send(res, 200, { ok: true });
+  if (b.object !== 'instagram') { console.warn('[instagram] webhook ignorado: object=' + String(b.object).slice(0, 40)); return send(res, 200, { ok: true }); }
   for (const en of b.entry || []) {
-    const ch = D.get("SELECT * FROM ibx_channels WHERE kind='instagram' AND phone_number_id=? AND archived_at IS NULL", String(en.id || '')); if (!ch) continue;
+    const ch = D.get("SELECT * FROM ibx_channels WHERE kind='instagram' AND phone_number_id=? AND archived_at IS NULL", String(en.id || ''));
+    console.log('[instagram] webhook conta=' + String(en.id || '').slice(0, 40) + (ch ? '' : ' (não conectada)') + ' eventos=' + (en.messaging || []).length + (en.changes ? ' changes=' + en.changes.map(c => c.field).join(',').slice(0, 80) : ''));
+    if (!ch) continue;
     for (const ev of en.messaging || []) { try { await receive(ch, ev); } catch (e) { console.error('[instagram] webhook', e.message); } }
   }
   return send(res, 200, { ok: true });

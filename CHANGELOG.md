@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.64.1] · 04/12/2026 · Diagnóstico do Direct do Instagram
+### Técnico
+- O webhook do Instagram registra no painel do servidor o que a Meta entregou (conta, quantidade de eventos, assinatura inválida), sem o conteúdo das mensagens.
 ## [0.64.0] · 04/12/2026 · Atendimento sempre ativo
 ### Alterado
 - **BOUT Inbox (Atendimento)** agora vem sempre ativo em todas as empresas e em todos os planos, desde o Start (como as Automações). Não aparece mais a opção de desligar; empresas que já existem passam a ter o Atendimento ligado.
