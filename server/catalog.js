@@ -276,7 +276,9 @@ const PROFILE_SETUP = {
   clinica: { labels: { customers: 'Pacientes' }, income: ['Consultas', 'Procedimentos'] },
   // v2 (perfil Fisioterapeuta): plano de sessões com objetivo funcional e reavaliação; abre no painel Hoje do Health
   fisioterapia: { version: 2, name: 'Fisioterapeuta', labels: { customers: 'Pacientes' }, home: 'saude?aba=hoje', home_module: 'health', income: ['Sessões', 'Pacotes de sessões'] },
-  odontologia: { labels: { customers: 'Pacientes' }, income: ['Consultas', 'Tratamentos'] },
+  // v2 (perfil Dentista): odontograma por dente e face, plano de tratamento com orçamento versionado e aceite por
+  // item, execução ligada ao dente; abre no painel Hoje do Health (cadeira de hoje, aprovações, procedimentos)
+  odontologia: { version: 2, name: 'Dentista', labels: { customers: 'Pacientes' }, home: 'saude?aba=hoje', home_module: 'health', income: ['Consultas', 'Tratamentos'] },
   // v2 (perfil Psicólogo): série semanal na agenda, presença, honorários com recibo ao responsável financeiro e
   // anotação restrita; abre no painel Hoje do Health com o indicador de faltas
   psicologia: { version: 2, name: 'Psicólogo', labels: { customers: 'Pacientes' }, home: 'saude?aba=hoje', home_module: 'health', income: ['Sessões', 'Honorários'] },

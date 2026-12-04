@@ -416,3 +416,9 @@ Usa as mesmas tabelas: `cm_channels` (`ext_user_id` = selling_partner_id), `cm_o
 - `hlt_patients`: + `session_price_cents` (valor por sessão quando o agendamento não tem valor), `payer_name`, `payer_document` (só dígitos, CPF ou CNPJ), `payer_phone`, `payer_email` (responsável financeiro: recebe o recibo).
 - `hlt_records`: + `private` (1 = anotação restrita: só `created_by` lê, inclusive fotos ligadas ao registro).
 - Honorários são `fin_entries` (document 'Health' ou 'Pacote') ligados ao paciente pelo cliente; `hlt_sessions.fin_entry_id` marca a sessão já cobrada.
+
+## Perfil Dentista (v0.52.0, migration 055)
+- `dnt_findings`: achado por dente (FDI 11–48 e 51–85), `dentition` (permanent/deciduous), `face` (O, M, D, V, L ou nulo = dente inteiro), `condition`, `notes_enc` (criptografada, contexto `dnt_finding:<id>`), `status` (active/treated), `treated_item_id`.
+- `dnt_plans`: plano de tratamento (status draft, sent, decided, closed, canceled; `current_version`; `unit_id` para o indicador por unidade).
+- `dnt_plan_versions`: versão do orçamento (`total_cents`, `sent_at` = safra do indicador, `decided_at`, `signer_name`); versão apresentada não muda.
+- `dnt_plan_items`: item por versão (dente, face, procedimento, valor, `finding_id`, status proposed/approved/declined/scheduled/done/canceled, `appointment_id`, `done_at`, `done_by`).

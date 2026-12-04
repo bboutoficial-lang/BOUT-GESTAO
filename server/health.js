@@ -111,7 +111,7 @@ function register(on) {
     need(ctx, 'health.view'); const cid = ctx.company.id;
     // todo profissional da agenda ganha cadastro no Health (para repasse e indicadores)
     D.all("SELECT id FROM sch_resources WHERE company_id=? AND kind='professional' AND archived_at IS NULL", cid).forEach(r => profByResource(ctx, r.id));
-    return { today: today(), return_statuses: RSTATUS,
+    return { today: today(), return_statuses: RSTATUS, profile: (D.get('SELECT profile_key FROM company_profiles WHERE company_id=?', cid) || {}).profile_key || null,
       professionals: D.all('SELECT h.*, r.name, r.user_id FROM hlt_professionals h JOIN sch_resources r ON r.id=h.resource_id WHERE h.company_id=? ORDER BY h.archived_at IS NOT NULL, r.name COLLATE NOCASE', cid),
       accounts: ctx.modules.active.has('finance') ? D.all('SELECT id, name FROM fin_accounts WHERE company_id=? AND archived_at IS NULL ORDER BY name', cid) : [],
       can: { manage: can(ctx, 'health.manage'), finance: can(ctx, 'health.finance'), clinical: can(ctx, 'health.clinical'), clinical_all: can(ctx, 'health.clinical_all'), fin_module: ctx.modules.active.has('finance'), schedule: ctx.modules.active.has('schedule') } };

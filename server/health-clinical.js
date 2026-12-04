@@ -436,4 +436,6 @@ async function publicApi(req, res, p) {
   }
 }
 
-module.exports = { register, publicApi, SPECIALTIES, consentTerms: cid => terms(companyName(cid)) };
+module.exports = { register, publicApi, SPECIALTIES, consentTerms: cid => terms(companyName(cid)),
+  // usados pelos perfis que estendem o prontuário (Dentista): mesmo acesso, criptografia e consentimento
+  chartAccess, needConsent, enc, dec, myProfs, companyName, IMG, recordHash };

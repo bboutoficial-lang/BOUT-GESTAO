@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.52.0] · 03/12/2026 · Perfil Dentista
+### Adicionado
+- **Perfil Dentista (v2)**: solo ou equipe; abre no Painel Hoje do consultório (Clínica › Hoje) com cadeira de hoje, aprovações pendentes e procedimentos em aberto; cada item abre o plano do paciente.
+- **Odontograma** (Clínica › Odontograma, só dentista): arcadas permanente e decídua (numeração FDI), achados por dente e face (oclusal/incisal, mesial, distal, vestibular, lingual/palatina) ou dente inteiro, com condição e observação criptografada; cores para achado, no orçamento e tratado.
+- **Planos de tratamento** com **orçamento versionado**: rascunho → apresentado ao paciente (versão fixa) → editar depois disso cria a versão seguinte. **Aceite por item** amarrado à versão vigente (versão antiga ou item de outra versão são recusados; decidir duas vezes não é possível).
+- **Agendar aprovados**: só os itens aprovados entram na agenda, em sequência no dia escolhido; concluir o procedimento mantém o vínculo com dente e face, marca o achado como tratado e o agendamento como atendido.
+- **Indicador "Valor aprovado ÷ valor proposto"** na mesma safra (orçamentos apresentados no período), por unidade, com os orçamentos de origem; sem orçamento apresentado aparece "sem base no período".
+- **Exportação do odontograma** com manifesto (paciente, contagens de achados, dentes, faces, procedimentos, registros e anexos, soma de verificação de cada anexo e do conteúdo) e **Validar arquivo** antes de migrar, apontando cada divergência.
+### Técnico
+- `server/dental.js` (rotas `/dental/*`), `public/js/pages/odonto.js`. Migration `055_dental`: `dnt_findings`, `dnt_plans`, `dnt_plan_versions`, `dnt_plan_items`. `/health/setup` informa o perfil. Testes em `tests/dental.test.js`.
 ## [0.51.0] · 03/12/2026 · Perfil Psicólogo
 ### Adicionado
 - **Perfil Psicólogo (v2)**: solo ou equipe no primeiro acesso; abre no Painel Hoje do BOUT Health com sessões de hoje (com a presença), retornos dos próximos 7 dias, honorários vencidos (só para o financeiro) e evolução pendente (só para quem tem prontuário). Cada pendência abre o registro.
