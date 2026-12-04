@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.49.1] · 03/12/2026 · WhatsApp Business pelo login da Meta
+### Adicionado
+- **Atendimento › Configurar › WhatsApp Business oficial › Entrar com o Facebook**: a empresa entra na conta da Meta, escolhe a conta do WhatsApp Business e o número, e o BOUT cria o canal sozinho (número, conta e acesso guardados criptografados) e liga o recebimento das mensagens. Antes só dava para conectar colando os dados do número (continua disponível em "Colar os dados do número").
+- Entrar de novo com o mesmo número atualiza o canal (não duplica); número já conectado em outra empresa é recusado com aviso; a tela avisa ao voltar ("WhatsApp conectado: …" ou o motivo do erro).
+### Técnico
+- `server/whatsapp-login.js`: POST `/inbox/whatsapp/connect` (inbox.manage) e retorno em `/api/public/inbox/whatsapp-login`. Servidor: META_APP_ID, META_APP_SECRET e WA_CONFIG_ID (ou META_CONFIG_ID, a configuração do cadastro incorporado do WhatsApp no app da Meta). O endereço de retorno precisa estar liberado no app da Meta e o webhook do app deve apontar para `/api/public/inbox/whatsapp`. Estados de uso único reaproveitam a tabela `ig_oauth_states` com prefixo `wa:` (o login do Instagram não aceita esses estados). Testes em `tests/whatsapp-login.test.js`.
 ## [0.49.0] · 03/12/2026 · Perfil Personal trainer (BOUT Personal)
 ### Adicionado
 - **BOUT Personal** (módulo novo, plano Growth): alunos, **fichas A/B** com exercícios, séries, repetições, carga com unidade (kg, lb, placa, peso corporal) e descanso.

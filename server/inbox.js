@@ -236,7 +236,7 @@ function register(on) {
       quick_replies: D.all('SELECT id, shortcut, body FROM ibx_quick_replies WHERE company_id=? AND archived_at IS NULL ORDER BY shortcut COLLATE NOCASE', cid),
       settings: { distribution: s.distribution, agents: JSON.parse(s.agents_json || '[]') }, users: members(cid),
       webhook: { url: `${(process.env.PUBLIC_URL || '').replace(/\/$/, '')}/api/public/inbox/whatsapp`, verify_token_set: !!process.env.WA_VERIFY_TOKEN },
-      instagram: IG().status(),
+      instagram: IG().status(), whatsapp_login: require('./whatsapp-login').status(),
       agent: require('./agent').activeFor(cid),
       can: { reply: can(ctx, 'inbox.reply'), manage: can(ctx, 'inbox.manage'), customers: can(ctx, 'customers.view') } };
   });

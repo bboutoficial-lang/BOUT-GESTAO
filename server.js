@@ -479,6 +479,8 @@ http.createServer(async (req, res) => {
       // Link do aluno (BOUT Personal): ficha publicada e registro do próprio treino
       if (p.startsWith('/api/public/treino/')) return await require('./server/fitness').publicApi(req, res, p);
       // BOUT Inbox: webhook oficial do WhatsApp Business (Cloud API), assinado com o app secret de cada canal
+      // Volta do login do WhatsApp Business (Atendimento): cria o canal da empresa
+      if (p === '/api/public/inbox/whatsapp-login') { try { return await require('./server/whatsapp-login').callback(req, res); } catch (e) { return send(res, e.status || 500, { erro: e.status ? e.message : 'Erro interno' }); } }
       if (p === '/api/public/inbox/whatsapp') { try { return await require('./server/inbox').webhook(req, res); } catch (e) { return send(res, e.status || 500, { erro: e.status ? e.message : 'Erro interno' }); } }
       // Instagram: retorno do login (OAuth) e webhook do Direct, assinado com a chave secreta do app
       if (p.startsWith('/api/public/instagram/')) { try { return await require('./server/instagram').publicApi(req, res, p); } catch (e) { return send(res, e.status || 500, { erro: e.status ? e.message : 'Erro interno' }); } }

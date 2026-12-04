@@ -99,7 +99,7 @@ async function callback(req, res) {
   rateLimit('igcb:' + ipOf(req), 30, 6e4);
   const q = new URL(req.url, 'http://x').searchParams;
   const back = (k, v) => { res.writeHead(302, { location: `/entrar#/atendimento?aba=configurar&${k}=${encodeURIComponent(v)}` }); res.end(); };
-  const st = q.get('state') && D.get('SELECT * FROM ig_oauth_states WHERE state=?', String(q.get('state')));
+  const st = q.get('state') && !String(q.get('state')).startsWith('wa:') && D.get('SELECT * FROM ig_oauth_states WHERE state=?', String(q.get('state')));   // estados "wa:" são do login do WhatsApp
   if (st) D.run('DELETE FROM ig_oauth_states WHERE state=?', st.state);
   if (!st || Date.now() - Date.parse(st.created_at) > 15 * 6e4) return back('ig_erro', 'Sessão expirada. Clique em Conectar Instagram de novo.');
   const code = String(q.get('code') || '').replace(/#_$/, '');

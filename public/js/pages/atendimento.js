@@ -17,6 +17,9 @@ export default async function render({ root, query, app, route }) {
   // Volta do login do Instagram
   if (query.get('ig')) { toast('Instagram conectado: @' + query.get('ig'), { tone: 'success' }); history.replaceState(null, '', '#/atendimento?aba=configurar'); }
   else if (query.get('ig_erro')) { toast(query.get('ig_erro'), { tone: 'error', timeout: 9000 }); history.replaceState(null, '', '#/atendimento?aba=configurar'); }
+  // Volta do login do WhatsApp Business
+  if (query.get('wa')) { toast('WhatsApp conectado: ' + query.get('wa'), { tone: 'success' }); history.replaceState(null, '', '#/atendimento?aba=configurar'); }
+  else if (query.get('wa_erro')) { toast(query.get('wa_erro'), { tone: 'error', timeout: 9000 }); history.replaceState(null, '', '#/atendimento?aba=configurar'); }
   root.innerHTML = `<div class="ph"><div><h2>${esc(app.label(route))}</h2><p>Todas as conversas com clientes em um lugar: WhatsApp oficial, Direct do Instagram e atendimentos por telefone, presencial ou e-mail.</p></div><div class="row" style="gap:8px" id="ibxAct"></div></div>
     <div class="seg fin-tabs" style="margin-bottom:18px" id="ibxTabs"></div><div id="ibxB">${skeleton(6)}</div>`;
   const box = $('#ibxB', root);
@@ -187,10 +190,11 @@ export default async function render({ root, query, app, route }) {
 
   /* ----- configurar ----- */
   async function configurar() {
-    const S = A.settings, ag = new Set(S.agents), WA = A.channels.filter(c => c.kind === 'whatsapp'), IGC = A.channels.filter(c => c.kind === 'instagram'), IGS = A.instagram;
+    const S = A.settings, ag = new Set(S.agents), WA = A.channels.filter(c => c.kind === 'whatsapp'), IGC = A.channels.filter(c => c.kind === 'instagram'), IGS = A.instagram, WAL = A.whatsapp_login || {};
     box.innerHTML = `<div class="stack">
-      <div class="card"><div class="row" style="gap:10px;align-items:center;flex-wrap:wrap"><h3 style="font-size:15px;margin:0" class="grow">WhatsApp Business oficial</h3><button class="btn primary sm" data-wa>${icon('plus')}Conectar número</button></div>
-        <p class="hint" style="margin:6px 0 12px">Usa a API oficial da Meta (WhatsApp Cloud API) com o número e as chaves da sua empresa. As chaves ficam guardadas criptografadas e ninguém consegue vê-las depois.</p>
+      <div class="card"><div class="row" style="gap:10px;align-items:center;flex-wrap:wrap"><h3 style="font-size:15px;margin:0" class="grow">WhatsApp Business oficial</h3>
+          ${WAL.configured ? `<button class="btn primary sm" data-wal>${icon('message-circle')}${WA.length ? 'Conectar outro número' : 'Entrar com o Facebook'}</button>` : ''}<button class="btn ${WAL.configured ? 'secondary' : 'primary'} sm" data-wa>${icon('plus')}${WAL.configured ? 'Colar os dados do número' : 'Conectar número'}</button></div>
+        <p class="hint" style="margin:6px 0 12px">${WAL.configured ? 'Clique em <b>Entrar com o Facebook</b>, entre na conta da empresa e escolha a conta do WhatsApp Business e o número: o BOUT conecta sozinho e liga o recebimento das mensagens. Nenhuma senha passa pelo BOUT.' : 'Usa a API oficial da Meta (WhatsApp Cloud API) com o número e as chaves da sua empresa.'} As chaves ficam guardadas criptografadas e ninguém consegue vê-las depois.</p>
         ${WA.length ? `<div class="list">${WA.map(c => `<div class="row" style="gap:8px;align-items:center;flex-wrap:wrap;padding:8px 0;border-bottom:1px solid var(--border)">${icon('inbox')}<b class="grow" style="font-weight:600">${esc(c.name)} <span class="hint">${esc(c.display_phone || '')}</span></b>
             ${badge(c.status === 'active' ? 'Conectado' : 'Com erro', c.status === 'active' ? 'success' : 'destructive')}${c.last_error ? `<span class="hint dn">${esc(c.last_error)}</span>` : ''}
             <button class="btn secondary sm" data-test="${c.id}">Testar</button><button class="btn secondary sm" data-key="${c.id}">Editar</button><button class="btn ghost sm" data-off="${c.id}">Desconectar</button></div>`).join('')}</div>`
@@ -218,6 +222,7 @@ export default async function render({ root, query, app, route }) {
       <div class="card"><div class="row" style="gap:10px;align-items:center"><h3 style="font-size:15px;margin:0" class="grow">Respostas rápidas</h3><button class="btn secondary sm" data-qr-new>${icon('plus')}Nova resposta</button></div>
         ${A.quick_replies.length ? `<div class="list" style="margin-top:8px">${A.quick_replies.map(q => `<a href="#" data-qr="${q.id}"><span class="t1">/${esc(q.shortcut)}</span><span class="hint" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(q.body)}</span></a>`).join('')}</div>` : `<p class="hint" style="margin:8px 0 0">Textos prontos para inserir na conversa (horário de funcionamento, endereço, formas de pagamento…).</p>`}</div></div>`;
     $('[data-wa]', box).onclick = () => waForm();
+    const wal = $('[data-wal]', box); if (wal) wal.onclick = async ev => { const btn = ev.currentTarget; busy(btn, true); try { const r = await post('/inbox/whatsapp/connect', {}); location.href = r.url; } catch (x) { toastError(x); busy(btn, false); } };
     $$('[data-ig]', box).forEach(b => b.onclick = async ev => { const btn = ev.currentTarget; busy(btn, true); try { const r = await post('/inbox/instagram/connect', {}); location.href = r.url; } catch (x) { toastError(x); busy(btn, false); } });
     $$('[data-key]', box).forEach(b => b.onclick = () => waForm(A.channels.find(c => c.id === b.dataset.key)));
     $$('[data-test]', box).forEach(b => b.onclick = async ev => { const btn = ev.currentTarget; busy(btn, true); try { const r = await put('/inbox/channels/' + b.dataset.test, { test: true }); toast('Conexão funcionando: ' + r.display_phone, { tone: 'success' }); } catch (x) { toastError(x); } show(); });

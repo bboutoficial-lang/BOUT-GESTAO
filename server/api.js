@@ -899,6 +899,7 @@ require('./pet').register(on);
 require('./barber').register(on);
 require('./aesthetics').register(on);
 require('./fitness').register(on);
+require('./whatsapp-login').register(on);
 require('./restaurant').register(on);
 require('./health').register(on);
 require('./health-clinical').register(on);
