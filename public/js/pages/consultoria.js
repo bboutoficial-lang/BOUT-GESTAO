@@ -47,7 +47,7 @@ function printReport(R) {
 
 /* ---------- equipe BOUT: agenda dos consultores e empresas atendidas ---------- */
 async function boutOverview(root) {
-  root.innerHTML = `<div class="ph"><div><h2>Consultoria BOUT</h2><p>Pedidos das empresas, agenda dos consultores e a central de consultoria de cada cliente.</p></div></div><div id="bo">${skeleton(6)}</div>`;
+  root.innerHTML = `<div class="ph"><div><h2>Consultoria</h2><p>Pedidos das empresas, agenda dos consultores e a central de consultoria de cada cliente.</p></div></div><div id="bo">${skeleton(6)}</div>`;
   let r; try { r = await get('/admin/consulting/overview'); } catch (e) { $('#bo', root).innerHTML = errorBox(e, false); return; }
   const go = (id, aba) => { location.hash = `#/consultoria-bout?empresa=${encodeURIComponent(id)}${aba ? '&aba=' + aba : ''}`; };
   $('#bo', root).innerHTML = `<div class="card" style="margin-bottom:16px"><div class="card-h">${icon('calendar')}<h3>Agenda dos consultores</h3><span class="hint">pedidos e próximas reuniões</span></div>
@@ -73,7 +73,7 @@ export default async function render({ root, query, app, route }) {
     ['entregas', 'Entregas', 'inbox'], ['mensagens', 'Mensagens', 'mail'], ['relatorio', 'Relatório', 'bar-chart'], ['historico', 'Histórico', 'history']];
   const st = { tab: TABS.some(t => t[0] === query.get('aba')) ? query.get('aba') : 'inicio', from: localToday().slice(0, 8) + '01', to: localToday() };
   const userOpts = sel => opts([['', '—'], ...S.users.map(u => [u.id, u.name])], sel);
-  root.innerHTML = `<div class="ph"><div>${BOUT ? `<a class="hint" href="#/consultoria-bout">‹ Consultoria BOUT</a>` : ''}<h2>${BOUT ? esc(S.company.name) : esc(app.label(route))}</h2>
+  root.innerHTML = `<div class="ph"><div>${BOUT ? `<a class="hint" href="#/consultoria-bout">‹ Consultoria</a>` : ''}<h2>${BOUT ? esc(S.company.name) : esc(app.label(route))}</h2>
       <p>${BOUT ? 'Central de consultoria desta empresa (você está como consultor BOUT).' : 'Sua consultoria com a BOUT: reuniões, diagnóstico, metas, planos de ação e entregas. Esta agenda é separada da agenda da empresa.'}</p></div>
     <div class="actions">${S.can.manage ? `<button class="btn primary" id="nM">${icon('plus')}${BOUT ? 'Agendar reunião' : 'Pedir reunião'}</button>` : ''}</div></div>
     <div class="seg fin-tabs" style="margin-bottom:18px;flex-wrap:wrap">${TABS.map(([k, t, ic]) => `<button data-tab="${k}">${icon(ic)}${t}${k === 'mensagens' && S.unread ? ` <span class="badge accent">${S.unread}</span>` : ''}${k === 'configuracao' && S.setups ? ` <span class="badge ${BOUT ? 'warning' : 'accent'}">${S.setups}</span>` : ''}</button>`).join('')}</div><div id="csB">${skeleton(6)}</div>`;

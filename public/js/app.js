@@ -42,16 +42,18 @@ export const ROUTES = [
   { path: 'parceiros-pro', title: 'Meus clientes (parceiro)', icon: 'briefcase', partnerPro: true, load: () => import('./pages/parceiros.js') },
   { path: 'minha-agenda', title: 'Minha agenda', icon: 'calendar', agendaPro: true, load: () => import('./pages/minha-agenda.js') },
   { path: 'juridico', title: 'Jurídico', icon: 'scale', admin: true, load: () => import('./pages/juridico.js') },
-  { path: 'juridico-pro', title: 'BOUT Legal · Profissionais', icon: 'scale', admin: true, load: () => import('./pages/juridico.js') },
+  { path: 'juridico-pro', title: 'Advocacia', icon: 'scale', admin: true, hub: 'profissionais-bout', load: () => import('./pages/juridico.js') },
   { path: 'contabil', title: 'Contabilidade', icon: 'calculator', admin: true, load: () => import('./pages/contabil.js') },
-  { path: 'contabil-pro', title: 'BOUT Accounting · Contadores', icon: 'calculator', admin: true, load: () => import('./pages/contabil.js') },
+  { path: 'contabil-pro', title: 'Contábeis', icon: 'calculator', admin: true, hub: 'profissionais-bout', load: () => import('./pages/contabil.js') },
   { path: 'site', title: 'Página da empresa', icon: 'globe', module: 'website', perm: 'website.view', load: () => import('./pages/website.js') },
   { path: 'academia', title: 'BOUT Academy', icon: 'graduation-cap', module: 'academy', perm: 'academy.view', load: () => import('./pages/academia.js') },
   { path: 'academia-bout', title: 'BOUT Academy (catálogo)', icon: 'graduation-cap', admin: true, load: () => import('./pages/academia.js') },
   { path: 'live', title: 'Lives', icon: 'radio', module: 'live', perm: 'live.view', load: () => import('./pages/live.js') },
   { path: 'live-bout', title: 'Lives BOUT (agenda)', icon: 'radio', admin: true, load: () => import('./pages/live.js') },
   { path: 'marca', title: 'Marca própria', icon: 'badge-check', module: 'white_label', perm: 'white_label.manage', load: () => import('./pages/marca.js') },
-  { path: 'consultoria-bout', title: 'Consultoria BOUT', icon: 'handshake', admin: true, load: () => import('./pages/consultoria.js') },
+  { path: 'consultoria-bout', title: 'Consultoria', icon: 'handshake', admin: true, hub: 'profissionais-bout', load: () => import('./pages/consultoria.js') },
+  // Equipe BOUT: um item só no menu para os profissionais (consultoria, advocacia e contábeis), com uma aba para cada
+  { path: 'profissionais-bout', title: 'Profissionais', icon: 'handshake', admin: true, tabs: ['consultoria-bout', 'juridico-pro', 'contabil-pro'] },
 ];
 const MAIN_NAV = ['inicio', 'meu-dia', 'atendimento', 'agenda', 'clientes', 'crm', 'tarefas', 'projetos', 'marketing', 'site', 'os', 'saude', 'barbearia', 'estetica', 'personal', 'pet', 'restaurante', 'pessoas', 'pdv', 'vendas-online', 'estoque', 'financeiro', 'relatorios', 'documentos', 'ia'];   // Cursos, Lives, Jurídico e Contábil ficam em botões do topo; Automações em Configurações
 
@@ -160,7 +162,7 @@ export function renderShell() {
         <div class="sb-sec">Menu</div>${nav.map(r => item(r)).join('') || '<p class="hint" style="padding:0 10px">Nenhum módulo liberado para você.</p>'}
       </nav>
       <div class="sb-foot">
-        ${['modulos', 'configuracoes', 'marca', 'ajuda', 'admin', 'consultoria-bout', 'minha-agenda', 'parceiros-pro', 'juridico-pro', 'contabil-pro', 'academia-bout', 'live-bout'].map(routeBy).filter(routeOk).map(r => item(r, { fav: false })).join('')}
+        ${['modulos', 'configuracoes', 'marca', 'ajuda', 'admin', 'profissionais-bout', 'minha-agenda', 'parceiros-pro', 'academia-bout', 'live-bout'].map(routeBy).filter(routeOk).map(r => item(r, { fav: false })).join('')}
         <button class="nav-item btnlike" id="orgBtn" title="Organizar menu">${icon('sliders')}<span class="nl">Organizar menu</span></button>
         ${S.boot.whiteLabel && S.boot.whiteLabel.hide_bout ? '' : `<div class="pw">${BOUT_MARK}<span>Powered by BOUT</span></div>`}
       </div>
@@ -233,7 +235,8 @@ const initials = n => String(n || '?').split(/\s+/).filter(Boolean).slice(0, 2).
 
 function markActive() {
   const { path } = parseHash();
-  $$('.nav-item').forEach(a => a.classList.toggle('on', a.dataset.path === path));
+  const hub = (routeBy(path) || {}).hub;
+  $('.nav-item').forEach(a => a.classList.toggle('on', a.dataset.path === path || a.dataset.path === hub));
   $$('.tabbar [data-tab]').forEach(a => a.classList.toggle('on', a.dataset.tab === path));
 }
 
@@ -257,20 +260,25 @@ export async function route() {
   if (!r) return navigate(defaultRoute());
   // Tarefas moram dentro do Meu Dia: links antigos (#/tarefas?id=...) abrem a aba Tarefas de lá
   if (path === 'tarefas' && routeOk(r) && routeOk(routeBy('meu-dia'))) { query.set('aba', 'tarefas'); location.replace('#/meu-dia?' + query.toString()); return; }
+  // Item que agrupa abas (Profissionais): abre a primeira aba
+  if (r.tabs && routeOk(r)) { location.replace('#/' + r.tabs[0]); return; }
   const page = $('#page');
   if (!routeOk(r)) {
     page.innerHTML = `<div class="page">${empty('lock', 'Página indisponível', r.module && S.boot.blocked ? 'O acesso está pausado até o pagamento da mensalidade em atraso.' : r.module && !moduleActive(r.module) ? 'Este módulo não está ativo na sua empresa.' : 'Você não tem permissão para acessar esta página.', `<a class="btn secondary" href="#/${defaultRoute()}">Voltar ao início</a>`)}</div>`;
     $('#pageTitle').textContent = label(r); markActive(); return;
   }
-  $('#pageTitle').textContent = label(r); areaBtn(path);
+  const hubR = r.hub && routeBy(r.hub);
+  $('#pageTitle').textContent = hubR ? label(hubR) : label(r); areaBtn(path);
   document.title = `${label(r)} · ${(S.boot.branding && S.boot.branding.displayName) || S.boot.company.name}`;
   markActive();
   page.innerHTML = `<div class="page">${skeleton(5)}</div>`;
   try {
     const mod = await r.load();
     if (seq !== renderSeq) return;
-    page.innerHTML = '<div class="page"></div>';
-    cleanup = await mod.default({ root: page.firstElementChild, rest, query, app: API, route: r });
+    page.innerHTML = hubR
+      ? `<div class="page"><nav class="seg" style="margin-bottom:18px" aria-label="${esc(label(hubR))}">${hubR.tabs.map(routeBy).filter(routeOk).map(t => `<a href="#/${t.path}" class="${t.path === r.path ? 'on' : ''}"${t.path === r.path ? ' aria-current="page"' : ''}>${icon(t.icon)}${esc(label(t))}</a>`).join('')}</nav><div></div></div>`
+      : '<div class="page"></div>';
+    cleanup = await mod.default({ root: hubR ? page.firstElementChild.lastElementChild : page.firstElementChild, rest, query, app: API, route: r });
     if (seq === renderSeq && document.activeElement === document.body) page.focus({ preventScroll: true });
   } catch (e) {
     if (seq !== renderSeq) return;
@@ -282,7 +290,7 @@ export async function route() {
 
 /* ---------- aula em vídeo de cada área ---------- */
 // Quem usa a área vê o botão quando há vídeo; a equipe BOUT vê sempre, para enviar ou trocar o vídeo daquela área.
-const AREA_SKIP = ['onboarding', 'admin', 'academia-bout', 'live-bout', 'consultoria-bout', 'juridico-pro', 'contabil-pro'];
+const AREA_SKIP = ['onboarding', 'admin', 'academia-bout', 'live-bout', 'profissionais-bout', 'consultoria-bout', 'juridico-pro', 'contabil-pro'];
 function areaBtn(path) {
   const b = $('#avBtn'); if (!b || !S.boot) return;
   const has = !!(S.boot.areaVideos || {})[path], admin = !!S.boot.user.platformAdmin && !AREA_SKIP.includes(path) && !!routeBy(path);
@@ -480,7 +488,7 @@ function openCommand() {
   const input = $('input', w), list = $('.cmdk-list', w);
   const prev = document.activeElement;
   const close = () => { w.remove(); prev && prev.focus && prev.focus(); };
-  const pages = ROUTES.filter(routeOk).map(r => ({ g: 'Páginas', t: label(r), ic: r.icon, run: () => navigate(r.path) }));
+  const pages = ROUTES.filter(routeOk).map(r => ({ g: 'Páginas', t: r.hub ? `${label(routeBy(r.hub))} › ${label(r)}` : label(r), ic: r.icon, run: () => navigate(r.path) }));
   const settings = [['empresa', 'Dados da empresa', 'building', 'settings.company'], ['aparencia', 'Aparência e identidade', 'palette', 'settings.appearance'], ['equipe', 'Equipe e convites', 'users', 'team.manage'], ['funcoes', 'Funções e permissões', 'shield', 'roles.manage'], ['unidades', 'Unidades', 'map-pin', null], ['seguranca', 'Senha e segurança', 'lock', null], ['auditoria', 'Registro de alterações', 'history', 'audit.view']]
     .filter(s => !s[3] || can(s[3])).map(([k, t, ic]) => ({ g: 'Configurações', t, ic, run: () => navigate('configuracoes/' + k) }));
   const actions = quickActions().map(a => ({ g: 'Ações rápidas', t: a.t, ic: a.ic, run: a.run }));

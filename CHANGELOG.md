@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.67.0] · 04/12/2026 · Menu "Profissionais" da equipe BOUT
+### Alterado
+- **Menu da equipe BOUT**: Consultoria BOUT, BOUT Legal · Profissionais e BOUT Accounting · Contadores viraram um item só, **Profissionais**, com as abas Consultoria, Advocacia e Contábeis.
+  - Os endereços antigos (#/consultoria-bout, #/juridico-pro, #/contabil-pro) continuam funcionando e abrem na aba certa.
+  - Na busca rápida aparecem como "Profissionais › Advocacia" e assim por diante.
 ## [0.66.0] · 04/12/2026 · Até 2 profissões no onboarding
 ### Adicionado
 - **Onboarding**: dá para escolher até 2 profissões, por exemplo Autopeças e Oficina mecânica.

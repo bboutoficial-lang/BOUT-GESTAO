@@ -183,7 +183,7 @@ export default async function render({ root, app, route }) {
   function adminBox(R) {
     const pros = s => R.professionals[s].map(p => `<option value="${esc(p.id)}">${esc(p.name)} · ${esc(p.credential)}</option>`).join('');
     return `<div class="card" style="margin-bottom:16px"><h3 style="font-size:15px;margin:0 0 4px">Vincular profissional a uma empresa</h3>
-      <p class="hint" style="margin:0 0 10px">Cadastre advogados em BOUT Legal · Profissional e contadores em BOUT Accounting · Contador. Normalmente o próprio cliente escolhe ao marcar a primeira reunião; use aqui só para vincular manualmente.</p>
+      <p class="hint" style="margin:0 0 10px">Cadastre advogados em Profissionais › Advocacia e contadores em Profissionais › Contábeis. Normalmente o próprio cliente escolhe ao marcar a primeira reunião; use aqui só para vincular manualmente.</p>
       <div class="row" style="gap:8px;flex-wrap:wrap;align-items:flex-end">
         <label class="field grow" style="min-width:200px"><span>Empresa</span><select class="input" id="aC"><option value="">Escolha</option>${R.companies.map(c => `<option value="${esc(c.id)}">${esc(c.name)}</option>`).join('')}</select></label>
         <label class="field"><span>Serviço</span><select class="input" id="aS"><option value="legal">Jurídico</option><option value="accounting">Contábil</option></select></label>
