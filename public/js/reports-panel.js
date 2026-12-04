@@ -81,6 +81,7 @@ export async function openReports({ keys, title, company }) {
   const m = modal({ title: 'Relatórios · ' + title, size: 'lg', body: `<div id="rpW">${skeleton(4)}</div>`, actions: '<button class="btn secondary" data-close>Fechar</button>' });
   const box = $('#rpW', m.el);
   let CAT; try { CAT = await get('/reports/catalog?keys=' + encodeURIComponent(keys.join(','))); } catch (e) { box.innerHTML = errorBox(e, false); return; }
+  CAT.reports.sort((a, b) => keys.indexOf(a.key) - keys.indexOf(b.key));   // o relatório principal da aba vem primeiro
   if (!CAT.reports.length) { box.innerHTML = empty('bar-chart', 'Nenhum relatório disponível aqui', 'Os relatórios desta área dependem do módulo ativo e da sua permissão.'); return; }
   const st = { key: CAT.reports[0].key, preset: 'today', from: '', to: '', compare: false };
   async function load() {
