@@ -43,6 +43,14 @@ function syncCatalog() {
         ON CONFLICT(preset_key) DO UPDATE SET name=excluded.name, tokens_light=excluded.tokens_light, tokens_dark=excluded.tokens_dark, updated_at=excluded.updated_at`,
         'preset:' + p.key, p.key, p.name, JSON.stringify(p.light), JSON.stringify(p.dark), t, t);
     }
+    // Perfis profissionais: registro atual + cada versão publicada guardada (a primeira gravação de uma versão vale)
+    for (const p of C.PROFILES) {
+      const def = JSON.stringify({ theme: p.theme, modules: p.modules, labels: p.labels, income: p.income });
+      D.run(`INSERT INTO profiles (key, name, version, status, definition_json, sort, updated_at) VALUES (?,?,?,?,?,?,?)
+        ON CONFLICT(key) DO UPDATE SET name=excluded.name, version=excluded.version, status=excluded.status, definition_json=excluded.definition_json, sort=excluded.sort, updated_at=excluded.updated_at`,
+        p.key, p.name, p.version, p.status, def, p.sort, t);
+      if (p.status === 'available') D.run('INSERT OR IGNORE INTO profile_versions (profile_key, version, definition_json, published_at) VALUES (?,?,?,?)', p.key, p.version, def, t);
+    }
     // Funções novas do catálogo chegam às funções de proprietário e administrador já existentes
     D.run(`INSERT OR IGNORE INTO role_permissions (role_id, permission_key)
       SELECT r.id, p.key FROM roles r CROSS JOIN permissions p WHERE r.key IN ('owner','admin') AND r.is_system = 1`);

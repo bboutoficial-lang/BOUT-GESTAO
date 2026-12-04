@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.46.0] · 03/12/2026 · Base modular: perfis profissionais
+### Adicionado
+- **Perfis profissionais com versão e estado**: cada profissão/segmento é um perfil (versão 1) que monta o menu (módulos e nomes, ex.: "Pacientes" na clínica, "Tutores" no petshop, "Alunos" na academia) e os dados iniciais (categorias de receita como Consultas, Sessões, Honorários, Banho e tosa). O perfil nunca dá nem tira permissão: só a função de cada pessoa autoriza ações.
+- **Onboarding**: lista navegável de perfis com estado (Disponível / Em desenvolvimento, que ainda não pode ser escolhido) e a pergunta **Só eu / Com equipe** (quem trabalha só não recebe a gestão de equipe na recomendação). A empresa guarda com qual versão do perfil foi configurada.
+- **Configurações › Empresa › Perfil profissional**: perfil atual, versão, solo/equipe, aviso quando há versão nova, troca de perfil com confirmação e histórico. Trocar liga os módulos do perfil que estão no plano e faltam, **nunca desliga nada nem apaga dados**, troca só os nomes do menu que o perfil anterior colocou (nomes escolhidos à mão ficam) e não duplica categorias.
+- **Módulos › desligar**: a confirmação mostra o que está em aberto naquele módulo (agendamentos futuros, contas a receber e a pagar, negociações, tarefas, OS, compras, caixas, comandas, conversas, pedidos online, projetos, atendimentos, retornos, publicações) e os módulos que dependem dele. O card mostra também "Usado por".
+- **Repetição segura**: todo envio do app leva uma chave de repetição (`Idempotency-Key`). Se a internet cair no meio, o app reenvia uma vez e o servidor devolve o resultado do primeiro envio, sem gravar duas vezes (venda, baixa financeira, movimento de estoque, lançamento, mensagem). Falhou? A chave fica livre para tentar de novo. Chaves valem 7 dias.
+### Técnico
+- Migration `048_profiles`: `profiles`, `profile_versions`, `company_profiles`, `company_profile_history`, `idempotency_keys`. Empresas existentes recebem o perfil do segmento que já tinham (versão 1), sem mudar módulos, nomes nem dados; validado em teste sobre base com dados anteriores.
+- `server/profiles.js` (GET `/profiles`, PUT `/company/profile`), GET `/modules/:key/impact`, perfis em `server/catalog.js` (PROFILES).
+- Já existiam e seguem valendo: módulos ligam e desligam preservando dados, empresa/unidade/usuário/função/permissão separados e checados no servidor, prontuário restrito ao profissional com registro de leitura, assinatura e adendos, tema BOUT (amarelo, preto e branco) com cores editáveis e o tema neutro para clínicas.
 ## [0.45.0] · 03/12/2026 · Configuração do app recomendada pela consultoria
 ### Adicionado
 - **Painel BOUT › Consultoria › Configuração do app**: depois do diagnóstico, o consultor marca quais módulos a empresa deve usar e como aparecem no menu (ex.: "Pacientes" em vez de "Clientes"), salva como rascunho e aplica na hora ou envia para a empresa.

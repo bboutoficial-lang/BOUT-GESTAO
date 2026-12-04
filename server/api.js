@@ -9,6 +9,7 @@ const auth = require('./auth');
 const audit = require('./audit');
 const mail = require('./mail');
 const { PRESETS, BASE_KEYS, validateBase } = require('../public/js/theme-core.js');
+const profiles = require('./profiles');
 
 const routes = [];
 const on = (method, pattern, handler) => routes.push({ method, re: new RegExp('^/api/v1' + pattern.replace(/:(\w+)/g, '(?<$1>[^/]+)') + '$'), handler });
@@ -67,7 +68,8 @@ on('GET', '/bootstrap', ctx => {
 });
 
 /* ================= onboarding ================= */
-on('GET', '/onboarding/options', () => ({ segments: C.SEGMENTS.map(s => pick(s, ['key', 'name'])), goals: C.GOALS.map(([key, name]) => ({ key, name })), presets: PRESETS }));
+// Perfis profissionais: registro navegável com versão e estado (Em desenvolvimento / Disponível)
+on('GET', '/onboarding/options', () => ({ segments: profiles.registry().map(p => pick(p, ['key', 'name', 'version', 'status'])), team_modes: profiles.TEAM, goals: C.GOALS.map(([key, name]) => ({ key, name })), presets: PRESETS }));
 
 function recommend(ans, ctx) {
   const seg = C.SEGMENTS.find(s => s.key === ans.segment) || C.SEGMENTS.find(s => s.key === 'outro');
@@ -86,6 +88,7 @@ function recommend(ans, ctx) {
   if (goals.includes('vender_mais')) set.add('crm');
   if (goals.includes('organizar_agenda')) set.add('schedule');
   if (goals.includes('controlar_estoque')) set.add('stock');
+  if (ans.team_mode === 'solo') set.delete('people');   // quem trabalha sozinho não precisa da gestão de equipe
   const mods = D.all('SELECT key, name, icon, status, description FROM modules ORDER BY sort');
   return {
     theme: seg.theme,
@@ -95,8 +98,9 @@ function recommend(ans, ctx) {
 function readAnswers(b) {
   const seg = V.oneOf(b.segment, C.SEGMENTS.map(s => s.key), 'Segmento');
   const goals = Array.isArray(b.goals) ? b.goals.filter(g => C.GOALS.some(x => x[0] === g)) : [];
-  return { segment: seg,
-    employees_range: V.oneOf(b.employees_range, ['1', '2-5', '6-20', '21-50', '51-200', '200+'], 'Número de colaboradores', null),
+  const team_mode = profiles.readTeam(b.team_mode);
+  return { segment: seg, team_mode,
+    employees_range: team_mode === 'solo' ? '1' : V.oneOf(b.employees_range, ['1', '2-5', '6-20', '21-50', '51-200', '200+'], 'Número de colaboradores', null),
     units_planned: b.units_planned ? Math.max(1, Math.min(999, parseInt(b.units_planned, 10) || 1)) : null,
     sells_products: V.bool(b.sells_products), provides_services: V.bool(b.provides_services), uses_scheduling: V.bool(b.uses_scheduling),
     has_inventory: V.bool(b.has_inventory), sells_online: V.bool(b.sells_online), has_sales_team: V.bool(b.has_sales_team), goals };
@@ -111,6 +115,8 @@ on('POST', '/onboarding/complete', async (ctx, req) => {
   const preset = PRESETS.find(p => p.key === b.theme) || PRESETS[0];
   const colorMode = V.oneOf(b.colorMode, ['light', 'dark', 'auto'], 'Tema', preset.mode);
   const wanted = new Set(Array.isArray(b.modules) ? b.modules : []);
+  const prof = profiles.registry().find(p => p.key === a.segment);
+  if (!prof || prof.status !== 'available') fail(409, 'Esse perfil ainda está em desenvolvimento. Escolha outro ou "Outro segmento".');
   D.tx(() => {
     const t = D.now(), cid = ctx.company.id;
     D.run(`UPDATE companies SET name=?, segment=?, employees_range=?, units_planned=?, sells_products=?, provides_services=?, uses_scheduling=?,
@@ -126,6 +132,8 @@ on('POST', '/onboarding/complete', async (ctx, req) => {
       ON CONFLICT(company_id, module_key) DO UPDATE SET enabled=excluded.enabled, changed_at=excluded.changed_at, changed_by=excluded.changed_by`, cid, k, wanted.has(k) ? 1 : 0, t, ctx.user.id);
     D.run('UPDATE company_branding SET theme_id=?, color_mode=?, updated_at=?, updated_by=? WHERE company_id=?', 'preset:' + preset.key, colorMode, t, ctx.user.id, cid);
     LOG(ctx, req, 'complete', 'onboarding', cid, { segment: a.segment, theme: preset.key, modules: [...wanted].filter(k => avail.has(k)) });
+    // Perfil profissional na versão atual: nomes do menu e dados iniciais (os módulos são os escolhidos acima)
+    profiles.apply(ctx, req, { key: a.segment, teamMode: a.team_mode, source: 'onboarding', enableModules: false });
   });
   return { ok: true };
 });
@@ -222,6 +230,34 @@ on('POST', '/modules/:key/toggle', async (ctx, req, P) => {
     LOG(ctx, req, enable ? 'enable' : 'disable', 'module', m.key, { modules: changes });
   });
   return { ok: true, changed: changes }; // dados do módulo são sempre preservados
+});
+
+// Efeito de desligar: registros em aberto do módulo (continuam guardados, mas somem do menu, avisos e lembretes até reativar)
+const OPEN_RECORDS = {
+  schedule: [["SELECT count(*) n FROM sch_appointments WHERE company_id=? AND status IN ('scheduled','confirmed') AND starts_at >= ?", 'now', 'agendamento(s) futuro(s)']],
+  finance: [['SELECT count(*) n FROM fin_entries WHERE company_id=? AND paid_date IS NULL AND canceled_at IS NULL AND kind=\'income\'', null, 'conta(s) a receber em aberto'],
+    ['SELECT count(*) n FROM fin_entries WHERE company_id=? AND paid_date IS NULL AND canceled_at IS NULL AND kind=\'expense\'', null, 'conta(s) a pagar em aberto']],
+  crm: [["SELECT count(*) n FROM crm_deals WHERE company_id=? AND status='open' AND archived_at IS NULL", null, 'negociação(ões) em andamento']],
+  tasks: [["SELECT count(*) n FROM tasks WHERE company_id=? AND status IN ('open','in_progress') AND archived_at IS NULL", null, 'tarefa(s) em aberto']],
+  operations: [["SELECT count(*) n FROM ops_orders WHERE company_id=? AND status IN ('quote','awaiting','approved','in_progress','done') AND canceled_at IS NULL AND archived_at IS NULL", null, 'ordem(ns) de serviço em aberto']],
+  stock: [["SELECT count(*) n FROM stk_purchases WHERE company_id=? AND status='ordered'", null, 'compra(s) aguardando recebimento']],
+  pdv: [["SELECT count(*) n FROM pdv_registers WHERE company_id=? AND status='open'", null, 'caixa(s) aberto(s)']],
+  restaurant: [["SELECT count(*) n FROM rst_orders WHERE company_id=? AND status='open'", null, 'comanda(s) aberta(s)']],
+  inbox: [["SELECT count(*) n FROM ibx_conversations WHERE company_id=? AND status IN ('open','pending') AND archived_at IS NULL", null, 'conversa(s) em aberto']],
+  commerce: [["SELECT count(*) n FROM cm_orders WHERE company_id=? AND status IN ('pending','paid')", null, 'pedido(s) online a enviar']],
+  projects: [["SELECT count(*) n FROM prj_projects WHERE company_id=? AND status IN ('planning','active','paused') AND archived_at IS NULL", null, 'projeto(s) em andamento']],
+  pet: [["SELECT count(*) n FROM pet_visits WHERE company_id=? AND status IN ('scheduled','checked_in','in_progress','ready')", null, 'atendimento(s) pet em aberto']],
+  barber: [["SELECT count(*) n FROM brb_tickets WHERE company_id=? AND status IN ('waiting','in_service')", null, 'atendimento(s) na fila da barbearia']],
+  health: [["SELECT count(*) n FROM hlt_returns WHERE company_id=? AND status IN ('pending','scheduled')", null, 'retorno(s) de pacientes pendente(s)']],
+  marketing: [["SELECT count(*) n FROM mkt_posts WHERE company_id=? AND status IN ('review','approved','scheduled') AND archived_at IS NULL", null, 'publicação(ões) agendada(s) ou em aprovação']],
+};
+on('GET', '/modules/:key/impact', (ctx, req, P) => {
+  need(ctx, 'modules.manage');
+  const m = D.get('SELECT key, name FROM modules WHERE key=?', P.key); if (!m) fail(404, 'Módulo não encontrado');
+  const nowL = (() => { const d = new Date(Date.now() - 3 * 3600e3); return d.toISOString().slice(0, 16); })();
+  const open = (OPEN_RECORDS[m.key] || []).map(([sql, arg, label]) => ({ label, count: D.get(sql, ctx.company.id, ...(arg === 'now' ? [nowL] : [])).n })).filter(x => x.count > 0);
+  const deps = D.all('SELECT module_key FROM module_dependencies WHERE depends_on=?', m.key).map(r => r.module_key).filter(k => ctx.modules.active.has(k));
+  return { key: m.key, name: m.name, open, dependents: deps.map(k => ({ key: k, name: (D.get('SELECT name FROM modules WHERE key=?', k) || {}).name || k })) };
 });
 
 on('PUT', '/modules/:key/label', async (ctx, req, P) => {
@@ -890,6 +926,7 @@ on('GET', '/tv', ctx => {
 require('./commerce').register(on);
 require('./whitelabel').register(on);
 require('./cep').register(on);
+profiles.register(on);
 
 /* ================= despacho ================= */
 async function handle(req, res, p) {
@@ -907,6 +944,28 @@ async function handle(req, res, p) {
       if (next) ctx = context(s.user, next.company_id);
     }
     const params = Object.fromEntries(Object.entries(m.groups || {}).map(([k, v]) => [k, decodeURIComponent(v)]));
+    // Repetição segura: com o cabeçalho Idempotency-Key, a mesma requisição enviada de novo (rede instável, clique duplo,
+    // reenvio) devolve o resultado da primeira e não grava duas vezes (venda, baixa, movimento de estoque, lançamento…)
+    const ik = req.method !== 'GET' && ctx.company ? String(req.headers['idempotency-key'] || '').trim() : '';
+    if (ik) {
+      if (ik.length < 8 || ik.length > 100) fail(400, 'Idempotency-Key deve ter de 8 a 100 caracteres');
+      const key = [ctx.company.id, ctx.user.id, ik];
+      const ins = D.run("INSERT OR IGNORE INTO idempotency_keys (company_id, user_id, key, method, path, status, created_at) VALUES (?,?,?,?,?,'pending',?)", ...key, req.method, p, D.now());
+      if (!ins.changes) {
+        const prev = D.get('SELECT * FROM idempotency_keys WHERE company_id=? AND user_id=? AND key=?', ...key);
+        if (prev.method !== req.method || prev.path !== p) fail(409, 'Esta chave de repetição já foi usada em outra operação');
+        if (prev.status === 'pending') fail(409, 'Esta operação ainda está sendo processada. Aguarde um instante.');
+        if (!prev.response_json) fail(409, 'Esta operação já foi concluída. Atualize a tela.');
+        return send(res, 200, prev.response_json, { 'idempotent-replay': 'true' });
+      }
+      let out;
+      try { out = await r.handler(ctx, req, params, res); }
+      catch (e) { D.run('DELETE FROM idempotency_keys WHERE company_id=? AND user_id=? AND key=?', ...key); throw e; }   // falhou: pode tentar de novo
+      const body = JSON.stringify(out === undefined ? { ok: true } : out);
+      // resposta grande (arquivo, foto) não é guardada: a repetição só avisa que já foi feita
+      D.run("UPDATE idempotency_keys SET status='done', response_json=? WHERE company_id=? AND user_id=? AND key=?", body.length <= 256e3 ? body : null, ...key);
+      return send(res, 200, body);
+    }
     const out = await r.handler(ctx, req, params, res);
     return send(res, 200, out === undefined ? { ok: true } : out);
   }

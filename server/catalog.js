@@ -254,10 +254,33 @@ const SEGMENTS = [
   { key: 'outro', name: 'Outro segmento', theme: 'bout-original', modules: ['crm', 'finance'] },
 ];
 
+// Perfis profissionais (base modular): cada segmento é um perfil com versão e estado. O perfil configura o menu
+// (módulos e nomes) e os dados iniciais (categorias de receita), mas nunca dá permissão: só a função (papel) autoriza ações.
+// Perfil novo entra como 'planned' (aparece "Em desenvolvimento" no onboarding) e só vira 'available' depois dos testes.
+// Mudou o que um perfil faz? Suba a versão: as empresas guardam com qual versão foram configuradas.
+const PROFILE_SETUP = {
+  clinica: { labels: { customers: 'Pacientes' }, income: ['Consultas', 'Procedimentos'] },
+  fisioterapia: { labels: { customers: 'Pacientes' }, income: ['Sessões'] },
+  odontologia: { labels: { customers: 'Pacientes' }, income: ['Consultas', 'Tratamentos'] },
+  psicologia: { labels: { customers: 'Pacientes' }, income: ['Sessões'] },
+  nutricao: { labels: { customers: 'Pacientes' }, income: ['Consultas'] },
+  estetica: { income: ['Procedimentos'] },
+  academia: { labels: { customers: 'Alunos' }, income: ['Mensalidades'] },
+  oficina: { income: ['Mão de obra'] },
+  agencia: { income: ['Contratos mensais'] },
+  consultoria: { income: ['Honorários'] },
+  contabil: { income: ['Honorários'] },
+  juridico: { labels: { customers: 'Clientes e partes' }, income: ['Honorários'] },
+  petshop: { labels: { customers: 'Tutores' }, income: ['Banho e tosa'] },
+  restaurante: { income: ['Vendas no salão', 'Delivery'] },
+};
+const PROFILES = SEGMENTS.map((s, i) => ({ key: s.key, name: s.name, version: 1, status: 'available', theme: s.theme, modules: s.modules,
+  labels: {}, income: [], ...(PROFILE_SETUP[s.key] || {}), sort: i }));
+
 const GOALS = [
   ['vender_mais', 'Vender mais'], ['organizar_financeiro', 'Organizar o financeiro'], ['reduzir_custos', 'Reduzir custos'],
   ['organizar_agenda', 'Organizar a agenda'], ['controlar_estoque', 'Controlar estoque'], ['gerir_equipe', 'Gerir a equipe'],
   ['marketing', 'Melhorar o marketing'], ['automatizar', 'Automatizar tarefas'],
 ];
 
-module.exports = { MODULES, PERMISSIONS, PLANS, planModules, ROLE_TEMPLATES, SEGMENTS, GOALS };
+module.exports = { MODULES, PERMISSIONS, PLANS, planModules, ROLE_TEMPLATES, SEGMENTS, PROFILES, GOALS };

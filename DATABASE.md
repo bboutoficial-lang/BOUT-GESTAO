@@ -369,3 +369,11 @@ Usa as mesmas tabelas: `cm_channels` (`ext_user_id` = selling_partner_id), `cm_o
 - `wa_templates`: modelos Meta por canal e finalidade (reminder, followup, charge, owner_report) com situação da aprovação.
 - `agent_actions`: registro do que o funcionário fez, com `dedupe_key` única por empresa (evita lembrete repetido).
 - `ai_usage`: `user_id` pode ser nulo e `feature` aceita 'agent' (reconstruída).
+
+## Base modular: perfis profissionais e repetição segura (v0.46.0, migration 048)
+- `profiles`: registro dos perfis profissionais (chave, nome, versão atual, estado `planned`/`available`, definição em JSON: módulos, nomes do menu, categorias de receita, tema). Sincronizado do catálogo (`server/catalog.js`) a cada início.
+- `profile_versions`: cada versão publicada de cada perfil (chave + versão), com a definição daquela versão.
+- `company_profiles` (`company_id`): perfil da empresa, versão com que foi configurada, `team_mode` (solo/team) e os nomes do menu que o perfil colocou (para trocar só esses numa troca de perfil).
+- `company_profile_history` (`company_id`): cada aplicação de perfil (migração, onboarding, troca), com o que mudou (módulos ligados, nomes, categorias criadas) e quem fez.
+- `idempotency_keys` (`company_id`, `user_id`, `key`): requisições com o cabeçalho `Idempotency-Key` (o app manda em todo POST); a repetição devolve a resposta guardada. Apagadas depois de 7 dias pela rotina de limpeza.
+- Migração validada sobre base com dados anteriores (teste `tests/profiles.test.js`): empresas com segmento recebem o perfil versão 1 (solo quando "Só eu"), sem mudar módulos, nomes do menu nem dados.

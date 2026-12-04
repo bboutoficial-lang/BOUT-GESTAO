@@ -85,16 +85,42 @@ async function integracoes({ box, app }) {
 
 /* ---------- empresa ---------- */
 async function empresa({ box, app }) {
-  const c = await get('/company');
+  const [c, P] = await Promise.all([get('/company'), get('/profiles')]);
+  const cur = P.current, mods = app.S.boot.modules, src = { migration: 'Perfil de antes', onboarding: 'Onboarding', change: 'Troca de perfil' };
+  const modName = k => (mods.find(m => m.key === k) || {}).name || k;
+  const hist = h => { const x = h.changes || {}, parts = [];
+    if ((x.enabled || []).length) parts.push(`ligou ${x.enabled.map(modName).join(', ')}`);
+    if (Object.keys(x.labels || {}).length) parts.push(`menu: ${Object.entries(x.labels).map(([k, v]) => `${esc(modName(k))} → ${esc(v)}`).join(', ')}`);
+    if ((x.categories || []).length) parts.push(`categorias: ${x.categories.map(esc).join(', ')}`);
+    return `<div class="row" style="gap:10px;padding:8px 0;border-bottom:1px solid var(--border);flex-wrap:wrap"><span class="grow" style="min-width:200px"><b style="font-weight:550">${esc(h.profile_name || h.profile_key)}</b> <span class="hint">v${h.profile_version} · ${esc(P.team_modes[h.team_mode])} · ${esc(src[h.source] || h.source)}</span>${parts.length ? `<small class="hint" style="display:block">${parts.join(' · ')}</small>` : ''}</span><span class="hint">${fmtDateTime(h.created_at)}${h.user ? ' · ' + esc(h.user) : ''}</span></div>`; };
   box.innerHTML = `<div class="sec">${head('Dados da empresa', 'Informações gerais usadas em todo o sistema.')}
     <form class="card stack" id="ef"><div class="form-grid">
       <label class="field full"><span>Nome da empresa</span><input class="input" name="name" value="${esc(c.name)}" maxlength="120" required></label>
-      <label class="field full"><span>Segmento</span><select class="select" name="segment">${opts([['', '—'], ...c.segments.map(s => [s.key, s.name])], c.segment)}</select></label>
       <label class="check full"><input type="checkbox" name="require_mfa_admins" ${c.require_mfa_admins ? 'checked' : ''}>Exigir verificação em duas etapas para proprietários e administradores</label>
-    </div><div class="row"><button class="btn secondary" type="button" id="reob">${icon('rotate-ccw')}Refazer onboarding</button><button class="btn primary" style="margin-left:auto">Salvar</button></div></form></div>`;
+    </div><div class="row"><button class="btn secondary" type="button" id="reob">${icon('rotate-ccw')}Refazer onboarding</button><button class="btn primary" style="margin-left:auto">Salvar</button></div></form>
+    ${head('Perfil profissional', 'O perfil monta o menu (módulos e nomes) e os dados iniciais. Ele não muda o que cada pessoa pode fazer: isso é definido pela função de cada uma.')}
+    <form class="card stack" id="pf">
+      <p style="margin:0">${cur ? `Atual: <b>${esc(cur.name)}</b> ${badge('versão ' + cur.version, 'neutral')} ${badge(cur.team_label, 'accent')}${cur.latest_version > cur.version ? ` ${badge('versão ' + cur.latest_version + ' disponível', 'warning')}` : ''}` : 'Nenhum perfil escolhido ainda.'}</p>
+      <div class="form-grid">
+        <label class="field"><span>Perfil</span><select class="select" name="profile">${P.profiles.map(p => `<option value="${esc(p.key)}" ${cur && cur.key === p.key ? 'selected' : ''} ${p.status === 'available' ? '' : 'disabled'}>${esc(p.name)}${p.status === 'available' ? ` (v${p.version})` : ' · em desenvolvimento'}</option>`).join('')}</select></label>
+        <label class="field"><span>Você trabalha</span><select class="select" name="team_mode">${opts(Object.entries(P.team_modes), cur ? cur.team_mode : 'team')}</select></label>
+        <label class="check full"><input type="checkbox" name="enable_modules" checked>Ligar os módulos do perfil que estão no plano e ainda não estão ativos (nada é desligado)</label>
+      </div>
+      <p class="hint" id="pfInfo" style="margin:0"></p>
+      ${P.can.manage ? '<div class="row"><button class="btn primary" style="margin-left:auto">Aplicar perfil</button></div>' : ''}</form>
+    ${P.history.length ? `<div class="card" style="margin-top:16px"><h3 style="font-size:15px;margin:0 0 4px">Histórico do perfil</h3>${P.history.map(hist).join('')}</div>` : ''}</div>`;
+  const pf = $('#pf', box), info = () => { const p = P.profiles.find(x => x.key === pf.profile.value); $('#pfInfo', box).innerHTML = p ? `Módulos: ${p.modules.map(m => esc(m.name)).join(', ')}${Object.keys(p.labels).length ? ` · Menu: ${Object.entries(p.labels).map(([k, v]) => `${esc(modName(k))} → ${esc(v)}`).join(', ')}` : ''}${p.income.length ? ` · Categorias de receita: ${p.income.map(esc).join(', ')}` : ''}` : ''; };
+  pf.profile.onchange = info; info();
+  pf.onsubmit = async e => {
+    e.preventDefault(); const b = pf.querySelector('.btn.primary'), p = P.profiles.find(x => x.key === pf.profile.value);
+    if (!await confirmDialog({ title: `Aplicar o perfil ${esc(p.name)}?`, message: `O menu e os dados iniciais seguem este perfil (versão ${p.version}). <b>Nenhum módulo é desligado e nenhum dado é apagado</b>; nomes do menu que você mudou à mão continuam. Dá para trocar de novo quando quiser.`, confirm: 'Aplicar' })) return;
+    busy(b, true);
+    try { const r = await put('/company/profile', { profile: p.key, team_mode: pf.team_mode.value, enable_modules: pf.enable_modules.checked }); toast(`Perfil ${p.name} aplicado${r.enabled.length ? ` · ${r.enabled.length} módulo(s) ligado(s)` : ''}`, { tone: 'success' }); await app.refresh(false); empresa({ box, app }); }
+    catch (x) { toastError(x); busy(b, false); }
+  };
   $('#ef', box).onsubmit = async e => {
     e.preventDefault(); const f = e.target, b = f.querySelector('.btn.primary'); busy(b, true);
-    try { await put('/company', { name: f.name.value, segment: f.segment.value || undefined, require_mfa_admins: f.require_mfa_admins.checked }); toast('Dados salvos', { tone: 'success' }); await app.refresh(false); }
+    try { await put('/company', { name: f.name.value, require_mfa_admins: f.require_mfa_admins.checked }); toast('Dados salvos', { tone: 'success' }); await app.refresh(false); }
     catch (x) { toastError(x); } finally { busy(b, false); }
   };
   $('#reob', box).onclick = () => app.navigate('onboarding');

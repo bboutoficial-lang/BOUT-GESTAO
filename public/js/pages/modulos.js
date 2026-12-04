@@ -52,6 +52,7 @@ export default async function render({ root, app }) {
       <p>${esc(m.description)}</p>
       <ul>${m.features.map(f => `<li>${esc(f)}</li>`).join('')}</ul>
       ${m.dependsOn.length ? `<div class="chips"><span class="hint">Depende de:</span>${m.dependsOn.map(k => badge(nameOf(k))).join('')}</div>` : ''}
+      ${m.requiredBy.length ? `<div class="chips"><span class="hint">Usado por:</span>${m.requiredBy.map(k => badge(nameOf(k))).join('')}</div>` : ''}
       <div class="mod-f"><span class="grow">${m.minPlan ? `A partir do ${esc(m.minPlan)}` : ''}</span>
         ${can('modules.manage') || can('settings.appearance') ? `<button class="btn ghost sm" data-rename="${m.key}" title="Renomear no menu">${icon('edit')}Nome</button>` : ''}
         ${toggle ? `<label class="switch" title="${m.active ? 'Desativar' : 'Ativar'}"><input type="checkbox" data-toggle="${m.key}" ${m.active ? 'checked' : ''} aria-label="${m.active ? 'Desativar' : 'Ativar'} ${esc(m.name)}"><i></i></label>` : ''}
@@ -84,7 +85,13 @@ export default async function render({ root, app }) {
     const key = input.dataset.toggle, enable = input.checked, m = mods.find(x => x.key === key);
     input.disabled = true;
     try {
-      if (!enable && !(await confirmDialog({ title: `Desativar ${m.label || m.name}?`, message: 'A aba, os atalhos e os indicadores somem do menu. <b>Os dados, históricos e compromissos ficam guardados</b> e voltam ao reativar.', confirm: 'Desativar', tone: 'danger' }))) { input.checked = true; return; }
+      if (!enable) {
+        // Efeito de desligar: o que está em aberto neste módulo e quais módulos dependem dele
+        const imp = await get(`/modules/${key}/impact`).catch(() => ({ open: [], dependents: [] }));
+        const open = imp.open.length ? `<br><br><b>Em aberto agora:</b><br>${imp.open.map(x => `· ${x.count} ${esc(x.label)}`).join('<br>')}<br>Esses registros ficam guardados, mas somem das telas, dos avisos e dos lembretes até você reativar.` : '';
+        const deps = imp.dependents.length ? `<br><br><b>Desative antes:</b> ${imp.dependents.map(d => esc(d.name)).join(', ')} (dependem deste módulo).` : '';
+        if (!(await confirmDialog({ title: `Desativar ${esc(m.label || m.name)}?`, message: `A aba, os atalhos e os indicadores somem do menu. <b>Os dados, históricos e compromissos ficam guardados</b> e voltam ao reativar.${open}${deps}`, confirm: 'Desativar', tone: 'danger' }))) { input.checked = true; return; }
+      }
       try { await post(`/modules/${key}/toggle`, { enabled: enable }); }
       catch (e) {
         if (e.status === 409 && e.data && e.data.missing) {

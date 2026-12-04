@@ -89,7 +89,8 @@ const JOBS = {
     const n = D.run('DELETE FROM sessions WHERE expires_at < ?', D.now()).changes
       + D.run('DELETE FROM auth_tokens WHERE expires_at < ?', new Date(Date.now() - hours(24 * 7)).toISOString()).changes
       + D.run('DELETE FROM job_runs WHERE started_at < ?', new Date(Date.now() - hours(24 * 90)).toISOString()).changes
-      + D.run('DELETE FROM notifications WHERE read_at IS NOT NULL AND read_at < ?', new Date(Date.now() - hours(24 * 180)).toISOString()).changes;
+      + D.run('DELETE FROM notifications WHERE read_at IS NOT NULL AND read_at < ?', new Date(Date.now() - hours(24 * 180)).toISOString()).changes
+      + D.run('DELETE FROM idempotency_keys WHERE created_at < ?', new Date(Date.now() - hours(24 * 7)).toISOString()).changes;   // chaves de repetição valem 7 dias
     return `${n} registro(s) removido(s)`;
   } },
 };

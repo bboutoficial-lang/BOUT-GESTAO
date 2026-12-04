@@ -11,7 +11,7 @@ export default async function render({ root, app }) {
   const original = currentBranding();
   let o;
   try { o = await get('/onboarding/options'); } catch (e) { root.innerHTML = `<div class="ob">${esc(e.message)}</div>`; return; }
-  const A = { name: S.boot.company.name, segment: null, employees_range: '', units_planned: 1, goals: [], modules: null, theme: null, colorMode: null };
+  const A = { name: S.boot.company.name, segment: null, team_mode: 'team', employees_range: '', units_planned: 1, goals: [], modules: null, theme: null, colorMode: null };
   YN.forEach(([k]) => { A[k] = false; });
   let step = 0, rec = null;
   const STEPS = 5;
@@ -29,12 +29,18 @@ export default async function render({ root, app }) {
 
   async function draw() {
     if (step === 0) {
+      // Perfis profissionais: os disponíveis podem ser escolhidos; os em desenvolvimento aparecem, mas ainda não liberam
+      const solo = A.team_mode === 'solo';
       root.innerHTML = shell('Vamos configurar sua empresa', 'Leva menos de dois minutos. Tudo pode ser alterado depois em Configurações.',
         `<div class="stack"><label class="field"><span>Nome da empresa</span><input class="input" id="nm" value="${esc(A.name)}" maxlength="120"></label>
-        <div class="field"><span>Segmento</span><div class="opts" role="radiogroup">${o.segments.map(s => `<button class="opt ${A.segment === s.key ? 'on' : ''}" data-seg="${s.key}" role="radio" aria-checked="${A.segment === s.key}">${esc(s.name)}</button>`).join('')}</div></div>
-        <div class="form-grid"><label class="field"><span>Número de colaboradores</span><select class="select" id="emp">${opts([['', 'Selecione'], ['1', 'Só eu'], ['2-5', '2 a 5'], ['6-20', '6 a 20'], ['21-50', '21 a 50'], ['51-200', '51 a 200'], ['200+', 'Mais de 200']], A.employees_range)}</select></label>
-        <label class="field"><span>Número de unidades</span><input class="input" type="number" min="1" max="999" id="un" value="${A.units_planned}"></label></div></div>`);
+        <div class="field"><span>Profissão ou segmento</span><div class="opts" role="radiogroup">${o.segments.map(s => s.status === 'available'
+          ? `<button class="opt ${A.segment === s.key ? 'on' : ''}" data-seg="${s.key}" role="radio" aria-checked="${A.segment === s.key}" title="Perfil versão ${s.version}">${esc(s.name)}</button>`
+          : `<button class="opt" disabled aria-disabled="true" title="Em desenvolvimento">${esc(s.name)} <span class="hint">· em desenvolvimento</span></button>`).join('')}</div></div>
+        <div class="field"><span>Você trabalha</span><div class="opts" role="radiogroup" aria-label="Solo ou equipe" style="grid-template-columns:1fr 1fr">${Object.entries(o.team_modes).map(([k, t]) => `<button type="button" class="opt ${A.team_mode === k ? 'on' : ''}" data-tm="${k}" role="radio" aria-checked="${A.team_mode === k}">${esc(t)}</button>`).join('')}</div></div>
+        <div class="form-grid">${solo ? '' : `<label class="field"><span>Número de colaboradores</span><select class="select" id="emp">${opts([['', 'Selecione'], ['2-5', '2 a 5'], ['6-20', '6 a 20'], ['21-50', '21 a 50'], ['51-200', '51 a 200'], ['200+', 'Mais de 200']], A.employees_range)}</select></label>`}
+        <label class="field ${solo ? 'full' : ''}"><span>Número de unidades</span><input class="input" type="number" min="1" max="999" id="un" value="${A.units_planned}"></label></div></div>`);
       root.querySelectorAll('[data-seg]').forEach(b => b.onclick = () => { A.segment = b.dataset.seg; root.querySelectorAll('[data-seg]').forEach(x => { x.classList.toggle('on', x === b); x.setAttribute('aria-checked', x === b); }); });
+      root.querySelectorAll('[data-tm]').forEach(b => b.onclick = () => { A.name = $('#nm', root).value; A.units_planned = Math.max(1, parseInt($('#un', root).value, 10) || 1); A.team_mode = b.dataset.tm; if (A.team_mode === 'solo') A.employees_range = '1'; else if (A.employees_range === '1') A.employees_range = ''; draw(); });
     }
     if (step === 1) {
       root.innerHTML = shell('Como a empresa funciona?', 'Isso ajuda a recomendar os módulos certos.',
@@ -74,7 +80,7 @@ export default async function render({ root, app }) {
 
   async function next() {
     if (step === 0) {
-      A.name = $('#nm', root).value.trim(); A.employees_range = $('#emp', root).value; A.units_planned = Math.max(1, parseInt($('#un', root).value, 10) || 1);
+      A.name = $('#nm', root).value.trim(); A.employees_range = A.team_mode === 'solo' ? '1' : $('#emp', root).value; A.units_planned = Math.max(1, parseInt($('#un', root).value, 10) || 1);
       if (!A.name) return toastError({ message: 'Digite o nome da empresa' });
       if (!A.segment) return toastError({ message: 'Escolha o segmento (ou “Outro segmento”)' });
     }
