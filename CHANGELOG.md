@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.54.0] · 03/12/2026 · Perfil Nutricionista
+### Adicionado
+- **Perfil Nutricionista (v2)**: solo ou equipe; abre no Painel Hoje com avaliações de hoje, retornos, planos aguardando liberação e entregas pendentes; cada item abre a ficha.
+- **Avaliações** (Clínica › Avaliações): medidas com valor, unidade e data (peso, altura, cintura, quadril, braço, gordura, massa muscular, IMC ou outra) e observações criptografadas, com autor.
+- **Planos alimentares** versionados (Clínica › Planos alimentares): dias, refeições com horário, alimentos com porção, substituições e orientações; "Completar a semana" e "Copiar dia". Rascunho → **Conferir PDF** (cada dia, refeição, alimento e substituição procurados no PDF gerado) → **Liberar ao paciente**: a versão anterior fica no histórico profissional e o paciente passa a ver só a nova.
+- **Link do paciente** (`/plano/...`): o paciente vê só a versão liberada, dia a dia, e baixa o PDF da mesma versão; gerar novo link desativa o anterior.
+- **Entrega ao paciente**: pelo WhatsApp conectado (mensagem com o link) ou envio manual identificado quando o WhatsApp não está conectado; entrega pendente ou com erro pode ser repetida sem publicar outra versão.
+- **Indicador "Pacientes com retorno realizado ÷ pacientes com retorno previsto"** com período, unidade e os pacientes de origem; sem retorno previsto aparece "sem base no período".
+### Corrigido
+- Profissional ligado à agenda passa a ter acesso ao prontuário dos próprios pacientes mesmo antes de alguém abrir a tela da Clínica.
+- Datas e horários em PDFs (sessões do Psicólogo e plano alimentar) no horário de Brasília.
+- Painéis com 4 indicadores sem espaço vazio em telas médias.
+### Técnico
+- `server/nutrition.js`, `public/js/pages/nutri.js`, `public/plano.html`, `public/js/plano.js`. Migration `057_nutrition`: `nut_evaluations`, `nut_measures`, `nut_plan_versions` (uma liberada e um rascunho por paciente), `nut_links`, `nut_deliveries`. Testes em `tests/nutrition.test.js` (WhatsApp falso local).
 ## [0.53.0] · 03/12/2026 · Perfil Médico de consultório
 ### Adicionado
 - **Perfil Médico de consultório (v2 do perfil "clinica")**: solo ou equipe; abre no Painel Hoje com fila de chegada, consultas abertas, agendados ainda sem chegada e retornos previstos; cada item abre o atendimento ou a ficha.

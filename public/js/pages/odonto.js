@@ -36,7 +36,7 @@ export async function dentalToday(box, ctx) {
   const { app, S, st, go, openPatient } = ctx, r = await get('/dental/today'), I = r.indicator, hm = s => s.slice(11, 16);
   const card = (title, body, more = '') => `<section class="card" style="break-inside:avoid;margin-bottom:16px"><div class="card-h"><h3>${title}</h3>${more}</div>${body}</section>`;
   const kpi = (l, v, h, attr = '') => `<div class="card kpi${attr ? ' click' : ''}" ${attr}><div class="l">${l}</div><div class="v num" style="font-size:22px">${v}</div><div class="hint">${h}</div></div>`;
-  box.innerHTML = `<div class="grid" style="margin-bottom:16px;grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr))">
+  box.innerHTML = `<div class="grid g4" style="margin-bottom:16px">
       ${kpi('Valor aprovado ÷ proposto', I.plans ? pct(I.pct) : 'sem base no período', I.plans ? `${brl(I.approved_cents)} de ${brl(I.proposed_cents)} · ${I.plans} orçamento(s) do mês` : 'Nenhum orçamento apresentado no mês', 'data-ind tabindex="0" role="button"')}
       ${kpi('Cadeira de hoje', r.chair.length, `${r.chair.filter(a => ['scheduled', 'confirmed'].includes(a.status)).length} ainda a atender`)}
       ${kpi('Aprovações pendentes', r.approvals.length, 'Orçamentos apresentados aguardando o paciente')}

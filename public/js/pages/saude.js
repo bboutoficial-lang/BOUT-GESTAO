@@ -170,9 +170,10 @@ export async function openPatient(app, id, onSaved) {
 /* ---------- página ---------- */
 export default async function render({ root, query, app, route }) {
   let S; try { S = await setup(true); } catch (e) { root.innerHTML = errorBox(e, false); return; }
-  const dental = S.profile === 'odontologia', medical = S.profile === 'clinica';
+  const dental = S.profile === 'odontologia', medical = S.profile === 'clinica', nutri = S.profile === 'nutricao';
   const TABS = [['hoje', 'Hoje', 'sun'], ...(dental ? [...(S.can.clinical ? [['odonto', 'Odontograma', 'grid']] : []), ['planos', 'Planos de tratamento', 'file-text']] : []),
-    ...(medical ? [...(S.can.manage ? [['recepcao', 'Recepção', 'users']] : []), ...(S.can.clinical ? [['atendimentos', 'Atendimentos', 'activity']] : [])] : []), ['registrar', 'A registrar', 'check-square'], ['pacientes', 'Pacientes', 'users'], ['retornos', 'Retornos', 'rotate-ccw'], ...(S.can.finance && S.can.fin_module ? [['honorarios', 'Honorários', 'dollar-sign']] : []), ...(S.can.finance ? [['repasses', 'Repasses', 'dollar-sign'], ['indicadores', 'Indicadores', 'bar-chart']] : []), ['profissionais', 'Profissionais', 'id-card'], ...(S.can.clinical ? [['anamnese', 'Anamnese', 'file-text']] : [])];
+    ...(medical ? [...(S.can.manage ? [['recepcao', 'Recepção', 'users']] : []), ...(S.can.clinical ? [['atendimentos', 'Atendimentos', 'activity']] : [])] : []),
+    ...(nutri && S.can.clinical ? [['avaliacoes', 'Avaliações', 'activity'], ['planos-alim', 'Planos alimentares', 'file-text']] : []), ['registrar', nutri ? 'Consultas' : 'A registrar', 'check-square'], ['pacientes', 'Pacientes', 'users'], ['retornos', 'Retornos', 'rotate-ccw'], ...(S.can.finance && S.can.fin_module ? [['honorarios', 'Honorários', 'dollar-sign']] : []), ...(S.can.finance ? [['repasses', 'Repasses', 'dollar-sign'], ['indicadores', 'Indicadores', 'bar-chart']] : []), ['profissionais', 'Profissionais', 'id-card'], ...(S.can.clinical ? [['anamnese', 'Anamnese', 'file-text']] : [])];
   const st = { tab: TABS.some(t => t[0] === query.get('aba')) ? query.get('aba') : 'hoje', q: '', rst: 'pending', from: localToday().slice(0, 8) + '01', to: localToday() };
   root.innerHTML = `<div class="ph"><div><h2>${esc(app.label(route))}</h2><p>Clínica: sessões, prontuário, pacotes, retornos, repasses e indicadores.</p></div>
     <div class="actions">${S.can.manage ? `<button class="btn primary" id="nPt">${icon('plus')}Novo paciente</button>` : ''}</div></div>
@@ -181,7 +182,7 @@ export default async function render({ root, query, app, route }) {
   async function show() {
     $$('[data-tab]', root).forEach(b => b.classList.toggle('on', b.dataset.tab === st.tab));
     history.replaceState(null, '', `#/${route.path}?aba=${st.tab}`);
-    try { S = await setup(true); await ({ hoje, odonto, planos, recepcao, atendimentos, honorarios, registrar, pacientes, retornos, repasses, indicadores, profissionais, anamnese })[st.tab](); } catch (e) { box.innerHTML = errorBox(e); const r = $('[data-retry]', box); if (r) r.onclick = show; }
+    try { S = await setup(true); await ({ hoje, odonto, planos, recepcao, atendimentos, avaliacoes, 'planos-alim': planosAlim, honorarios, registrar, pacientes, retornos, repasses, indicadores, profissionais, anamnese })[st.tab](); } catch (e) { box.innerHTML = errorBox(e); const r = $('[data-retry]', box); if (r) r.onclick = show; }
   }
   // Dentista: odontograma, planos de tratamento e o Painel Hoje do consultório ficam em ./odonto.js
   const dctx = () => ({ app, S, st, openPatient, go: tab => { st.tab = tab; show(); } });
@@ -190,8 +191,12 @@ export default async function render({ root, query, app, route }) {
   // Médico de consultório: recepção (check-in, fila, importação de agenda) e atendimentos ficam em ./medico.js
   async function recepcao() { await (await import('./medico.js')).renderRecepcao(box, dctx()); }
   async function atendimentos() { await (await import('./medico.js')).renderAtendimentos(box, dctx()); }
+  // Nutricionista: avaliações e planos alimentares ficam em ./nutri.js
+  async function avaliacoes() { await (await import('./nutri.js')).renderNutri(box, dctx(), 'eval'); }
+  async function planosAlim() { await (await import('./nutri.js')).renderNutri(box, dctx(), 'plan'); }
   async function hoje() {
     if (dental) return (await import('./odonto.js')).dentalToday(box, dctx());
+    if (nutri) return (await import('./nutri.js')).nutritionToday(box, dctx());
     if (medical) return (await import('./medico.js')).medicalToday(box, dctx());
     const r = await get('/health/today'), I = r.indicator, A = r.absence, hm = s => s.slice(11, 16), go = (tab, f) => { if (f) f(); st.tab = tab; show(); };
     const psych = r.profile === 'psicologia', physio = r.profile === 'fisioterapia';
@@ -205,7 +210,7 @@ export default async function render({ root, query, app, route }) {
       ...(!physio ? [kpi('Faltas ÷ sessões previstas', A.expected ? pct(A.pct) : 'sem base no período', `${A.missed} falta(s) de ${A.expected} prevista(s) · ${fmtDateFull(A.from)} a ${fmtDateFull(A.to)}`, 'data-abs tabindex="0" role="button"')] : []),
       kpi('Sessões de hoje', r.sessions.length, `${r.next.length} ainda a acontecer · ${r.scope === 'mine' ? 'seus pacientes' : 'todos os profissionais'}`),
       r.pending_records ? kpi('Evoluções pendentes', r.pending_records.length, 'Sessões realizadas sem registro (30 dias)') : r.fees ? kpi('Honorários pendentes', r.fees.length, brl(r.fees.reduce((a, f) => a + f.amount_cents, 0)) + ' vencidos ou vencendo hoje') : kpi('Retornos', r.returns.length, 'Pendentes nos próximos 7 dias')];
-    box.innerHTML = `<div class="grid" style="margin-bottom:16px;grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr))">${kpis.join('')}</div>
+    box.innerHTML = `<div class="grid${kpis.length === 4 ? ' g4' : ''}" style="margin-bottom:16px${kpis.length === 4 ? '' : ';grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr))'}">${kpis.join('')}</div>
       <div style="columns:2 320px;column-gap:16px">
       ${card('Sessões de hoje', r.sessions.length ? `<div class="list">${r.sessions.map(a => { const [t, tone] = PRES[a.presence] || ST[a.status] || ['Agendada', 'neutral'];
           return `<div><span class="t1"><b>${hm(a.starts_at)}</b> · ${a.patient_id ? `<a href="javascript:void 0" data-p="${a.patient_id}">${esc(a.patient || '—')}</a>` : esc(a.patient || '—')}<br><span class="hint">${esc(a.service || 'Atendimento')} · ${esc(a.professional)}</span></span>${badge(t, tone)}</div>`; }).join('')}</div>` : '<p class="hint">Nenhuma sessão hoje.</p>',

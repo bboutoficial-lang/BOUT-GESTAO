@@ -14,6 +14,7 @@ const audit = require('./audit');
 
 const TZ = -3 * 36e5;
 const today = () => new Date(Date.now() + TZ).toISOString().slice(0, 10);
+const locStamp = s => new Date(Date.parse(s) + TZ).toISOString().slice(0, 16).split('T').map((p, i) => i ? p : p.split('-').reverse().join('/')).join(' ');
 const sha = t => crypto.createHash('sha256').update(t).digest('hex');
 const LOG = (ctx, req, action, entity, id, changes) => audit.log({ companyId: ctx.company.id, userId: ctx.user.id, action, entity, entityId: id, changes, ip: ipOf(req) });
 const PUBLIC_URL = () => (process.env.PUBLIC_URL || '').replace(/\/$/, '');
@@ -107,7 +108,13 @@ function readAnswers(questions, ans) {
 
 /* ---------- acesso ---------- */
 const getPatient = (ctx, id) => { const p = D.get('SELECT p.*, c.name, c.phone, c.email FROM hlt_patients p JOIN customers c ON c.id=p.customer_id WHERE p.id=? AND p.company_id=?', id, ctx.company.id); if (!p) fail(404, 'Paciente não encontrado'); return p; };
-const myProfs = ctx => D.all('SELECT h.id, h.resource_id, h.council FROM hlt_professionals h JOIN sch_resources r ON r.id=h.resource_id WHERE h.company_id=? AND r.user_id=? AND h.archived_at IS NULL AND r.archived_at IS NULL', ctx.company.id, ctx.user.id);
+// profissional da agenda ligado ao usuário ganha o cadastro do Health na primeira vez (como em /health/setup)
+const myProfs = ctx => {
+  for (const r of D.all("SELECT r.id FROM sch_resources r WHERE r.company_id=? AND r.user_id=? AND r.kind='professional' AND r.archived_at IS NULL AND NOT EXISTS (SELECT 1 FROM hlt_professionals h WHERE h.company_id=r.company_id AND h.resource_id=r.id)", ctx.company.id, ctx.user.id)) {
+    const t = D.now(); try { D.run('INSERT INTO hlt_professionals (id, company_id, resource_id, created_at, updated_at) VALUES (?,?,?,?,?)', D.uuid(), ctx.company.id, r.id, t, t); } catch (_) { /* criado em paralelo */ }
+  }
+  return D.all('SELECT h.id, h.resource_id, h.council FROM hlt_professionals h JOIN sch_resources r ON r.id=h.resource_id WHERE h.company_id=? AND r.user_id=? AND h.archived_at IS NULL AND r.archived_at IS NULL', ctx.company.id, ctx.user.id);
+};
 function chartAccess(ctx, patientId) {
   need(ctx, 'health.clinical'); const p = getPatient(ctx, patientId);
   if (can(ctx, 'health.clinical_all')) return p;
@@ -386,8 +393,8 @@ function register(on) {
       const c = dec(x.content_enc, 'record:' + x.id) || {}, head = blocks.length, texts = [];
       blocks.push({ text: `Sessão ${i + 1} de ${rows.length} · ${br(x.date)} · ${KIND[x.kind] || 'Evolução'}${x.private ? ' · anotação restrita' : ''}`, bold: true, gap: true });
       for (const [k, n] of FIELDS) if (c[k]) { blocks.push({ text: n, bold: true }); texts.push(blocks.length); blocks.push({ text: c[k], indent: 2 }); }
-      blocks.push({ text: `Assinado por ${x.signer_name}${x.signer_council ? ' (' + x.signer_council + ')' : ''} em ${x.signed_at.slice(0, 16).replace('T', ' ')}` });
-      for (const a of D.all('SELECT * FROM hlt_record_addenda WHERE record_id=? ORDER BY created_at', x.id)) blocks.push({ text: `Adendo · ${a.signer_name} · ${a.created_at.slice(0, 16).replace('T', ' ')}: ${(dec(a.content_enc, 'addendum:' + a.id) || {}).text || ''}`, indent: 2 });
+      blocks.push({ text: `Assinado por ${x.signer_name}${x.signer_council ? ' (' + x.signer_council + ')' : ''} em ${locStamp(x.signed_at)}` });
+      for (const a of D.all('SELECT * FROM hlt_record_addenda WHERE record_id=? ORDER BY created_at', x.id)) blocks.push({ text: `Adendo · ${a.signer_name} · ${locStamp(a.created_at)}: ${(dec(a.content_enc, 'addendum:' + a.id) || {}).text || ''}`, indent: 2 });
       items.push({ date: x.date, head, texts });
     });
     const prep = PDF.prepare(blocks);

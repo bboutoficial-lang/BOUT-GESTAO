@@ -284,7 +284,9 @@ const PROFILE_SETUP = {
   // v2 (perfil Psicólogo): série semanal na agenda, presença, honorários com recibo ao responsável financeiro e
   // anotação restrita; abre no painel Hoje do Health com o indicador de faltas
   psicologia: { version: 2, name: 'Psicólogo', labels: { customers: 'Pacientes' }, home: 'saude?aba=hoje', home_module: 'health', income: ['Sessões', 'Honorários'] },
-  nutricao: { labels: { customers: 'Pacientes' }, income: ['Consultas'] },
+  // v2 (perfil Nutricionista): avaliações com medidas, plano alimentar versionado liberado ao paciente por link,
+  // PDF conferido e entrega repetível; abre no painel Hoje do Health
+  nutricao: { version: 2, name: 'Nutricionista', labels: { customers: 'Pacientes' }, home: 'saude?aba=hoje', home_module: 'health', income: ['Consultas', 'Acompanhamentos'] },
   // v2 (perfil Esteticista): avaliações, pacotes e agenda de salas no BOUT Estética; abre no painel Hoje
   estetica: { version: 2, name: 'Esteticista', modules: ['schedule', 'aesthetics', 'finance', 'inbox'], home: 'estetica?aba=hoje', home_module: 'aesthetics', income: ['Procedimentos', 'Pacotes de sessões'] },
   // v2 (perfil Barbeiro): abre na Fila de hoje (painel Hoje); fila + agenda + clube com benefício do ciclo

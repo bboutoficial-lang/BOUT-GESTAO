@@ -29,7 +29,7 @@ export async function medicalToday(box, ctx) {
   const { S, st, go } = ctx, t = localToday();
   const [Q, W, T] = await Promise.all([get('/health/encounters'), get(`/health/wait?from=${t.slice(0, 8)}01&to=${t}`), get('/health/today')]);
   const wait = Q.rows.filter(e => e.status === 'waiting'), open = Q.rows.filter(e => e.status === 'in_progress');
-  box.innerHTML = `<div class="grid" style="margin-bottom:16px;grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr))">
+  box.innerHTML = `<div class="grid g4" style="margin-bottom:16px">
       ${kpi('Mediana da chegada ao início', W.count ? minTxt(W.median_min) : 'sem base no período', W.count ? `${W.count} atendimento(s) · ${fmtDateFull(W.from)} a ${fmtDateFull(W.to)}` : 'Nenhum atendimento iniciado no mês', 'data-wt tabindex="0" role="button"')}
       ${kpi('Fila de chegada', wait.length, wait.length ? `maior espera ${minTxt(Math.max(...wait.map(e => e.wait_min || 0)))}` : 'Ninguém aguardando')}
       ${kpi('Consultas abertas', open.length, 'Em atendimento agora')}

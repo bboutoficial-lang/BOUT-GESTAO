@@ -427,3 +427,8 @@ Usa as mesmas tabelas: `cm_channels` (`ext_user_id` = selling_partner_id), `cm_o
 - `hlt_encounters`: atendimento (paciente, profissional, agendamento, unidade, modalidade in_person/telehealth/home, status waiting/in_progress/done/canceled, `arrived_at`/`started_at`/`ended_at` com autor, `record_id`, `session_id`, `return_id`). Um por agendamento.
 - `hlt_records`: + `draft_rev` (revisão do rascunho; salvar com revisão antiga devolve 409) e `encounter_id`.
 - `sch_import_batches` e `sch_import_rows`: importação de agenda (linha, referência de origem única quando importada, data, hora, status imported/skipped/error, erro, agendamento criado).
+
+## Perfil Nutricionista (v0.54.0, migration 057)
+- `nut_evaluations` (data, observações criptografadas) e `nut_measures` (tipo, nome quando "outra", valor, unidade, data, autor).
+- `nut_plan_versions`: versão do plano (status draft/published/superseded; conteúdo criptografado com dias, refeições, porções e substituições; contagens; `published_at`/`published_by`). Índices únicos: uma versão liberada e um rascunho por paciente.
+- `nut_links`: link do paciente (hash para abrir; código cifrado para reenviar). `nut_deliveries`: entrega da versão (whatsapp/manual, pending/sent/error, tentativas, último erro).
