@@ -518,7 +518,7 @@ kbd{font:11px/1 Geist,system-ui;padding:4px 6px;border-radius:6px;border:1px sol
 
 /* ---------- BOUT Finance ---------- */
 .fin-tabs{max-width:100%;overflow-x:auto;flex-wrap:nowrap}
-.fin-tabs button{white-space:nowrap;flex:none}
+.fin-tabs button,.fin-tabs a{white-space:nowrap;flex:none}
 .fin-more summary,.card details summary{cursor:pointer;font-size:13px;font-weight:550;color:var(--muted-foreground)}
 .muted-row{opacity:.55}
 .cf-chart{display:flex;align-items:flex-end;gap:3px;height:170px;padding-top:6px}
