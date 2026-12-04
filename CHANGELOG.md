@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.68.0] · 04/12/2026 · Funcionário IA com um nome por canal
+### Adicionado
+- **Funcionário IA**: campo "Nome no Instagram". Ex.: Bianca atende no WhatsApp e Julia no Direct. Vazio: usa o mesmo nome do WhatsApp.
+### Técnico
+- Migration `066_agent_instagram_name`; `instagram_name` em /agent/settings (2 a 40 letras), registrado na auditoria. Testes: 303.
 ## [0.67.2] · 04/12/2026 · Correção no menu
 ### Corrigido
 - "Organizar menu" aparecia marcado como item ativo nas telas comuns.

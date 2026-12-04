@@ -27,7 +27,7 @@ export default async function renderAgent({ box, can, onGoConfig }) {
     box.innerHTML = `<div class="stack">
       <div class="card"><div class="row" style="gap:12px;align-items:center;flex-wrap:wrap">${icon('sparkles')}
         <div class="grow"><h3 style="margin:0;font-size:16px">${esc(s.name)} · funcionário IA</h3>
-          <p class="hint" style="margin:4px 0 0">Atende seus clientes no WhatsApp 24 horas: responde dúvidas, marca horários, envia resumos, lembretes e follow-ups, e chama uma pessoa quando precisa.</p></div>
+          <p class="hint" style="margin:4px 0 0">Atende seus clientes no WhatsApp e no Instagram 24 horas: responde dúvidas, marca horários, envia resumos, lembretes e follow-ups, e chama uma pessoa quando precisa.</p></div>
         ${s.enabled ? badge('Atendendo', 'success') : badge('Desligado', 'neutral')}
         ${M ? `<button class="btn ${s.enabled ? 'secondary' : 'primary'}" id="agOn" ${!s.enabled && warn.length ? 'disabled' : ''}>${s.enabled ? 'Desligar' : 'Ligar funcionário IA'}</button>` : ''}</div>
         ${warn.length ? `<div style="margin-top:10px">${warn.map(w => `<p class="hint dn" style="margin:4px 0">${icon('alert-triangle')} ${esc(w)}${w.includes('Configurar') && onGoConfig ? ' <a href="#" data-cfg>Abrir Configurar</a>' : ''}</p>`).join('')}</div>` : ''}
@@ -42,7 +42,8 @@ export default async function renderAgent({ box, can, onGoConfig }) {
 
       ${M ? `<form class="card" id="agF"><h3 style="font-size:15px;margin:0 0 10px">Como ele atende</h3>
         <div class="row" style="gap:10px;flex-wrap:wrap">
-          <label class="field" style="width:220px"><span>Nome</span><input class="input" name="name" maxlength="40" value="${esc(s.name)}"></label>
+          <label class="field" style="width:220px"><span>Nome no WhatsApp</span><input class="input" name="name" maxlength="40" value="${esc(s.name)}"></label>
+          <label class="field" style="width:220px"><span>Nome no Instagram</span><input class="input" name="instagram_name" maxlength="40" value="${esc(s.instagram_name || '')}" placeholder="${esc(s.name)}" title="Vazio: usa o mesmo nome do WhatsApp"></label>
           <label class="field" style="width:240px"><span>Jeito de falar</span><select class="select" name="tone">${opts([['friendly', 'Simpático e acolhedor'], ['formal', 'Educado e profissional'], ['casual', 'Descontraído']], s.tone)}</select></label></div>
         <label class="field"><span>O que ele precisa saber sobre a sua empresa</span><textarea class="textarea" name="knowledge" rows="8" maxlength="8000" placeholder="Endereço e como chegar&#10;O que vocês fazem e o que NÃO fazem&#10;Formas de pagamento, entrega, garantia, trocas&#10;Perguntas que os clientes sempre fazem, com a resposta">${esc(s.knowledge || '')}</textarea></label>
         <p class="hint" style="margin:-4px 0 10px">Ele só responde com o que está escrito aqui e com os dados do sistema (serviços, preços e horários livres da Agenda). O que não souber, passa para a equipe.</p>
@@ -92,7 +93,7 @@ export default async function renderAgent({ box, can, onGoConfig }) {
     };
     const f = $('#agF', box); if (f) f.onsubmit = async ev => {
       ev.preventDefault(); const btn = $('button[type=submit]', f), v = n => f.elements[n];
-      const body = { name: v('name').value.trim(), tone: v('tone').value, knowledge: v('knowledge').value.trim(), menu: v('menu').value.trim(), payment_info: v('payment_info').value.trim(), reminder_hours: Number(v('reminder_hours').value), report_hour: Number(v('report_hour').value), owner_phone: v('owner_phone').value.trim(), resume_after_min: v('resume_after_min').value ? Number(v('resume_after_min').value) : 0 };
+      const body = { name: v('name').value.trim(), instagram_name: v('instagram_name').value.trim(), tone: v('tone').value, knowledge: v('knowledge').value.trim(), menu: v('menu').value.trim(), payment_info: v('payment_info').value.trim(), reminder_hours: Number(v('reminder_hours').value), report_hour: Number(v('report_hour').value), owner_phone: v('owner_phone').value.trim(), resume_after_min: v('resume_after_min').value ? Number(v('resume_after_min').value) : 0 };
       for (const k of ['can_book', 'can_charges', 'send_summary', 'followups', 'reminders', 'charge_reminders', 'daily_report']) body[k] = v(k).checked;
       busy(btn, true);
       try { await put('/agent/settings', body); toast('Funcionário IA salvo', { tone: 'success' }); show(); } catch (x) { toastError(x); busy(btn, false); }

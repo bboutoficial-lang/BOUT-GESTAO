@@ -44,7 +44,7 @@ const META_STATUS = { APPROVED: 'approved', PENDING: 'pending', IN_APPEAL: 'pend
 
 /* ---------- configurações ---------- */
 const DEF = { enabled: 0, name: 'Assistente', tone: 'friendly', knowledge: null, payment_info: null, can_book: 1, can_charges: 0, send_summary: 1, reminders: 1, reminder_hours: 24,
-  followups: 1, charge_reminders: 0, daily_report: 1, report_hour: 19, owner_phone: null, menu: null, resume_after_min: null };
+  followups: 1, charge_reminders: 0, daily_report: 1, report_hour: 19, owner_phone: null, menu: null, resume_after_min: null, instagram_name: null };
 const settingsOf = cid => ({ ...DEF, ...(D.get('SELECT * FROM agent_settings WHERE company_id=?', cid) || {}) });
 const menuOf = s => String(s.menu || '').split('\n').map(x => x.trim()).filter(Boolean).slice(0, 10);
 // Pergunta + opções numeradas: é o que fica no histórico (a IA lembra o que ofereceu) e o texto de reserva se o WhatsApp recusar os botões
@@ -55,6 +55,8 @@ const withOptions = (text, o) => `${text}\n${o.options.map((x, i) => `${i + 1}. 
 const channelOf = cid => D.get("SELECT * FROM ibx_channels WHERE company_id=? AND kind='whatsapp' AND archived_at IS NULL AND status='active' ORDER BY created_at LIMIT 1", cid);
 const isIG = c => c && c.origin === 'instagram';
 const canal = c => (isIG(c) ? 'Instagram' : 'WhatsApp');
+// No Direct a IA pode ter outro nome (ex.: Julia no Instagram e Bianca no WhatsApp)
+const asChannel = (s, c) => (isIG(c) && s.instagram_name ? { ...s, name: s.instagram_name } : s);
 function activeFor(cid) {
   const s = D.get('SELECT enabled FROM agent_settings WHERE company_id=?', cid);
   return !!(s && s.enabled) && ai.configured() && companyModules(cid).active.has('inbox');
@@ -336,7 +338,7 @@ async function respond(cid, convId) {
   if (needCredit && ai.credits(cid).left <= 0) return handoff(cid, c, 'os créditos da BOUT IA deste mês acabaram');
   // Cliente cadastrado depois (ex.: marcou pela página de agendamento): liga pela mesma linha de WhatsApp para ver e remarcar os horários dele
   if (!c.customer_id && !isIG(c)) { const m = I.matchCustomer(cid, c.contact_handle); if (m) { D.run('UPDATE ibx_conversations SET customer_id=? WHERE id=? AND customer_id IS NULL', m, c.id); c.customer_id = m; } }
-  const e = { cid, conv: c, s, co: D.get('SELECT name FROM companies WHERE id=?', cid), mods: companyModules(cid).active, customerId: c.customer_id, dry: false, booked: [], ended: null, handed: null, followup: null, options: null };
+  const e = { cid, conv: c, s: asChannel(s, c), co: D.get('SELECT name FROM companies WHERE id=?', cid), mods: companyModules(cid).active, customerId: c.customer_id, dry: false, booked: [], ended: null, handed: null, followup: null, options: null };
   let out;
   try { out = await think(e, history(c.id)); }
   catch (x) { act(cid, c.id, 'error', x.message); return handoff(cid, c, 'não conseguiu responder agora'); }
@@ -538,6 +540,7 @@ function register(on) {
     }
     if (phone && (phone.length < 12 || phone.length > 15)) fail(400, 'WhatsApp do dono: digite com DDD, ex.: (11) 99999-0000');
     const o = { enabled: bit('enabled'), name: b.name === undefined ? cur.name : V.str(b.name, { name: 'Nome do funcionário IA', min: 2, max: 40, required: true }),
+      instagram_name: b.instagram_name === undefined ? cur.instagram_name : (V.str(b.instagram_name, { name: 'Nome no Instagram', min: 2, max: 40 }) || null),
       tone: b.tone === undefined ? cur.tone : V.oneOf(b.tone, Object.keys(TONES), 'Jeito de falar'),
       knowledge: b.knowledge === undefined ? cur.knowledge : V.str(b.knowledge, { name: 'O que o funcionário IA precisa saber', max: 8000 }),
       payment_info: b.payment_info === undefined ? cur.payment_info : V.str(b.payment_info, { name: 'Como pagar', max: 300 }),
@@ -551,13 +554,13 @@ function register(on) {
       if (!ai.credits(cid).limit) fail(402, 'Seu plano não inclui créditos da BOUT IA. Fale com a equipe BOUT para liberar.');
     }
     if (o.charge_reminders && !o.payment_info) fail(400, 'Para lembrar pagamentos, escreva em "Como pagar" a forma de pagamento (ex.: chave Pix).');
-    D.run(`INSERT INTO agent_settings (company_id, enabled, name, tone, knowledge, payment_info, can_book, can_charges, send_summary, reminders, reminder_hours, followups, charge_reminders, daily_report, report_hour, owner_phone, menu, resume_after_min, updated_by, updated_at)
-      VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(company_id) DO UPDATE SET enabled=excluded.enabled, name=excluded.name, tone=excluded.tone, knowledge=excluded.knowledge, payment_info=excluded.payment_info,
+    D.run(`INSERT INTO agent_settings (company_id, enabled, name, instagram_name, tone, knowledge, payment_info, can_book, can_charges, send_summary, reminders, reminder_hours, followups, charge_reminders, daily_report, report_hour, owner_phone, menu, resume_after_min, updated_by, updated_at)
+      VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(company_id) DO UPDATE SET enabled=excluded.enabled, name=excluded.name, instagram_name=excluded.instagram_name, tone=excluded.tone, knowledge=excluded.knowledge, payment_info=excluded.payment_info,
       can_book=excluded.can_book, can_charges=excluded.can_charges, send_summary=excluded.send_summary, reminders=excluded.reminders, reminder_hours=excluded.reminder_hours, followups=excluded.followups,
       charge_reminders=excluded.charge_reminders, daily_report=excluded.daily_report, report_hour=excluded.report_hour, owner_phone=excluded.owner_phone, menu=excluded.menu, resume_after_min=excluded.resume_after_min, updated_by=excluded.updated_by, updated_at=excluded.updated_at`,
-      cid, o.enabled, o.name, o.tone, o.knowledge, o.payment_info, o.can_book, o.can_charges, o.send_summary, o.reminders, o.reminder_hours, o.followups, o.charge_reminders, o.daily_report, o.report_hour, o.owner_phone, o.menu, o.resume_after_min, ctx.user.id, D.now());
-    LOG(ctx, req, 'settings', 'ai_agent', cid, audit.diff({ enabled: cur.enabled, can_book: cur.can_book, can_charges: cur.can_charges, followups: cur.followups, reminders: cur.reminders, charge_reminders: cur.charge_reminders },
-      { enabled: o.enabled, can_book: o.can_book, can_charges: o.can_charges, followups: o.followups, reminders: o.reminders, charge_reminders: o.charge_reminders }));
+      cid, o.enabled, o.name, o.instagram_name, o.tone, o.knowledge, o.payment_info, o.can_book, o.can_charges, o.send_summary, o.reminders, o.reminder_hours, o.followups, o.charge_reminders, o.daily_report, o.report_hour, o.owner_phone, o.menu, o.resume_after_min, ctx.user.id, D.now());
+    LOG(ctx, req, 'settings', 'ai_agent', cid, audit.diff({ enabled: cur.enabled, name: cur.name, instagram_name: cur.instagram_name, can_book: cur.can_book, can_charges: cur.can_charges, followups: cur.followups, reminders: cur.reminders, charge_reminders: cur.charge_reminders },
+      { enabled: o.enabled, name: o.name, instagram_name: o.instagram_name, can_book: o.can_book, can_charges: o.can_charges, followups: o.followups, reminders: o.reminders, charge_reminders: o.charge_reminders }));
     return { ok: true };
   });
 

@@ -180,6 +180,23 @@ test('funcionário IA responde no Direct com respostas rápidas e para quando al
   assert.equal((await own.get('/inbox/conversations/' + c.id)).data.messages.length, before);
 });
 
+test('nome por canal: no Direct a IA usa o nome do Instagram; vazio volta ao nome do WhatsApp', async () => {
+  assert.equal((await own.put('/agent/settings', { instagram_name: 'J' })).status, 400);
+  assert.equal((await own.put('/agent/settings', { enabled: true, name: 'Bianca', instagram_name: 'Julia' })).status, 200);
+  assert.equal((await own.get('/agent')).data.settings.instagram_name, 'Julia');
+  const n = AI.calls.length;
+  await hook(dm('5550077', 'igmid.N1', { text: 'oi' }));
+  await waitFor(() => AI.calls.length > n);
+  const sys = AI.calls[AI.calls.length - 1].system;
+  assert.match(sys, /Você é Julia,/); assert.doesNotMatch(sys, /Bianca/);
+  assert.equal((await own.put('/agent/settings', { instagram_name: '' })).status, 200);
+  assert.equal((await own.get('/agent')).data.settings.instagram_name, null);
+  const m = AI.calls.length;
+  await hook(dm('5550078', 'igmid.N2', { text: 'oi' }));
+  await waitFor(() => AI.calls.length > m);
+  assert.match(AI.calls[AI.calls.length - 1].system, /Você é Bianca,/);
+});
+
 test('modelos, lembretes e resumo do dia seguem só pelo WhatsApp', async () => {
   const r = await own.get('/agent');
   assert.equal(r.data.channel, null, 'modelos, lembretes e resumo do dia seguem só pelo WhatsApp');

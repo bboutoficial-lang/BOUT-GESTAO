@@ -474,3 +474,6 @@ Usa as mesmas tabelas: `cm_channels` (`ext_user_id` = selling_partner_id), `cm_o
   - o que a empresa faz (`flags`);
   - perfil: canais, cobrança, onde atende, o que atrapalha, especialidade e o texto buscado.
   - Atualizada quando o onboarding é refeito.
+
+## Funcionário IA: nome no Instagram (v0.68.0, migration 066)
+- `agent_settings.instagram_name`: nome da IA no Direct (2 a 40 letras). Vazio usa `name`.
