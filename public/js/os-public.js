@@ -19,12 +19,16 @@ function brand(hex) {
   document.documentElement.style.setProperty('--brand', hex); document.documentElement.style.setProperty('--on-brand', lum > 0.6 ? '#141414' : '#ffffff');
 }
 const MSG = { approved: ['✓', 'Orçamento aprovado', 'Obrigado! A empresa já foi avisada e vai seguir com o serviço.'], rejected: ['✕', 'Orçamento recusado', 'Sua resposta foi enviada para a empresa.'] };
-let typed = '';
+let typed = '', pick = null;   // itens que o cliente autoriza (todos marcados no início)
+const lineOf = i => Math.round(i.qty_m * i.price_cents / 1000);
 function draw(I, err = '') {
   brand(I.primary);
   const head = `<div class="ag-head">${I.logo ? `<img src="${esc(I.logo)}" alt="">` : `<div class="mk">${esc((I.company || '?')[0])}</div>`}<div><h1>${esc(I.company)}</h1><div class="ag-intro" style="margin:2px 0 0">Orçamento da OS nº ${I.number}</div></div></div>`;
-  const done = MSG[I.status];
-  const items = I.items.map(i => `<tr><td>${esc(i.description)}<br><small>${i.kind === 'service' ? 'Serviço' : 'Produto'} · ${fq(i.qty_m)} × ${brl(i.price_cents)}</small></td><td class="r">${brl(Math.round(i.qty_m * i.price_cents / 1000))}</td></tr>`).join('');
+  const done = MSG[I.status], open = I.status === 'awaiting' && !I.expired;
+  if (!pick) pick = new Set(I.items.map(i => i.id));
+  const sel = I.items.filter(i => pick.has(i.id)).reduce((a, i) => a + lineOf(i), 0), selTotal = Math.max(0, sel - (sel ? I.discount_cents : 0));
+  const tag = i => (i.approval === 'approved' ? ' · <b>autorizado</b>' : i.approval === 'declined' ? ' · não autorizado' : '');
+  const items = I.items.map(i => `<tr><td>${open ? `<label class="os-check" style="margin:0"><input type="checkbox" data-it="${esc(i.id)}" ${pick.has(i.id) ? 'checked' : ''}> ${esc(i.description)}</label>` : esc(i.description) + '<br>'}<small>${i.kind === 'service' ? 'Serviço' : 'Produto'} · ${fq(i.qty_m)} × ${brl(i.price_cents)}${tag(i)}</small></td><td class="r">${brl(lineOf(i))}</td></tr>`).join('');
   root.innerHTML = `${head}
     ${done ? `<div class="ag-step ag-ok"><div class="ic">${done[0]}</div><h2>${done[1]}</h2><p>${done[2]}</p></div>` : ''}
     <div class="ag-step"><h2>${esc(I.title)}</h2>
@@ -35,13 +39,16 @@ function draw(I, err = '') {
       <div class="os-tot"><span>Serviços</span><span>${brl(I.services_cents)}</span></div><div class="os-tot"><span>Produtos</span><span>${brl(I.products_cents)}</span></div>
       ${I.discount_cents ? `<div class="os-tot"><span>Desconto</span><span>− ${brl(I.discount_cents)}</span></div>` : ''}
       <div class="os-tot big"><span>Total</span><span>${brl(I.total_cents)}</span></div>
+      ${I.approved_cents !== null && I.approved_cents !== undefined && !open ? `<div class="os-tot big"><span>Autorizado</span><span>${brl(I.approved_cents)}</span></div>` : ''}
+      ${open && I.items.length > 1 ? '<p class="ag-empty">Desmarque o que não quer fazer agora: só os itens marcados serão executados e cobrados.</p>' : ''}
       ${I.quote_valid_until ? `<p class="ag-empty">Válido até ${fd(I.quote_valid_until)}.</p>` : ''}</div>
-    ${I.status === 'awaiting' && !I.expired ? `<div class="ag-step"><h2>Sua resposta</h2><form class="ag-form" id="f" novalidate>
+    ${open ? `<div class="ag-step"><h2>Sua resposta</h2><form class="ag-form" id="f" novalidate>
       <label class="ag-f"><span>Seu nome completo</span><input name="name" maxlength="120" autocomplete="name" required></label>
-      <label class="os-check"><input type="checkbox" name="accept"> Li o orçamento e autorizo a execução do serviço no valor de ${brl(I.total_cents)}.</label>
+      <label class="os-check"><input type="checkbox" name="accept"> Li o orçamento e autorizo a execução ${pick.size < I.items.length ? `de ${pick.size} de ${I.items.length} itens` : 'do serviço'} no valor de ${brl(selTotal)}.</label>
       ${err ? `<div class="ag-err">${esc(err)}</div>` : ''}
       <div class="os-acts"><button class="ag-btn" type="submit">Aprovar orçamento</button><button class="ag-btn sec" type="button" id="rj">Recusar</button></div></form></div>`
       : I.status === 'awaiting' ? `<div class="ag-step"><div class="ag-err">Este orçamento venceu. Peça um novo à empresa.</div></div>` : ''}`;
+  document.querySelectorAll('[data-it]').forEach(c => c.onchange = () => { c.checked ? pick.add(c.dataset.it) : pick.delete(c.dataset.it); draw(I); });
   const f = document.getElementById('f'); if (!f) return;
   f.name.value = typed; f.name.oninput = () => { typed = f.name.value; };
   const go = async (path, body, btn) => {
@@ -51,8 +58,9 @@ function draw(I, err = '') {
   f.onsubmit = e => {
     e.preventDefault();
     if (f.name.value.trim().length < 2) return draw(I, 'Digite seu nome');
+    if (!pick.size) return draw(I, 'Marque ao menos um item, ou use "Recusar"');
     if (!f.accept.checked) return draw(I, 'Marque a caixa confirmando que leu e aprova o orçamento');
-    go('/approve', { name: f.name.value.trim(), accept: true }, f.querySelector('[type=submit]'));
+    go('/approve', { name: f.name.value.trim(), accept: true, items: [...pick] }, f.querySelector('[type=submit]'));
   };
   document.getElementById('rj').onclick = e => {
     if (f.name.value.trim().length < 2) return draw(I, 'Digite seu nome para recusar');

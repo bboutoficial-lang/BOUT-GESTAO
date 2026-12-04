@@ -32,8 +32,22 @@ function totals(orderId, discount = 0) {
   const itemCost = it.reduce((a, i) => a + line(i, 'cost_cents'), 0);
   const extra = D.get('SELECT COALESCE(sum(amount_cents),0) v FROM ops_costs WHERE order_id=? AND archived_at IS NULL', orderId).v;
   const total = Math.max(0, services + products - discount), cost = itemCost + extra;
-  return { services_cents: services, products_cents: products, discount_cents: discount, total_cents: total, cost_cents: cost, margin_cents: total - cost };
+  // autorizado pelo cliente (aprovação por item): é o que pode ser executado, baixa estoque e é cobrado
+  const ap = D.all("SELECT qty_m, price_cents, approval FROM ops_items WHERE order_id=? AND archived_at IS NULL", orderId);
+  const approvedGross = ap.filter(i => i.approval === 'approved').reduce((a, i) => a + line(i, 'price_cents'), 0), decided = ap.some(i => i.approval !== 'pending');
+  return { services_cents: services, products_cents: products, discount_cents: discount, total_cents: total, cost_cents: cost, margin_cents: total - cost,
+    approved_cents: decided ? Math.max(0, approvedGross - discount) : null, declined_cents: decided ? ap.filter(i => i.approval === 'declined').reduce((a, i) => a + line(i, 'price_cents'), 0) : null };
 }
+// Aprovação: lista de itens autorizados (null = todos). Os demais ficam recusados e não são executados nem cobrados.
+function decideItems(o, approveIds) {
+  const t = D.now(), all = D.all('SELECT id FROM ops_items WHERE order_id=? AND archived_at IS NULL', o.id).map(r => r.id);
+  const ok = approveIds ? [...new Set(approveIds)] : all;
+  if (ok.some(id => !all.includes(id))) fail(400, 'Item que não pertence a este orçamento');
+  if (!ok.length) fail(400, 'Marque ao menos um item autorizado (ou recuse o orçamento)');
+  for (const id of all) D.run('UPDATE ops_items SET approval=?, decided_at=? WHERE id=?', ok.includes(id) ? 'approved' : 'declined', t, id);
+  return { approved: ok.length, declined: all.length - ok.length, total: totals(o.id, o.discount_cents).approved_cents };
+}
+const chargeTotal = o => { const t = totals(o.id, o.discount_cents); return t.approved_cents === null ? t.total_cents : t.approved_cents; };
 const getOrder = (ctx, id) => { const o = D.get('SELECT * FROM ops_orders WHERE id=? AND company_id=?', id, ctx.company.id); if (!o) fail(404, 'Ordem de serviço não encontrada'); return o; };
 const touch = id => D.run('UPDATE ops_orders SET updated_at=? WHERE id=?', D.now(), id);
 // Quem só tem operations.view enxerga tudo; quem executa precisa de manage
@@ -46,6 +60,7 @@ function setStatus(ctx, o, to, extra = {}, text) {
 function invalidateApproval(ctx, o) {
   if (['approved', 'in_progress'].includes(o.status) || o.status === 'awaiting') {
     D.run("UPDATE ops_orders SET status='quote', approved_at=NULL, approved_name=NULL, approved_via=NULL, approved_total_cents=NULL, approval_token_hash=NULL, approval_sent_at=NULL, updated_at=? WHERE id=?", D.now(), o.id);
+    D.run("UPDATE ops_items SET approval='pending', decided_at=NULL WHERE order_id=? AND executed_at IS NULL", o.id);
     event(ctx, o.id, 'status', `Orçamento alterado (${STATUS[o.status]} → Orçamento): precisa de nova aprovação do cliente`);
   }
 }
@@ -82,7 +97,7 @@ function readItem(ctx, b) {
 function detail(ctx, o) {
   const cid = ctx.company.id;
   const c = D.get('SELECT id, name, phone, email, document FROM customers WHERE id=?', o.customer_id) || {};
-  return { ...o, approval_token_hash: undefined, has_link: !!o.approval_token_hash, status_label: STATUS[o.status], customer: c,
+  return { ...o, approval_token_hash: undefined, vehicle: o.vehicle_id ? D.get('SELECT id, plate, model, year, color, last_km FROM ops_vehicles WHERE id=?', o.vehicle_id) : null, has_link: !!o.approval_token_hash, status_label: STATUS[o.status], customer: c,
     assigned: o.assigned_to ? (D.get('SELECT id, name FROM users WHERE id=?', o.assigned_to) || null) : null,
     items: D.all('SELECT i.*, p.sku FROM ops_items i LEFT JOIN stk_products p ON p.id=i.product_id WHERE i.order_id=? AND i.archived_at IS NULL ORDER BY i.position, i.rowid', o.id),
     costs: D.all('SELECT c.*, u.name AS user FROM ops_costs c LEFT JOIN users u ON u.id=c.created_by WHERE c.order_id=? AND c.archived_at IS NULL ORDER BY c.created_at', o.id),
@@ -133,7 +148,7 @@ function register(on) {
   on('GET', '/operations/setup', ctx => {
     need(ctx, 'operations.view');
     const cid = ctx.company.id;
-    return { today: today(), statuses: STATUS, summary: summary(ctx),
+    return { today: today(), statuses: STATUS, summary: summary(ctx), profile: (D.get('SELECT profile_key FROM company_profiles WHERE company_id=?', cid) || {}).profile_key || null,
       team: D.all("SELECT u.id, u.name FROM memberships m JOIN users u ON u.id=m.user_id WHERE m.company_id=? AND m.status='active' ORDER BY u.name COLLATE NOCASE", cid),
       units: D.all('SELECT id, name FROM units WHERE company_id=? AND archived_at IS NULL ORDER BY is_primary DESC, name', cid),
       accounts: ctx.modules.active.has('finance') && can(ctx, 'operations.close') ? D.all('SELECT id, name FROM fin_accounts WHERE company_id=? AND archived_at IS NULL ORDER BY name', cid) : [],
@@ -300,9 +315,12 @@ function register(on) {
     need(ctx, 'operations.manage');
     const o = getOrder(ctx, P.id); if (!['quote', 'awaiting', 'rejected'].includes(o.status)) fail(409, 'Esta OS não está aguardando aprovação');
     if (!D.get('SELECT 1 FROM ops_items WHERE order_id=? AND archived_at IS NULL', o.id)) fail(400, 'Inclua pelo menos um serviço ou produto no orçamento');
-    const b = await readJson(req), how = V.str(b.how, { name: 'Como o cliente aprovou', required: true, max: 120 }), t = totals(o.id, o.discount_cents).total_cents;
-    D.tx(() => setStatus(ctx, o, 'approved', { approved_at: D.now(), approved_name: how, approved_via: 'internal', approved_total_cents: t, approval_token_hash: null, rejected_at: null, reject_reason: null }, `Aprovação registrada pela equipe (${how})`));
-    LOG(ctx, req, 'approve', o.id); return { ok: true };
+    const b = await readJson(req), how = V.str(b.how, { name: 'Como o cliente aprovou', required: true, max: 120 }); let r;
+    // b.items: aprovação parcial (só os itens marcados); sem lista, o orçamento inteiro
+    D.tx(() => { r = decideItems(o, Array.isArray(b.items) ? b.items : null);
+      setStatus(ctx, o, 'approved', { approved_at: D.now(), approved_name: how, approved_via: 'internal', approved_total_cents: r.total, approval_token_hash: null, rejected_at: null, reject_reason: null },
+        `Aprovação registrada pela equipe (${how})${r.declined ? ` · ${r.approved} item(ns) autorizado(s), ${r.declined} recusado(s)` : ''}`); });
+    LOG(ctx, req, 'approve', o.id, { autorizados: r.approved, recusados: r.declined, valor: r.total }); return { ok: true, ...r };
   });
   on('POST', '/operations/orders/:id/status', async (ctx, req, P) => {
     const o = getOrder(ctx, P.id), b = await readJson(req), to = V.oneOf(b.status, ['in_progress', 'done', 'delivered', 'canceled', 'quote'], 'Situação');
@@ -319,7 +337,7 @@ function register(on) {
         // Se o estoque já tinha baixado (OS concluída), os produtos voltam
         if (o.stock_applied_at && ctx.modules.active.has('stock')) {
           const St = require('./stock');
-          for (const i of D.all('SELECT * FROM ops_items WHERE order_id=? AND product_id IS NOT NULL AND archived_at IS NULL', o.id)) St.move(ctx, { product_id: i.product_id, unit_id: o.unit_id, kind: 'return', qty_m: i.qty_m, ref_type: 'ops_order', ref_id: o.id, note: `Cancelamento OS nº ${o.number}` });
+          for (const i of D.all("SELECT * FROM ops_items WHERE order_id=? AND product_id IS NOT NULL AND archived_at IS NULL AND approval<>'declined'", o.id)) St.move(ctx, { product_id: i.product_id, unit_id: o.unit_id, kind: 'return', qty_m: i.qty_m, ref_type: 'ops_order', ref_id: o.id, note: `Cancelamento OS nº ${o.number}` });
         }
         setStatus(ctx, o, to, { canceled_at: D.now(), cancel_reason: reason, stock_applied_at: null, approval_token_hash: null }, `Cancelada: ${reason}`);
       }
@@ -327,7 +345,8 @@ function register(on) {
         const pending = D.get('SELECT count(*) n FROM ops_checklist WHERE order_id=? AND archived_at IS NULL AND done_at IS NULL', o.id).n;
         if (pending && !b.force) fail(409, `Ainda há ${pending} item${pending > 1 ? 's' : ''} do checklist sem marcar`, { pending_checklist: pending });
         let applied = null;
-        const prods = D.all('SELECT * FROM ops_items WHERE order_id=? AND product_id IS NOT NULL AND archived_at IS NULL', o.id);
+        // só peças de itens autorizados saem do estoque; as de serviços recusados ficam
+        const prods = D.all("SELECT * FROM ops_items WHERE order_id=? AND product_id IS NOT NULL AND archived_at IS NULL AND approval<>'declined'", o.id);
         if (prods.length && ctx.modules.active.has('stock') && !o.stock_applied_at) {
           const St = require('./stock');
           for (const i of prods) St.move(ctx, { product_id: i.product_id, unit_id: o.unit_id, kind: 'out', qty_m: -i.qty_m, unit_value_cents: i.price_cents, ref_type: 'ops_order', ref_id: o.id, note: `OS nº ${o.number}` });
@@ -340,7 +359,7 @@ function register(on) {
         if (b.charge) {
           if (!ctx.modules.active.has('finance')) fail(400, 'Ative o BOUT Finance para gerar a conta a receber');
           if (o.fin_entry_id) fail(409, 'Esta OS já tem lançamento no financeiro');
-          const total = totals(o.id, o.discount_cents).total_cents; if (!total) fail(400, 'A OS está sem valor para cobrar');
+          const total = chargeTotal(o); if (!total) fail(400, 'A OS está sem valor autorizado para cobrar');
           const F = require('./finance'); F.ensureSetup(ctx);
           const due = V.date(b.due_date, 'Vencimento') || today(), paid = !!b.paid;
           let acc = b.account_id && D.get('SELECT id FROM fin_accounts WHERE id=? AND company_id=? AND archived_at IS NULL', b.account_id, cid) ? b.account_id : null;
@@ -380,7 +399,7 @@ function pubView(o) {
   const c = D.get('SELECT name FROM customers WHERE id=?', o.customer_id) || {}, t = totals(o.id, o.discount_cents);
   return { footer: require('./whitelabel').footer(o.company_id), company: br.display_name || o.company, logo: br.logo_data || null, primary, number: o.number, title: o.title, equipment: o.equipment, reported: o.reported, diagnosis: o.diagnosis,
     customer: c.name, status: o.status, status_label: STATUS[o.status], due_date: o.due_date, quote_valid_until: o.quote_valid_until, expired: !!(o.quote_valid_until && o.quote_valid_until < today()),
-    items: D.all('SELECT kind, description, qty_m, price_cents FROM ops_items WHERE order_id=? AND archived_at IS NULL ORDER BY position, rowid', o.id),
+    items: D.all('SELECT id, kind, description, qty_m, price_cents, approval FROM ops_items WHERE order_id=? AND archived_at IS NULL ORDER BY position, rowid', o.id), approved_cents: t.approved_cents,
     photos: D.all("SELECT name, mime, data FROM ops_attachments WHERE order_id=? AND is_public=1 AND archived_at IS NULL AND mime LIKE 'image/%' ORDER BY created_at LIMIT 12", o.id),
     services_cents: t.services_cents, products_cents: t.products_cents, discount_cents: t.discount_cents, total_cents: t.total_cents, approved_at: o.approved_at, rejected_at: o.rejected_at };
 }
@@ -399,9 +418,10 @@ async function publicApi(req, res, p) {
     const name = V.str(b.name, { name: 'Seu nome', required: true, min: 2, max: 120 });
     if (m[2] === '/approve') {
       if (!b.accept) fail(400, 'Confirme que leu e aprova o orçamento');
-      const t = totals(o.id, o.discount_cents).total_cents;
-      D.tx(() => setStatus(ctx, o, 'approved', { approved_at: D.now(), approved_name: name, approved_via: 'link', approved_total_cents: t }, `Cliente aprovou pelo link (${name}, IP ${ip})`));
-      audit.log({ companyId: o.company_id, userId: null, action: 'approve_link', entity: 'ops_order', entityId: o.id, changes: { approved_name: [null, name] }, ip });
+      let r;
+      D.tx(() => { r = decideItems(o, Array.isArray(b.items) ? b.items : null);
+        setStatus(ctx, o, 'approved', { approved_at: D.now(), approved_name: name, approved_via: 'link', approved_total_cents: r.total }, `Cliente aprovou pelo link (${name}, IP ${ip})${r.declined ? ` · ${r.approved} item(ns) autorizado(s), ${r.declined} recusado(s)` : ''}`); });
+      audit.log({ companyId: o.company_id, userId: null, action: 'approve_link', entity: 'ops_order', entityId: o.id, changes: { approved_name: [null, name], autorizados: r.approved, recusados: r.declined }, ip });
     } else {
       const reason = V.str(b.reason, { name: 'Motivo', max: 500 });
       D.tx(() => setStatus(ctx, o, 'rejected', { rejected_at: D.now(), reject_reason: reason }, `Cliente recusou pelo link (${name})${reason ? ': ' + reason : ''}`));
@@ -421,4 +441,4 @@ function dashboardData(ctx) {
   return { ...s, next };
 }
 
-module.exports = { register, publicApi, listRows, report, summary, dashboardData, totals, STATUS, today };
+module.exports = { register, publicApi, listRows, report, summary, dashboardData, totals, STATUS, today, event, getOrder, chargeTotal };

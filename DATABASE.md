@@ -446,3 +446,10 @@ Usa as mesmas tabelas: `cm_channels` (`ext_user_id` = selling_partner_id), `cm_o
 
 ## Aula em vídeo por área (v0.57.0, migration 060)
 - `aca_area_videos`: `area` (rota do app, ex.: saude, financeiro) → `video_id` (vídeo da BOUT em `aca_videos`), título, duração, quem atualizou.
+
+## Perfil Mecânico automotivo (v0.58.0, migration 061)
+- `ops_vehicles`: veículo do cliente; placa única por empresa, modelo, ano, cor, última quilometragem.
+- `ops_orders` + `vehicle_id`, `km` (quilometragem na entrada).
+- `ops_items` + `approval` (pending/approved/declined), `decided_at`, `executed_at`, `executed_by`, `technician_id`, `hours_m` (horas × 1000).
+- `ops_inspection_lines`: item da vistoria (área, constatação, gravidade ok/attention/urgent); `client_ref` único por OS torna a confirmação idempotente.
+- `ops_inspection_photos`: foto registrada com a linha; `status` pending → uploaded quando o arquivo chega (`attachment_id` em `ops_attachments`).

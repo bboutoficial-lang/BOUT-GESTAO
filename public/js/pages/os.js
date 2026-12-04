@@ -82,10 +82,17 @@ export async function openOrder(app, id, onChange) {
     if (M && ['rejected', 'canceled'].includes(o.status)) actions.push(`<button class="btn secondary sm" data-a="reopen">${icon('rotate-ccw')}Reabrir como orçamento</button>`);
     if (S.can.close && ['delivered', 'canceled'].includes(o.status) && !o.archived_at) actions.push(`<button class="btn secondary sm" data-a="archive">${icon('archive')}Arquivar</button>`);
     actions.push(`<button class="btn secondary sm" data-a="print">${icon('file-text')}Imprimir</button>`);
-    const itemRows = o.items.map(i => `<tr><td>${badge(i.kind === 'service' ? 'Serviço' : 'Produto', i.kind === 'service' ? 'accent' : 'neutral')} ${esc(i.description)}${i.sku ? `<div class="hint">${esc(i.sku)}</div>` : ''}</td><td class="r num">${fq(i.qty_m)}</td><td class="r num">${brl(i.price_cents)}</td><td class="r num">${brl(Math.round(i.qty_m * i.price_cents / 1000))}</td>
+    const exec = M && ['approved', 'in_progress'].includes(o.status), team = new Map(S.team.map(u => [u.id, u.name]));
+    const apTag = i => (i.approval === 'approved' ? ' ' + badge('Autorizado', 'success') : i.approval === 'declined' ? ' ' + badge('Não autorizado', 'muted') : '');
+    const exTag = i => (i.executed_at ? `<div class="hint">Executado${i.technician_id && team.get(i.technician_id) ? ' por ' + esc(team.get(i.technician_id)) : ''}${i.hours_m ? ` · ${(i.hours_m / 1000).toLocaleString('pt-BR')} h` : ''} · ${fmtDateTime(i.executed_at)}</div>` : '');
+    const itemRows = o.items.map(i => `<tr><td>${badge(i.kind === 'service' ? 'Serviço' : 'Produto', i.kind === 'service' ? 'accent' : 'neutral')} ${esc(i.description)}${apTag(i)}${i.sku ? `<div class="hint">${esc(i.sku)}</div>` : ''}${exTag(i)}
+        ${exec && i.approval === 'approved' ? `<div style="margin-top:6px">${i.executed_at ? `<button class="btn secondary sm" data-ux="${i.id}">Desfazer execução</button>` : `<button class="btn primary sm" data-x="${i.id}">${icon('wrench')}Executar</button>`}</div>` : ''}</td><td class="r num">${fq(i.qty_m)}</td><td class="r num">${brl(i.price_cents)}</td><td class="r num">${brl(Math.round(i.qty_m * i.price_cents / 1000))}</td>
       ${M && editable ? `<td class="r" style="white-space:nowrap"><button class="icon-btn" data-ei="${i.id}" aria-label="Alterar">${icon('edit')}</button><button class="icon-btn" data-ri="${i.id}" aria-label="Retirar">${icon('trash')}</button></td>` : ''}</tr>`).join('');
+    let insp = null; if (o.vehicle_id) { try { insp = await get(`/workshop/orders/${id}/inspection`); } catch (_) { insp = null; } }
+    const V = o.vehicle;
     body.innerHTML = `<div class="stack">
       <div class="row" style="flex-wrap:wrap;gap:8px;align-items:center">${stBadge(o)}<span class="hint">${esc(o.customer.name || '')}${o.customer.phone ? ' · ' + esc(o.customer.phone) : ''}</span></div>
+      ${V ? `<div class="row" style="flex-wrap:wrap;gap:8px;align-items:center">${badge(V.plate, 'accent')}<span class="hint">${esc([V.model, V.year, V.color].filter(Boolean).join(' · '))}${o.km !== null && o.km !== undefined ? ` · ${o.km.toLocaleString('pt-BR')} km na entrada` : ''}</span></div>` : ''}
       ${o.status === 'awaiting' ? `<div class="callout">${icon('info')}<div>Orçamento enviado em ${fmtDateTime(o.approval_sent_at)}. O cliente responde pelo link; se aprovar por telefone, use "Registrar aprovação".</div></div>` : ''}
       ${o.approved_at ? `<div class="callout">${icon('badge-check')}<div>Aprovado em ${fmtDateTime(o.approved_at)} ${o.approved_via === 'link' ? `pelo cliente no link (${esc(o.approved_name)})` : `pela equipe (${esc(o.approved_name)})`} · ${brl(o.approved_total_cents)}</div></div>` : ''}
       ${o.status === 'rejected' ? `<div class="callout">${icon('alert-triangle')}<div>Recusado pelo cliente${o.reject_reason ? ': ' + esc(o.reject_reason) : ''}. Ajuste o orçamento e envie de novo.</div></div>` : ''}
@@ -105,6 +112,7 @@ export async function openOrder(app, id, onChange) {
           <label class="field full"><span>Observações internas (o cliente não vê)</span><textarea class="textarea" name="internal_notes" maxlength="4000" ${M && open ? '' : 'disabled'}>${esc(o.internal_notes)}</textarea></label>
           ${M && open ? `<div class="full"><button type="button" class="btn secondary sm" id="oSave">Salvar dados</button></div>` : ''}
         </form></section>
+      ${insp ? inspectionHtml(insp, M && open) : ''}
       <section class="card"><div class="card-h"><h3>Orçamento</h3></div>
         ${o.items.length ? `<div class="table-wrap"><table class="t"><thead><tr><th>Item</th><th class="r">Qtd.</th><th class="r">Unitário</th><th class="r">Total</th>${M && editable ? '<th></th>' : ''}</tr></thead><tbody>${itemRows}</tbody></table></div>` : '<p class="hint">Nenhum item ainda. Inclua serviços e produtos.</p>'}
         ${M && editable ? `<form id="oI" class="form-grid" style="margin-top:12px" novalidate>
@@ -119,7 +127,8 @@ export async function openOrder(app, id, onChange) {
         <div class="list" style="margin-top:12px">
           <div><span class="t1">Serviços</span><b class="num">${brl(T.services_cents)}</b></div><div><span class="t1">Produtos</span><b class="num">${brl(T.products_cents)}</b></div>
           ${T.discount_cents ? `<div><span class="t1">Desconto</span><b class="num">− ${brl(T.discount_cents)}</b></div>` : ''}
-          <div><span class="t1"><b>Total para o cliente</b></span><b class="num" style="font-size:17px">${brl(T.total_cents)}</b></div>
+          <div><span class="t1"><b>Total orçado</b></span><b class="num" style="font-size:17px">${brl(T.total_cents)}</b></div>
+          ${T.approved_cents !== null && T.approved_cents !== undefined ? `<div><span class="t1"><b>Autorizado pelo cliente</b>${T.declined_cents ? ` <span class="hint">· ${brl(T.declined_cents)} não autorizado</span>` : ''}</span><b class="num" style="font-size:17px">${brl(T.approved_cents)}</b></div>` : ''}
           <div><span class="t1 hint">Custo (itens + custos internos)</span><span class="num hint">${brl(T.cost_cents)}</span></div>
           <div><span class="t1 hint">Margem</span><span class="num ${T.margin_cents < 0 ? 'dn' : 'up'}">${brl(T.margin_cents)}</span></div>
         </div></section>
@@ -146,7 +155,7 @@ export async function openOrder(app, id, onChange) {
           actions: `${r.whatsapp ? `<a class="btn secondary" href="${esc(r.whatsapp)}" target="_blank" rel="noopener">Enviar no WhatsApp</a>` : ''}<button class="btn primary" data-cp>${icon('copy')}Copiar link</button>` });
         $('[data-cp]', m.el).onclick = async () => { try { await navigator.clipboard.writeText(r.link); toast('Link copiado'); } catch (_) { toast('Selecione e copie o link', { tone: 'error' }); } };
       }
-      if (a === 'approve') { const how = await ask('Registrar aprovação', 'Como o cliente aprovou? (ex.: por telefone com Carla)'); if (how) act(() => post(base + '/approve', { how }), 'Aprovação registrada'); }
+      if (a === 'approve') approveModal(o);
       if (a === 'in_progress') act(() => post(base + '/status', { status: 'in_progress' }), 'Serviço iniciado', b);
       if (a === 'done') {
         busy(b, true);
@@ -162,9 +171,30 @@ export async function openOrder(app, id, onChange) {
       if (a === 'archive') { await act(() => post(base + '/archive'), 'OS arquivada', b); d.close(); }
       if (a === 'print') printOrder(o);
     });
+    // Aprovação registrada pela equipe: o cliente pode autorizar só parte do orçamento
+    function approveModal(o) {
+      const line = i => Math.round(i.qty_m * i.price_cents / 1000);
+      const m = modal({ title: 'Registrar aprovação', body: `<form id="apF" class="form-grid" novalidate>
+          <label class="field full"><span>Como o cliente aprovou? *</span><input class="input" name="how" maxlength="120" placeholder="Ex.: por telefone com Carla"></label>
+          ${o.items.length > 1 ? `<div class="field full"><span>Itens autorizados</span><div class="list">${o.items.map(i => `<div><label class="check t1" style="white-space:normal"><input type="checkbox" data-ap="${i.id}" checked> ${esc(i.description)}</label><b class="num">${brl(line(i))}</b></div>`).join('')}</div></div>` : ''}
+          <p class="full" style="margin:0">Valor autorizado: <b class="num" id="apT"></b></p></form>`,
+        actions: `<button class="btn secondary" data-close>Cancelar</button><button class="btn primary" data-ok>Registrar</button>` });
+      const sum = () => { const ids = $$('[data-ap]', m.el).filter(c => c.checked).map(c => c.dataset.ap), g = o.items.filter(i => !$$('[data-ap]', m.el).length || ids.includes(i.id)).reduce((a, i) => a + line(i), 0);
+        $('#apT', m.el).textContent = brl(g ? Math.max(0, g - (o.discount_cents || 0)) : 0); return ids; };
+      sum(); $$('[data-ap]', m.el).forEach(c => c.onchange = sum);
+      $('[data-ok]', m.el).onclick = async e => {
+        const how = $('#apF', m.el).how.value.trim(), ids = sum(), boxes = $$('[data-ap]', m.el).length;
+        if (!how) return toast('Conte como o cliente aprovou', { tone: 'error' });
+        if (boxes && !ids.length) return toast('Marque ao menos um item autorizado', { tone: 'error' });
+        const btn = e.currentTarget; busy(btn, true);
+        try { const r = await post(base + '/approve', { how, ...(boxes ? { items: ids } : {}) }); toast(r.declined ? `Aprovação parcial: ${brl(r.total)}` : 'Aprovação registrada'); m.close(); await refresh(); }
+        catch (x) { toastError(x); } finally { if (btn.isConnected) busy(btn, false); }
+      };
+    }
     function deliver(o) {
+      const due = o.totals.approved_cents !== null && o.totals.approved_cents !== undefined ? o.totals.approved_cents : o.totals.total_cents;
       const m = modal({ title: 'Entregar ao cliente', body: `<form id="dF" class="form-grid" novalidate>
-        ${S.can.finance && !o.fin_entry_id ? `<label class="check full"><input type="checkbox" name="charge" checked> Lançar ${brl(o.totals.total_cents)} no financeiro (conta a receber)</label>
+        ${S.can.finance && !o.fin_entry_id ? `<label class="check full"><input type="checkbox" name="charge" checked> Lançar ${brl(due)} no financeiro (conta a receber)${due !== o.totals.total_cents ? ' · valor autorizado pelo cliente' : ''}</label>
           <label class="field"><span>Vencimento</span><input class="input" type="date" name="due_date" value="${localToday()}"></label>
           <label class="field"><span>Conta</span><select class="select" name="account_id">${opts(S.accounts.map(a => [a.id, a.name]), '')}</select></label>
           <label class="check full"><input type="checkbox" name="paid"> Já recebido</label>` : `<p class="hint full">${o.fin_entry_id ? 'Esta OS já está no financeiro.' : 'Ative o BOUT Finance para lançar a cobrança automaticamente.'}</p>`}
@@ -224,6 +254,19 @@ export async function openOrder(app, id, onChange) {
       catch (x) { toastError(x); } finally { busy(b, false); }
     });
     $$('[data-ata]', body).forEach(b => b.onclick = async () => { if (await confirmDialog({ title: 'Retirar anexo', message: 'O anexo deixa de aparecer na OS. Fica registrado no histórico.', confirm: 'Retirar', tone: 'destructive' })) act(() => post(`${base}/attachments/${b.dataset.ata}/archive`), 'Anexo retirado'); });
+    $$('[data-x]', body).forEach(b => b.onclick = () => {
+      const it = o.items.find(x => x.id === b.dataset.x);
+      const m = modal({ title: 'Executar item', size: 'sm', body: `<form id="xF" class="form-grid" novalidate><p class="full" style="margin:0"><b>${esc(it.description)}</b></p>
+          <label class="field"><span>Horas trabalhadas</span><input class="input num" name="hours" inputmode="decimal" placeholder="Ex.: 1,5"></label>
+          <label class="field"><span>Técnico</span><select class="select" name="tech">${opts([['', 'Eu mesmo'], ...S.team.map(u => [u.id, u.name])], '')}</select></label></form>`,
+        actions: `<button class="btn secondary" data-close>Cancelar</button><button class="btn primary" data-ok>Confirmar execução</button>` });
+      $('[data-ok]', m.el).onclick = () => {
+        const f = $('#xF', m.el), h = f.hours.value.trim().replace(',', '.'); if (h && !(Number(h) >= 0)) return toast('Horas inválidas', { tone: 'error' });
+        m.close(); act(() => post(`/workshop/orders/${id}/items/${it.id}/execute`, { hours: h || null, technician_id: f.tech.value || null }), 'Item executado');
+      };
+    });
+    $$('[data-ux]', body).forEach(b => b.onclick = () => act(() => post(`/workshop/orders/${id}/items/${b.dataset.ux}/execute`, { done: false }), 'Execução desfeita', b));
+    if (insp) bindInspection(body, id, act);
     const af = $('#atF', body);
     if (af) af.onchange = async () => {
       for (const file of af.files) {
@@ -235,6 +278,54 @@ export async function openOrder(app, id, onChange) {
   }
   await load();
 }
+/* ---------- vistoria (perfil Mecânico) ---------- */
+// Cada linha é confirmada uma a uma e gravada no servidor; o rascunho em digitação fica no aparelho.
+// A foto é registrada junto com a linha e enviada em seguida: a que não chegar fica "pendente de envio".
+const SEVT = { ok: 'success', attention: 'warning', urgent: 'destructive' };
+const newRef = () => (crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2, 12));
+const draftKey = id => 'bout-vistoria:' + id;
+function inspectionHtml(I, M) {
+  const lines = I.lines.map(l => `<div class="hc-rec"><div class="row" style="flex-wrap:wrap;gap:8px;align-items:center">${badge(l.severity_label, SEVT[l.severity])}<b>${esc(l.area)}</b><span class="hint">${esc(l.author || '')} · ${fmtDateTime(l.created_at)}</span></div>
+      <div style="white-space:pre-wrap;margin-top:4px">${esc(l.finding)}</div>
+      ${l.photos.map(p => p.status === 'uploaded' ? `<div class="hint">${icon('check')} Foto enviada: ${esc(p.name || 'foto')}</div>`
+        : `<div class="callout" style="margin-top:6px">${icon('alert-triangle')}<div>Foto pendente de envio: ${esc(p.name || 'foto')}${M ? `<div style="margin-top:6px"><label class="btn secondary sm">${icon('upload')}Enviar de novo<input type="file" accept="image/jpeg,image/png,image/webp" capture="environment" data-rp="${esc(p.client_ref)}" hidden></label></div>` : ''}</div></div>`).join('')}</div>`).join('');
+  return `<section class="card"><div class="card-h"><h3>Vistoria</h3>${I.pending_photos ? badge(`${I.pending_photos} foto(s) pendente(s)`, 'warning') : ''}</div>
+    ${lines ? `<div class="stack">${lines}</div>` : '<p class="hint">Nenhum item vistoriado ainda.</p>'}
+    ${M ? `<form id="vsF" class="form-grid" style="margin-top:12px" novalidate>
+      <label class="field"><span>Item vistoriado *</span><input class="input" name="area" maxlength="80" placeholder="Ex.: Pneu dianteiro esquerdo"></label>
+      <label class="field"><span>Gravidade</span><select class="select" name="severity">${opts([['ok', 'Ok'], ['attention', 'Atenção'], ['urgent', 'Urgente']], 'attention')}</select></label>
+      <label class="field full"><span>Constatação *</span><textarea class="textarea" name="finding" maxlength="1000" placeholder="O que foi encontrado"></textarea></label>
+      <label class="field full"><span>Fotos (até 10)</span><input type="file" name="photos" accept="image/jpeg,image/png,image/webp" capture="environment" multiple></label>
+      <div class="full"><button type="button" class="btn primary sm" id="vsOk">${icon('check')}Confirmar item</button> <span class="hint">O texto em digitação fica salvo neste aparelho até confirmar.</span></div>
+    </form>` : ''}</section>`;
+}
+async function sendPhoto(orderId, ref, file) {
+  const { data, mime } = await readFile(file);
+  if (!/^image\/(jpeg|png|webp)$/.test(mime)) throw new Error('Foto inválida (JPG, PNG ou WEBP)');
+  return post(`/workshop/orders/${orderId}/inspection/photos/${encodeURIComponent(ref)}`, { data: `data:${mime};base64,${data}` });
+}
+function bindInspection(body, orderId, act) {
+  const f = $('#vsF', body);
+  if (f) {
+    let dr = {}; try { dr = JSON.parse(localStorage.getItem(draftKey(orderId)) || '{}'); } catch (_) {}
+    ['area', 'finding', 'severity'].forEach(k => { if (dr[k]) f[k].value = dr[k]; });
+    const save = () => { dr = { ...dr, area: f.area.value, finding: f.finding.value, severity: f.severity.value, ref: dr.ref || newRef() }; try { localStorage.setItem(draftKey(orderId), JSON.stringify(dr)); } catch (_) {} };
+    f.area.oninput = f.finding.oninput = f.severity.onchange = save;
+    $('#vsOk', body).onclick = async e => {
+      if (!f.area.value.trim() || !f.finding.value.trim()) return toast('Preencha o item e a constatação', { tone: 'error' });
+      save(); const files = [...f.photos.files].slice(0, 10), photos = files.map(fl => ({ client_ref: newRef(), name: fl.name.slice(0, 160), file: fl }));
+      const btn = e.currentTarget; busy(btn, true);
+      try {
+        await post(`/workshop/orders/${orderId}/inspection/lines`, { client_ref: dr.ref, area: f.area.value, finding: f.finding.value, severity: f.severity.value, photos: photos.map(p => ({ client_ref: p.client_ref, name: p.name })) });
+        try { localStorage.removeItem(draftKey(orderId)); } catch (_) {}
+        let fail = 0; for (const p of photos) { try { await sendPhoto(orderId, p.client_ref, p.file); } catch (_) { fail++; } }
+        await act(async () => {}, fail ? `Item confirmado · ${fail} foto(s) pendente(s) de envio` : 'Item da vistoria confirmado');
+      } catch (x) { toastError(x); } finally { if (btn.isConnected) busy(btn, false); }
+    };
+  }
+  $$('[data-rp]', body).forEach(inp => inp.onchange = () => { const file = inp.files[0]; if (file) act(() => sendPhoto(orderId, inp.dataset.rp, file), 'Foto enviada'); });
+}
+
 // Lê o arquivo em base64; fotos maiores que 1600 px são reduzidas para caber no limite
 function readFile(file) {
   return new Promise((res, rej) => {
@@ -269,11 +360,13 @@ function printOrder(o) {
 export default async function render({ root, query, app, route }) {
   let S; try { S = await setup(true); } catch (e) { root.innerHTML = errorBox(e, false); return; }
   const FILTERS = [['open', 'Em aberto'], ['awaiting', 'Aguardando aprovação'], ['in_progress', 'Em execução'], ['late', 'Atrasadas'], ['done', 'Concluídas'], ['delivered', 'Entregues'], ['canceled', 'Canceladas'], ['all', 'Todas']];
-  const st = { tab: query.get('aba') === 'relatorio' && S.can.close ? 'relatorio' : 'ordens', status: FILTERS.some(f => f[0] === query.get('status')) ? query.get('status') : 'open', q: '', mine: false, page: 1 };
-  root.innerHTML = `<div class="ph"><div><h2>${esc(app.label(route))}</h2><p>Orçamento, aprovação do cliente, execução e entrega com histórico completo.</p></div>
-    <div class="actions">${S.can.manage ? `<button class="btn primary" id="nO">${icon('plus')}Nova OS</button>` : ''}</div></div>
+  const W = S.profile === 'oficina', aba = query.get('aba');
+  const TABS = [...(W ? [['hoje', 'calendar', 'Hoje'], ...(S.can.manage ? [['entrada', 'plus', 'Entrada de veículo']] : [])] : []), ['ordens', 'wrench', 'Ordens de serviço'], ...(S.can.close ? [['relatorio', 'bar-chart', 'Relatório']] : [])];
+  const st = { tab: TABS.some(t => t[0] === aba) ? aba : W && !query.get('status') ? 'hoje' : 'ordens', status: FILTERS.some(f => f[0] === query.get('status')) ? query.get('status') : 'open', q: '', mine: false, page: 1 };
+  root.innerHTML = `<div class="ph"><div><h2>${esc(app.label(route))}</h2><p>${W ? 'Entrada do veículo, vistoria, orçamento aprovado item a item, execução e entrega.' : 'Orçamento, aprovação do cliente, execução e entrega com histórico completo.'}</p></div>
+    <div class="actions">${S.can.manage ? `<button class="btn primary" id="nO">${icon('plus')}${W ? 'Entrada de veículo' : 'Nova OS'}</button>` : ''}</div></div>
     <div class="grid g4" id="osK" style="margin-bottom:16px"></div>
-    ${S.can.close ? `<div class="seg fin-tabs" style="margin-bottom:18px"><button data-tab="ordens">${icon('wrench')}Ordens de serviço</button><button data-tab="relatorio">${icon('bar-chart')}Relatório</button></div>` : ''}
+    ${TABS.length > 1 ? `<div class="seg fin-tabs" style="margin-bottom:18px">${TABS.map(([k, ic, l]) => `<button data-tab="${k}">${icon(ic)}${l}</button>`).join('')}</div>` : ''}
     <div id="osB">${skeleton(6)}</div>`;
   const box = $('#osB', root);
   const kpis = s => { $('#osK', root).innerHTML = [['Orçamentos', s.quote, 'file-text', 'open'], ['Aguardando aprovação', s.awaiting, 'clock', 'awaiting'], ['Em execução', s.in_progress + s.approved, 'wrench', 'in_progress'], ['Atrasadas', s.late, 'alert-triangle', 'late']]
@@ -282,8 +375,9 @@ export default async function render({ root, query, app, route }) {
   kpis(S.summary);
   async function show() {
     $$('[data-tab]', root).forEach(b => b.classList.toggle('on', b.dataset.tab === st.tab));
-    history.replaceState(null, '', `#/${route.path}?${st.tab === 'relatorio' ? 'aba=relatorio' : 'status=' + st.status}`);
-    try { if (st.tab === 'relatorio') await report(); else await orders(); }
+    $('#osK', root).hidden = st.tab === 'hoje' || st.tab === 'entrada';
+    history.replaceState(null, '', `#/${route.path}?${st.tab === 'ordens' ? 'status=' + st.status : 'aba=' + st.tab}`);
+    try { if (st.tab === 'relatorio') await report(); else if (st.tab === 'hoje') await todayPanel(); else if (st.tab === 'entrada') await entry(); else await orders(); }
     catch (e) { box.innerHTML = errorBox(e); const r = $('[data-retry]', box); if (r) r.onclick = show; }
   }
   async function orders() {
@@ -310,9 +404,80 @@ export default async function render({ root, query, app, route }) {
       <section class="card"><div class="card-h"><h3>Por responsável</h3></div>${r.by_assignee.length ? `<div class="list">${r.by_assignee.map(a => `<div><span class="t1">${esc(a.name)}</span><span class="hint">${a.orders} OS</span><b class="num">${brl(a.revenue_cents)}</b></div>`).join('')}</div>` : '<p class="hint">Nenhuma OS entregue no período.</p>'}</section>`;
     $('#rf', box).onchange = e => { st.from = e.target.value; report(); }; $('#rt', box).onchange = e => { st.to = e.target.value; report(); };
   }
-  async function reload() { try { kpis((await setup(true)).summary); } catch (_) {} if (st.tab === 'ordens') orders().catch(() => {}); }
+  /* ----- Mecânico: Painel Hoje ----- */
+  async function todayPanel() {
+    const r = await get('/workshop/today'), I = r.indicator;
+    const card = (o, extra = '') => `<div class="hc-rec click" data-oid="${o.id}" tabindex="0" style="cursor:pointer"><div class="row" style="flex-wrap:wrap;gap:8px;align-items:center">${o.plate ? badge(o.plate, 'accent') : ''}<b>OS nº ${o.number}</b>${badge(o.status_label, TONE[o.status])}${o.pending_photos ? badge(`${o.pending_photos} foto(s) pendente(s)`, 'warning') : ''}</div>
+      <div class="hint">${esc(o.customer)}${o.model ? ' · ' + esc(o.model) : ''}${o.km !== null && o.km !== undefined ? ` · ${o.km.toLocaleString('pt-BR')} km` : ''}${extra}</div></div>`;
+    const sec = (t, rows, emptyMsg, fn) => `<section class="card"><div class="card-h"><h3>${t}</h3><span class="hint">${rows.length}</span></div>${rows.length ? rows.map(fn).join('') : `<p class="hint">${emptyMsg}</p>`}</section>`;
+    box.innerHTML = `<div class="grid g4" style="margin-bottom:16px">
+        <button class="card kpi" id="wkI" style="text-align:left;cursor:pointer"><div class="l">${icon('bar-chart')}Aprovado ÷ orçado (mês)</div><div class="v num">${I.pct === null ? 'sem base no período' : I.pct.toLocaleString('pt-BR') + '%'}</div></button>
+        ${[['No pátio', r.yard.length, 'wrench'], ['Aguardando aprovação', r.approvals.length, 'clock'], ['Prontos para entrega', r.ready.length, 'badge-check']].map(([l, v, ic]) => `<div class="card kpi"><div class="l">${icon(ic)}${l}</div><div class="v num">${v}</div></div>`).join('')}</div>
+      <div class="stack">
+        ${sec('Aguardando aprovação do cliente', r.approvals, 'Nenhum orçamento esperando resposta.', o => card(o, ` · orçado ${brl(o.total_cents)}${o.approval_sent_at ? ' · enviado ' + fmtDateTime(o.approval_sent_at) : ''}`))}
+        ${sec('Prontos para entrega', r.ready, 'Nenhum veículo pronto.', o => card(o, ` · cobrar ${brl(o.approved_cents === null ? o.total_cents : o.approved_cents)}`))}
+        ${sec('Veículos no pátio', r.yard, 'Pátio vazio. Registre a entrada de um veículo.', o => card(o, ' · entrou ' + fmtDateTime(o.created_at)))}
+      </div>`;
+    $$('[data-oid]', box).forEach(el => { const go = () => openOrder(app, el.dataset.oid, reload); el.onclick = go; el.onkeydown = e => { if (e.key === 'Enter') go(); }; });
+    $('#wkI', box).onclick = () => indicatorModal();
+  }
+  // Indicador valor aprovado ÷ valor orçado: período, unidade e as OS que formam o número
+  function indicatorModal() {
+    const t = localToday(); let from = t.slice(0, 8) + '01', to = t, unit = '';
+    const m = modal({ title: 'Valor aprovado ÷ valor orçado', body: `<div class="toolbar"><label class="field"><span>De</span><input class="input" type="date" id="iF" value="${from}"></label><label class="field"><span>Até</span><input class="input" type="date" id="iT" value="${to}"></label>
+        ${S.units.length > 1 ? `<label class="field"><span>Unidade</span><select class="select" id="iU">${opts([['', 'Todas'], ...S.units.map(u => [u.id, u.name])], '')}</select></label>` : ''}</div><div id="iB">${skeleton(3)}</div>`,
+      actions: '<button class="btn secondary" data-close>Fechar</button>' });
+    const B = $('#iB', m.el);
+    const draw = async () => {
+      try {
+        const r = await get(`/workshop/indicator?from=${from}&to=${to}${unit ? '&unit=' + unit : ''}`);
+        B.innerHTML = `<p style="margin:0 0 8px"><b class="num" style="font-size:20px">${r.pct === null ? 'sem base no período' : r.pct.toLocaleString('pt-BR') + '%'}</b></p>
+          <p class="hint" style="margin:0 0 10px">${brl(r.approved_cents)} aprovados de ${brl(r.quoted_cents)} orçados em ${r.orders} orçamento(s) decidido(s) (aprovados no todo ou em parte, ou recusados) entre ${fmtDateFull(r.from)} e ${fmtDateFull(r.to)}.</p>
+          ${r.rows.length ? `<div class="list">${r.rows.map(o => `<div><span class="t1" style="white-space:normal">OS nº ${o.number} · ${esc(o.customer)}${o.equipment ? ' · ' + esc(o.equipment) : ''} <span class="hint">· ${fmtDateFull(o.decided_on)}</span></span><span class="num">${brl(o.approved_cents)} / ${brl(o.quoted_cents)}</span></div>`).join('')}</div>` : '<p class="hint">Nenhum orçamento aprovado ou recusado no período.</p>'}`;
+      } catch (x) { B.innerHTML = errorBox(x, false); }
+    };
+    $('#iF', m.el).onchange = e => { from = e.target.value; draw(); }; $('#iT', m.el).onchange = e => { to = e.target.value; draw(); };
+    const u = $('#iU', m.el); if (u) u.onchange = e => { unit = e.target.value; draw(); };
+    draw();
+  }
+  /* ----- Mecânico: entrada de veículo ----- */
+  async function entry(q = '') {
+    const r = await get('/workshop/vehicles?q=' + encodeURIComponent(q));
+    box.innerHTML = `<div class="stack">
+      <section class="card"><div class="card-h"><h3>Registrar entrada</h3></div>
+        <form id="enF" class="form-grid" novalidate>
+          <label class="field"><span>Placa *</span><input class="input" name="plate" maxlength="8" placeholder="ABC1D23" autocapitalize="characters" style="text-transform:uppercase"></label>
+          <label class="field"><span>Quilometragem</span><input class="input num" name="km" inputmode="numeric" placeholder="Ex.: 85.400"></label>
+          <label class="field"><span>Veículo</span><input class="input" name="model" maxlength="120" placeholder="Ex.: Gol 1.0"></label>
+          <label class="field"><span>Ano</span><input class="input num" name="year" inputmode="numeric" maxlength="4"></label>
+          <label class="field full"><span>Cliente *</span><input class="input" name="customer_name" list="osCl" placeholder="Digite para buscar ou escreva o nome de um cliente novo" autocomplete="off"><datalist id="osCl"></datalist><input type="hidden" name="customer_id"></label>
+          <label class="field" id="enPh" hidden><span>Telefone do cliente novo</span><input class="input" name="phone" inputmode="tel" maxlength="30"></label>
+          <label class="field full"><span>Queixa do cliente *</span><textarea class="textarea" name="complaint" maxlength="4000" placeholder="O que o cliente relatou"></textarea></label>
+          <div class="full"><button type="button" class="btn primary" id="enOk">${icon('plus')}Registrar entrada e abrir OS</button></div>
+        </form></section>
+      <section class="card"><div class="card-h"><h3>Veículos cadastrados</h3></div>
+        <div class="toolbar" style="margin-bottom:8px"><input class="input" type="search" id="vq" placeholder="Placa, modelo ou cliente" value="${esc(q)}"></div>
+        ${r.rows.length ? `<div class="list">${r.rows.map(v => `<div><span class="t1" style="white-space:normal">${badge(v.plate, 'accent')} ${esc(v.model || '')} <span class="hint">· ${esc(v.customer)}${v.last_km !== null ? ` · ${v.last_km.toLocaleString('pt-BR')} km` : ''} · ${v.orders} OS</span></span>
+          ${v.open_order_id ? `<button class="btn secondary sm" data-vo="${v.open_order_id}">Ver OS aberta</button>` : `<button class="btn secondary sm" data-ve="${esc(v.plate)}">Nova entrada</button>`}</div>`).join('')}</div>` : `<p class="hint">${q ? 'Nenhum veículo encontrado.' : 'Nenhum veículo cadastrado ainda.'}</p>`}</section></div>`;
+    const f = $('#enF', box); customerPicker(f, box);
+    const ci = f.customer_name, ph = $('#enPh', box), ci0 = ci.oninput; ci.oninput = () => { ci0(); setTimeout(() => { ph.hidden = !ci.value.trim() || !!f.customer_id.value; }, 260); };
+    let tm; $('#vq', box).oninput = e => { clearTimeout(tm); tm = setTimeout(() => entry(e.target.value.trim()).then(() => { const i = $('#vq', box); i.focus(); i.setSelectionRange(i.value.length, i.value.length); }), 300); };
+    $$('[data-vo]', box).forEach(b => b.onclick = () => openOrder(app, b.dataset.vo, reload));
+    $$('[data-ve]', box).forEach(b => b.onclick = () => { const v = r.rows.find(x => x.plate === b.dataset.ve); f.plate.value = v.plate; f.model.value = v.model || ''; f.year.value = v.year || ''; f.customer_name.value = v.customer; f.customer_id.value = v.customer_id; ph.hidden = true; f.km.focus(); });
+    $('#enOk', box).onclick = async e => {
+      const btn = e.currentTarget, b = { plate: f.plate.value, km: f.km.value, model: f.model.value, year: f.year.value || null, complaint: f.complaint.value,
+        ...(f.customer_id.value ? { customer_id: f.customer_id.value } : f.customer_name.value.trim() ? { new_customer: { name: f.customer_name.value.trim(), phone: f.phone.value } } : {}) };
+      if (!b.plate.trim()) return toast('Informe a placa', { tone: 'error' });
+      if (!b.customer_id && !b.new_customer) return toast('Informe o cliente', { tone: 'error' });
+      if (!b.complaint.trim()) return toast('Descreva a queixa do cliente', { tone: 'error' });
+      const send = async force => { busy(btn, true); try { const x = await post('/workshop/entries', { ...b, force }); toast(`OS nº ${x.number} aberta`); changed(); st.tab = 'hoje'; await show(); openOrder(app, x.id, reload); }
+        catch (x) { if (x.status === 409 && !force && await confirmDialog({ title: 'Quilometragem menor', message: `${x.message}`, confirm: 'Registrar assim mesmo' })) return send(true); toastError(x); } finally { if (btn.isConnected) busy(btn, false); } };
+      send(false);
+    };
+  }
+  async function reload() { try { kpis((await setup(true)).summary); } catch (_) {} if (st.tab === 'ordens') orders().catch(() => {}); if (st.tab === 'hoje') todayPanel().catch(() => {}); }
   $$('[data-tab]', root).forEach(b => b.onclick = () => { st.tab = b.dataset.tab; show(); });
-  const n = $('#nO', root); if (n) n.onclick = () => openNewOrder(app, reload);
+  const n = $('#nO', root); if (n) n.onclick = () => (W ? (st.tab = 'entrada', show()) : openNewOrder(app, reload));
   await show();
   if (query.get('novo') === '1' && S.can.manage) openNewOrder(app, reload);
 }

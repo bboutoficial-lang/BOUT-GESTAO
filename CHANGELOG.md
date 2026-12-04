@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.58.0] · 04/12/2026 · Perfil Mecânico automotivo
+### Adicionado
+- **Perfil Mecânico automotivo** (BOUT Operations, versão 2): a tela inicial é o **Painel Hoje**, com veículos no pátio, orçamentos aguardando o cliente, prontos para entrega e o indicador **valor aprovado ÷ valor orçado** do mês. Ao tocar no indicador, aparecem o período, a unidade e as OS que formam o número. Sem orçamento decidido no período, mostra "sem base no período".
+- **Entrada de veículo**: placa (padrão antigo ou Mercosul), modelo, ano, quilometragem, cliente (já cadastrado ou novo) e queixa abrem a OS. Quilometragem menor que a última registrada pede confirmação. Lista de veículos com busca.
+- **Vistoria**: cada item (o que foi vistoriado, constatação, gravidade ok/atenção/urgente e fotos) é confirmado um a um e fica gravado no servidor. O texto em digitação fica salvo no aparelho até confirmar. A foto que não chegou aparece como "pendente de envio", com botão para enviar de novo.
+- **Aprovação item a item**: o cliente desmarca no link o que não quer fazer agora, e o total autorizado é atualizado na hora. A equipe também registra aprovação parcial. Só os itens autorizados são executados, baixam estoque e são cobrados na entrega.
+- **Execução por item**: o mecânico marca cada item autorizado como executado, com horas e técnico. A OS passa para "em execução" sozinha.
+- Papel Financeiro (caixa) passa a ver as OS e entregar/cobrar.
+### Técnico
+- Migration `061_workshop`: `ops_vehicles`, `ops_inspection_lines`, `ops_inspection_photos`; `ops_orders` + `vehicle_id`, `km`; `ops_items` + `approval`, `decided_at`, `executed_at`, `executed_by`, `technician_id`, `hours_m`. Rotas em `server/workshop.js` (`/workshop/*`). Teste em `tests/workshop.test.js`.
 ## [0.57.0] · 04/12/2026 · Aula em vídeo em cada área
 ### Adicionado
 - **Botão "Aula em vídeo" no topo de cada área** do sistema (Clínica, Barbearia, Pet, Financeiro, Agenda…). A equipe BOUT vê o botão em todas as áreas e envia (ou troca, ou retira) o vídeo ali mesmo, com título e duração; o envio é em partes, com barra de progresso, e continua se a internet cair. Quem abre a área vê o botão destacado e assiste na hora, no computador ou no celular, mesmo sem a BOUT Academy contratada.

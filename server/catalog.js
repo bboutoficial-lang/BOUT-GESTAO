@@ -233,7 +233,7 @@ const ROLE_TEMPLATES = [
   { key: 'sales', name: 'Comercial', description: 'Atende clientes e acompanha negociações.',
     perms: ['dashboard.view', 'my_day.view', 'customers.view', 'customers.manage', 'tasks.view', 'tasks.manage', 'ai.use', 'schedule.view', 'schedule.view_all', 'crm.view', 'crm.manage', 'pdv.sell', 'projects.view', 'projects.manage', 'consulting.view', 'documents.view', 'documents.manage', 'reports.view', 'inbox.view', 'inbox.reply', 'website.view', 'academy.view', 'live.view', 'commerce.view'] },
   { key: 'finance', name: 'Financeiro', description: 'Cuida de contas e recebimentos.',
-    perms: ['dashboard.view', 'my_day.view', 'customers.view', 'tasks.view', 'tasks.manage', 'ai.use', 'finance.view', 'finance.manage', 'people.view', 'people.pay', 'health.view', 'health.finance', 'barber.view', 'barber.finance', 'aesthetics.view', 'aesthetics.finance', 'consulting.view', 'documents.view', 'documents.manage', 'reports.view', 'accounting.view', 'accounting.manage', 'academy.view', 'live.view'] },
+    perms: ['dashboard.view', 'my_day.view', 'customers.view', 'tasks.view', 'tasks.manage', 'ai.use', 'finance.view', 'finance.manage', 'people.view', 'people.pay', 'operations.view', 'operations.close', 'health.view', 'health.finance', 'barber.view', 'barber.finance', 'aesthetics.view', 'aesthetics.finance', 'consulting.view', 'documents.view', 'documents.manage', 'reports.view', 'accounting.view', 'accounting.manage', 'academy.view', 'live.view'] },
   { key: 'reception', name: 'Recepção', description: 'Recebe clientes e organiza atendimentos.',
     perms: ['my_day.view', 'customers.view', 'customers.manage', 'tasks.view', 'schedule.view', 'schedule.view_all', 'schedule.manage', 'pdv.sell', 'operations.view', 'operations.manage', 'pet.view', 'pet.manage', 'restaurant.view', 'restaurant.order', 'restaurant.close', 'health.view', 'health.manage', 'barber.view', 'barber.operate', 'aesthetics.view', 'aesthetics.manage', 'fitness.view', 'documents.view', 'inbox.view', 'inbox.reply', 'academy.view', 'live.view'] },
   { key: 'professional', name: 'Profissional', description: 'Realiza atendimentos e serviços.',
@@ -296,7 +296,8 @@ const PROFILE_SETUP = {
   academia: { labels: { customers: 'Alunos' }, income: ['Mensalidades'] },
   // v1 (perfil Personal trainer): alunos, fichas e execuções no BOUT Personal; abre no painel Hoje
   personal: { labels: { customers: 'Alunos' }, home: 'personal?aba=hoje', home_module: 'fitness', income: ['Aulas e consultoria de treino'] },
-  oficina: { income: ['Mão de obra'] },
+  // v2 (perfil Mecânico automotivo): entrada de veículos, vistoria, autorização por item e execução; abre no painel Hoje das OS
+  oficina: { version: 2, name: 'Mecânico automotivo', home: 'os?aba=hoje', home_module: 'operations', income: ['Mão de obra', 'Peças'] },
   agencia: { income: ['Contratos mensais'] },
   consultoria: { income: ['Honorários'] },
   contabil: { income: ['Honorários'] },
