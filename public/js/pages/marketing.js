@@ -1,5 +1,5 @@
 // BOUT Marketing: calendário editorial (roteiro, legenda, aprovação), campanhas (investimento e resultados reais),
-// planejamento estratégico, relatórios (CPL, CAC, LTV, ROI, ROAS, CTR, conversão) e integrações (ainda não conectadas).
+// planejamento estratégico, métricas do Instagram conectado, relatórios (CPL, CAC, LTV, ROI, ROAS, CTR, conversão) e integrações.
 import { get, post, put } from '../api.js';
 import { $, $$, esc, icon, empty, errorBox, skeleton, drawer, modal, toast, toastError, busy, opts, badge, fmtDateFull, fmtDateTime, localToday, confirmDialog } from '../ui.js';
 
@@ -148,7 +148,7 @@ export async function openCampaign(app, id, onDone) {
 /* ---------- página ---------- */
 export default async function render({ root, query, app, route }) {
   let S; try { S = await setup(true); } catch (e) { root.innerHTML = errorBox(e, false); return; }
-  const TABS = [['calendario', 'Calendário', 'calendar'], ['ideias', 'Ideias com IA', 'sparkles'], ['campanhas', 'Campanhas', 'megaphone'], ['planejamento', 'Planejamento', 'target'], ['relatorios', 'Relatórios', 'bar-chart'], ['integracoes', 'Integrações', 'link']];
+  const TABS = [['calendario', 'Calendário', 'calendar'], ['ideias', 'Ideias com IA', 'sparkles'], ['campanhas', 'Campanhas', 'megaphone'], ['planejamento', 'Planejamento', 'target'], ['instagram', 'Instagram', 'instagram'], ['relatorios', 'Relatórios', 'bar-chart'], ['integracoes', 'Integrações', 'link']];
   const st = { tab: TABS.some(t => t[0] === query.get('aba')) ? query.get('aba') : 'calendario', view: 'board', month: monthStart(localToday()), from: monthStart(localToday()), to: localToday(), ideas: null, based: null, form: { focus: '', channel: '', format: '', count: '3' } };
   root.innerHTML = `<div class="ph"><div><h2>${esc(app.label(route))}</h2><p>Calendário editorial, campanhas, investimento e resultados com números reais.</p></div>
     <div class="actions">${S.can.manage ? `<button class="btn secondary" id="nC">${icon('plus')}Nova campanha</button><button class="btn primary" id="nP">${icon('plus')}Nova publicação</button>` : ''}</div></div>
@@ -157,7 +157,7 @@ export default async function render({ root, query, app, route }) {
   async function show() {
     $$('[data-tab]', root).forEach(b => b.classList.toggle('on', b.dataset.tab === st.tab));
     history.replaceState(null, '', `#/${route.path}?aba=${st.tab}`);
-    try { S = await setup(true); await ({ calendario, ideias, campanhas, planejamento, relatorios, integracoes })[st.tab](); } catch (e) { box.innerHTML = errorBox(e); const r = $('[data-retry]', box); if (r) r.onclick = show; }
+    try { S = await setup(true); await ({ calendario, ideias, campanhas, planejamento, instagram, relatorios, integracoes })[st.tab](); } catch (e) { box.innerHTML = errorBox(e); const r = $('[data-retry]', box); if (r) r.onclick = show; }
   }
   async function calendario() {
     const from = st.month, to = monthEnd(st.month), r = await get(`/marketing/posts?from=${from}&to=${to}`), now = new Date(Date.now() - new Date().getTimezoneOffset() * 6e4).toISOString().slice(0, 16);
@@ -281,9 +281,31 @@ export default async function render({ root, query, app, route }) {
     const ch = () => { const a = $('#f1', box).value, b = $('#f2', box).value; if (a && b) { st.from = a; st.to = b; relatorios(); } };
     $('#f1', box).onchange = ch; $('#f2', box).onchange = ch; $('#pr', box).onclick = () => window.print();
   }
+  async function instagram(refresh) {
+    const r = await get('/marketing/instagram' + (refresh ? '?atualizar=1' : ''));
+    if (!r.connected) {
+      box.innerHTML = empty('instagram', 'Instagram não conectado', 'Conecte a conta Profissional da empresa em Atendimento › Configurar. As métricas do perfil aparecem aqui sozinhas.')
+        + (r.can_connect ? '<div class="row" style="justify-content:center;margin-top:10px"><a class="btn primary" href="#/atendimento?aba=configurar">Conectar Instagram</a></div>' : '');
+      return;
+    }
+    const A = r.account, P = r.posts, I = r.insights || {}, kpi = (l, v, h) => `<div class="card kpi"><div class="l">${l}</div><div class="v num" style="font-size:20px">${v}</div>${h ? `<div class="hint">${h}</div>` : ''}</div>`;
+    const kind = { reels: 'Reels', image: 'Foto', carousel_album: 'Carrossel', video: 'Vídeo' };
+    box.innerHTML = `<div class="toolbar"><b>${icon('instagram')} @${esc(A.username)}</b>${A.name ? `<span class="hint">${esc(A.name)}</span>` : ''}<span class="grow"></span><span class="hint">atualizado ${fmtDateTime(r.fetched_at)}</span><button class="btn secondary sm" id="igR">Atualizar</button></div>
+      <div class="grid g4" style="margin-bottom:14px">${kpi('Seguidores', num(A.followers))}${kpi('Seguindo', num(A.follows))}${kpi('Publicações', num(A.media_count))}${kpi('Engajamento médio', pct(P.engagement_pct), P.sample ? `curtidas e comentários por post ÷ seguidores · últimos ${P.sample} posts` : 'sem posts com curtidas visíveis')}</div>
+      <section class="card" style="margin-bottom:14px"><div class="card-h"><h3>Últimos ${r.period_days} dias</h3></div>
+        ${r.insights ? `<div class="grid g4">${kpi('Alcance', num(I.reach), 'contas que viram o conteúdo')}${kpi('Contas com engajamento', num(I.accounts_engaged))}${kpi('Interações', num(I.total_interactions), 'curtidas, comentários, salvos e envios')}${kpi('Visitas ao perfil', num(I.profile_views))}</div>${I.website_clicks !== undefined ? `<p class="hint" style="margin:8px 0 0">Cliques no link do perfil: ${num(I.website_clicks)}</p>` : ''}`
+          : `<div class="callout">${esc(r.insights_error)}</div>`}</section>
+      <section class="card"><div class="card-h"><h3>Últimas publicações</h3><span class="hint">${num(P.likes)} curtidas · ${num(P.comments)} comentários</span></div>
+        ${r.media.length ? `<div class="table-wrap"><table class="t"><thead><tr><th>Publicação</th><th class="hm">Tipo</th><th>Curtidas</th><th>Comentários</th></tr></thead><tbody>${r.media.map(m => `<tr><td>${m.permalink ? `<a href="${esc(m.permalink)}" target="_blank" rel="noopener">${esc(m.caption || 'sem legenda')}</a>` : esc(m.caption || 'sem legenda')}<div class="hint">${m.timestamp ? fmtDateTime(m.timestamp) : ''}</div></td><td class="hm">${esc(kind[m.type] || m.type)}</td><td class="num">${num(m.likes)}</td><td class="num">${num(m.comments)}</td></tr>`).join('')}</tbody></table></div>`
+          : empty('instagram', 'Nenhuma publicação', 'Quando a conta publicar, os números aparecem aqui.')}</section>
+      <p class="hint" style="margin-top:10px">Números lidos da Meta para a conta conectada no Atendimento. Sem dado da Meta, o indicador fica vazio.</p>`;
+    $('#igR', box).onclick = async ev => { busy(ev.currentTarget, true); try { await instagram(true); } catch (x) { toastError(x); busy(ev.currentTarget, false); } };
+  }
   async function integracoes() {
-    box.innerHTML = `<div class="callout" style="margin-bottom:14px">As integrações automáticas ainda não estão conectadas. Até lá, investimento e resultados são lançados nas campanhas com a fonte do número (ex.: relatório do Gerenciador de Anúncios), e leads e vendas do CRM entram sozinhos quando o negócio tem a campanha.</div>
-      <div class="grid g2">${S.integrations.map(([n, d]) => `<div class="card"><div class="row" style="justify-content:space-between"><b>${esc(n)}</b>${badge('Não conectado', 'neutral')}</div><p class="hint" style="margin:6px 0 0">${esc(d)}</p></div>`).join('')}</div>`;
+    const ig = S.instagram || {};
+    box.innerHTML = `<div class="callout" style="margin-bottom:14px">As plataformas de anúncios ainda não estão conectadas. Até lá, investimento e resultados são lançados nas campanhas com a fonte do número (ex.: relatório do Gerenciador de Anúncios), e leads e vendas do CRM entram sozinhos quando o negócio tem a campanha.</div>
+      <div class="grid g2"><div class="card"><div class="row" style="justify-content:space-between"><b>Instagram (perfil)</b>${ig.connected ? badge('Conectado · ' + ig.account, 'success') : badge('Não conectado', 'neutral')}</div><p class="hint" style="margin:6px 0 0">Seguidores, publicações, alcance e engajamento na aba Instagram. A conexão é feita em Atendimento › Configurar.</p></div>
+      ${S.integrations.map(([n, d]) => `<div class="card"><div class="row" style="justify-content:space-between"><b>${esc(n)}</b>${badge('Não conectado', 'neutral')}</div><p class="hint" style="margin:6px 0 0">${esc(d)}</p></div>`).join('')}</div>`;
   }
   $$('[data-tab]', root).forEach(b => b.onclick = () => { st.tab = b.dataset.tab; show(); });
   const nP = $('#nP', root); if (nP) nP.onclick = () => openPost(app, null, show);

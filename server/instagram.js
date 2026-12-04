@@ -9,7 +9,7 @@
 const crypto = require('crypto');
 const D = require('./db');
 const { fail, readBody, ipOf, rateLimit, send, HttpError } = require('./http');
-const { need, companyModules } = require('./access');
+const { need, can, companyModules } = require('./access');
 const audit = require('./audit');
 const IB = () => require('./inbox').internals;
 
@@ -226,12 +226,50 @@ async function publicApi(req, res, p) {
   return send(res, 404, { erro: 'Não encontrado' });
 }
 
+/* ---------- métricas do perfil (BOUT Marketing) ---------- */
+// Números lidos da API da Meta com o token do canal conectado no Atendimento. Perfil e publicações usam a permissão
+// básica; alcance, visitas e interações dos últimos 30 dias precisam da permissão de estatísticas: sem ela, ficam
+// vazios com o motivo. Nada é estimado. Guardado 10 minutos por canal para não gastar o limite de chamadas da Meta.
+const METRICS_TTL = 10 * 6e4, mcache = new Map();
+const INSIGHTS = ['reach', 'accounts_engaged', 'total_interactions', 'profile_views', 'website_clicks'];
+const igChannel = cid => D.get("SELECT * FROM ibx_channels WHERE company_id=? AND kind='instagram' AND archived_at IS NULL AND status='active' ORDER BY updated_at DESC", cid);
+async function metrics(ch) {
+  const token = tokenOf(ch), id = encodeURIComponent(ch.phone_number_id);
+  const p = await api(`/${id}?fields=id,username,name,biography,website,followers_count,follows_count,media_count`, token);
+  const media = ((await api(`/${id}/media?fields=id,caption,media_type,media_product_type,permalink,timestamp,like_count,comments_count&limit=12`, token)).data || []).map(m => ({
+    id: String(m.id), type: m.media_product_type === 'REELS' ? 'reels' : String(m.media_type || '').toLowerCase(), caption: String(m.caption || '').slice(0, 140), permalink: /^https:\/\/(www\.)?instagram\.com\//.test(m.permalink || '') ? m.permalink : null,
+    timestamp: m.timestamp || null, likes: Number.isInteger(m.like_count) ? m.like_count : null, comments: Number.isInteger(m.comments_count) ? m.comments_count : null }));
+  const counted = media.filter(m => m.likes !== null && m.comments !== null);
+  const avg = counted.length ? counted.reduce((a, m) => a + m.likes + m.comments, 0) / counted.length : null;
+  const engagement = avg !== null && p.followers_count ? Math.round(avg / p.followers_count * 10000) / 100 : null;
+  const until = Math.floor(Date.now() / 1000), since = until - 30 * 86400;
+  let insights = null, insights_error = null;
+  try {
+    const r = await api(`/${id}/insights?metric=${INSIGHTS.join(',')}&period=day&metric_type=total_value&since=${since}&until=${until}`, token);
+    insights = Object.fromEntries((r.data || []).filter(x => INSIGHTS.includes(x.name)).map(x => [x.name, Number.isFinite(Number(x.total_value && x.total_value.value)) ? Number(x.total_value.value) : null]));
+  } catch (e) { insights_error = 'A Meta não liberou as estatísticas desta conta (alcance, visitas e interações). Conecte o Instagram de novo em Atendimento › Configurar e aceite a permissão de estatísticas.'; }
+  return { connected: true, account: { id: String(p.id || ch.phone_number_id), username: p.username || String(ch.display_phone || '').replace(/^@/, ''), name: p.name || null, biography: p.biography || null, website: p.website || null,
+    followers: p.followers_count ?? null, follows: p.follows_count ?? null, media_count: p.media_count ?? null },
+    posts: { sample: counted.length, avg_interactions: avg === null ? null : Math.round(avg * 10) / 10, engagement_pct: engagement, likes: counted.reduce((a, m) => a + m.likes, 0), comments: counted.reduce((a, m) => a + m.comments, 0) },
+    media, insights, insights_error, period_days: 30, fetched_at: new Date().toISOString() };
+}
+
 /* ---------- rotas do app ---------- */
 function register(on) {
   on('POST', '/inbox/instagram/connect', ctx => { need(ctx, 'inbox.manage'); return { url: connectUrl(ctx) }; });
+  on('GET', '/marketing/instagram', async (ctx, req) => {
+    need(ctx, 'marketing.view');
+    const ch = igChannel(ctx.company.id);
+    if (!ch) return { connected: false, can_connect: can(ctx, 'inbox.manage') };
+    const refresh = new URL(req.url, 'http://x').searchParams.get('atualizar') === '1', hit = mcache.get(ch.id);
+    if (hit && !refresh && Date.now() - hit.at < METRICS_TTL && hit.token === ch.updated_at) return { ...hit.data, cached: true };
+    const data = await metrics(ch);
+    mcache.set(ch.id, { at: Date.now(), token: ch.updated_at, data });
+    return { ...data, cached: false };
+  });
 }
 // Conferência do canal (botão "Testar"): lê o perfil com o token salvo
 async function check(ch) { const me = await profile(ch.phone_number_id, tokenOf(ch)); return '@' + (me.username || String(ch.display_phone || '').replace(/^@/, '')); }
 
 const status = () => ({ configured: cfg.configured(), webhook: cfg.webhook(), redirect: cfg.redirect() });
-module.exports = { register, publicApi, sendText, sendOptions, refreshAll, check, status, api, tokenOf, cfg, internals: { bodyOf, parts, receive } };
+module.exports = { register, publicApi, sendText, sendOptions, refreshAll, check, status, api, tokenOf, cfg, igChannel, internals: { bodyOf, parts, receive } };

@@ -29,7 +29,16 @@ async function ig(req, r) {
   if (u.pathname === '/v21.0/me/assigned_instagram_accounts') return json({ data: [{ id: IG_ID, username: 'studio.ig' }] });
   if (u.pathname === `/v21.0/${IG_ID}/subscribed_apps` && req.method === 'POST') { G.subs++; return json({ success: true }); }
   if (u.pathname === `/v21.0/${IG_ID}/messages` && req.method === 'POST') { const m = JSON.parse(b); G.sent.push(m); return json({ recipient_id: m.recipient.id, message_id: 'igmid.OUT' + (G.n = (G.n || 0) + 1) }); }
-  if (u.pathname === `/v21.0/${IG_ID}`) return json({ id: IG_ID, username: 'studio.ig', followers_count: 1200, media_count: 34 });
+  if (u.pathname === `/v21.0/${IG_ID}/media`) { G.media = (G.media || 0) + 1; return json({ data: [
+    { id: '901', caption: 'Antes e depois', media_type: 'IMAGE', media_product_type: 'FEED', permalink: 'https://www.instagram.com/p/AAA/', timestamp: '2026-12-01T12:00:00+0000', like_count: 50, comments_count: 10 },
+    { id: '902', caption: 'Bastidores', media_type: 'VIDEO', media_product_type: 'REELS', permalink: 'javascript:alert(1)', timestamp: '2026-11-28T12:00:00+0000', like_count: 26, comments_count: 4 },
+    { id: '903', media_type: 'IMAGE', media_product_type: 'FEED', timestamp: '2026-11-20T12:00:00+0000', comments_count: 2 }] }); }
+  if (u.pathname === `/v21.0/${IG_ID}/insights`) {
+    if (G.noInsights) return json({ error: { message: '(#10) Application does not have permission for this action', code: 10 } }, 403);
+    assert.equal(u.searchParams.get('metric_type'), 'total_value');
+    return json({ data: u.searchParams.get('metric').split(',').map((name, i) => ({ name, period: 'day', total_value: { value: 1000 * (i + 1) } })) });
+  }
+  if (u.pathname === `/v21.0/${IG_ID}`) return json({ id: IG_ID, username: 'studio.ig', name: 'Studio IG', followers_count: 1200, follows_count: 150, media_count: 34 });
   if (/^\/v21\.0\/\d+$/.test(u.pathname)) return json({ name: 'Ana Souza', username: 'ana.souza' });
   json({ error: { message: 'not found' } }, 404);
 }async function anthropic(req, r) {
@@ -174,4 +183,29 @@ test('funcionário IA responde no Direct com respostas rápidas e para quando al
 test('modelos, lembretes e resumo do dia seguem só pelo WhatsApp', async () => {
   const r = await own.get('/agent');
   assert.equal(r.data.channel, null, 'modelos, lembretes e resumo do dia seguem só pelo WhatsApp');
+});
+
+test('métricas do perfil no Marketing: números da Meta, estatísticas opcionais, cache e isolamento', async () => {
+  assert.equal((await own.get('/marketing/instagram')).status, 403, 'sem o BOUT Marketing ativo');
+  assert.equal((await own.post('/modules/marketing/toggle', { enabled: true, withDependencies: true })).status, 200);
+  assert.equal((await other.post('/modules/marketing/toggle', { enabled: true, withDependencies: true })).status, 200);
+  assert.deepEqual((await other.get('/marketing/instagram')).data, { connected: false, can_connect: true }, 'outra empresa não vê o Instagram desta');
+  const r = (await own.get('/marketing/instagram')).data;
+  assert.equal(r.connected, true); assert.equal(r.cached, false);
+  assert.equal(r.account.username, 'studio.ig'); assert.equal(r.account.followers, 1200); assert.equal(r.account.follows, 150); assert.equal(r.account.media_count, 34);
+  // engajamento só com posts que mostram curtidas: (60 + 30) / 2 = 45 por post ÷ 1.200 seguidores = 3,75%
+  assert.equal(r.posts.sample, 2); assert.equal(r.posts.avg_interactions, 45); assert.equal(r.posts.engagement_pct, 3.75);
+  assert.equal(r.media.length, 3); assert.equal(r.media[1].type, 'reels'); assert.equal(r.media[1].permalink, null, 'link fora do Instagram é descartado');
+  assert.equal(r.media[2].likes, null, 'curtidas ocultas ficam vazias, não zero');
+  assert.deepEqual(r.insights, { reach: 1000, accounts_engaged: 2000, total_interactions: 3000, profile_views: 4000, website_clicks: 5000 });
+  assert.equal(r.insights_error, null);
+  const n = G.media;
+  assert.equal((await own.get('/marketing/instagram')).data.cached, true); assert.equal(G.media, n, 'segunda leitura vem do cache');
+  // sem a permissão de estatísticas: perfil e posts continuam, alcance fica vazio com o motivo
+  G.noInsights = true;
+  const s = (await own.get('/marketing/instagram?atualizar=1')).data;
+  assert.equal(G.media, n + 1); assert.equal(s.insights, null); assert.match(s.insights_error, /estatísticas/); assert.equal(s.account.followers, 1200);
+  G.noInsights = false;
+  const st = (await own.get('/marketing/setup')).data.instagram;
+  assert.equal(st.connected, true); assert.equal(st.account, '@studio.ig');
 });

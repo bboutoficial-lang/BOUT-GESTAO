@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.65.0] · 04/12/2026 · Métricas do Instagram no Marketing
+### Adicionado
+- **BOUT Marketing › Instagram**: nova aba com os números reais da conta conectada no Atendimento.
+  - Seguidores, seguindo, publicações e engajamento médio (curtidas e comentários por post ÷ seguidores, nos últimos 12 posts).
+  - Últimos 30 dias: alcance, contas com engajamento, interações, visitas ao perfil e cliques no link. Precisa da permissão de estatísticas da Meta; sem ela, aparece o motivo e o que fazer.
+  - Últimas publicações com tipo, data, curtidas, comentários e link para o post.
+  - Botão Atualizar; os números ficam guardados 10 minutos para não gastar o limite da Meta.
+- **Integrações** mostram o Instagram como conectado quando a conta está ligada no Atendimento.
+### Técnico
+- Rota `GET /marketing/instagram` (permissão marketing.view). Curtidas ocultas ficam vazias, não zero; links que não são do Instagram são descartados. Testes: 301.
 ## [0.64.1] · 04/12/2026 · Diagnóstico do Direct do Instagram
 ### Técnico
 - O webhook do Instagram registra no painel do servidor o que a Meta entregou (conta, quantidade de eventos, assinatura inválida), sem o conteúdo das mensagens.

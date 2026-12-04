@@ -2,7 +2,8 @@
 // BOUT Marketing: planejamento estratégico, campanhas, investimento lançado pela empresa (opcionalmente no Finance),
 // resultados informados com a fonte, atribuição de negócios do CRM, calendário editorial com roteiro e aprovação,
 // e indicadores CPL, CAC, LTV, ROI, ROAS, CTR e conversão. Nenhuma métrica é inventada: sem dado registrado, o
-// indicador fica vazio. Integrações com redes sociais e plataformas de anúncios ainda não estão conectadas.
+// indicador fica vazio. O Instagram conectado no Atendimento mostra as métricas do perfil (rota em instagram.js);
+// as plataformas de anúncios ainda não estão conectadas.
 const D = require('./db');
 const { fail, readJson, ipOf, V } = require('./http');
 const { can, need } = require('./access');
@@ -20,7 +21,7 @@ const CSTATUS = { planned: 'Planejada', active: 'Ativa', paused: 'Pausada', fini
 const FORMATS = { post: 'Post', carousel: 'Carrossel', reels: 'Reels', story: 'Story', video: 'Vídeo', article: 'Artigo', email: 'E-mail', ad: 'Anúncio', other: 'Outro' };
 const PSTATUS = { idea: 'Ideia', draft: 'Roteiro', review: 'Em aprovação', approved: 'Aprovado', scheduled: 'Agendado', published: 'Publicado', canceled: 'Cancelado' };
 const PNEXT = { idea: ['draft', 'canceled'], draft: ['review', 'idea', 'canceled'], review: ['approved', 'draft'], approved: ['scheduled', 'published', 'draft'], scheduled: ['published', 'approved'], published: [], canceled: ['idea'] };
-const INTEGRATIONS = [['Meta (Instagram e Facebook)', 'Publicações e métricas de anúncios'], ['Google Ads', 'Investimento, cliques e conversões'], ['TikTok Ads', 'Investimento e resultados'], ['LinkedIn', 'Publicações da página']];
+const INTEGRATIONS = [['Meta Ads (Instagram e Facebook)', 'Investimento e resultados dos anúncios'],['Google Ads', 'Investimento, cliques e conversões'], ['TikTok Ads', 'Investimento e resultados'], ['LinkedIn', 'Publicações da página']];
 
 const campaign = (ctx, id) => { const c = D.get('SELECT * FROM mkt_campaigns WHERE id=? AND company_id=?', id, ctx.company.id); if (!c) fail(404, 'Campanha não encontrada'); return c; };
 const post = (ctx, id) => { const p = D.get('SELECT * FROM mkt_posts WHERE id=? AND company_id=?', id, ctx.company.id); if (!p) fail(404, 'Publicação não encontrada'); return p; };
@@ -80,7 +81,8 @@ function register(on) {
       users: D.all("SELECT u.id, u.name FROM memberships m JOIN users u ON u.id=m.user_id WHERE m.company_id=? AND m.status='active' ORDER BY u.name COLLATE NOCASE", cid),
       accounts: ctx.modules.active.has('finance') ? D.all('SELECT id, name FROM fin_accounts WHERE company_id=? AND archived_at IS NULL ORDER BY name', cid) : [],
       can: { manage: can(ctx, 'marketing.manage'), approve: can(ctx, 'marketing.approve'), spend: can(ctx, 'marketing.spend'), finance: ctx.modules.active.has('finance'), crm: ctx.modules.active.has('crm') },
-      ai: (() => { const ai = require('./ai'); return ai.configured() ? { ready: true, left: ai.credits(cid).left } : { ready: false, left: 0 }; })() };
+      ai: (() => { const ai = require('./ai'); return ai.configured() ? { ready: true, left: ai.credits(cid).left } : { ready: false, left: 0 }; })(),
+      instagram: (() => { const ch = require('./instagram').igChannel(cid); return ch ? { connected: true, account: ch.display_phone } : { connected: false }; })() };
   });
 
   /* ----- planejamento estratégico ----- */
