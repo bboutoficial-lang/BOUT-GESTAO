@@ -54,7 +54,7 @@ export default async function render({ box, app }) {
     draft.isNew = true; draft.custom = true; draft.themeId = '__new'; draft.name = 'Tema personalizado';
   }
   function setColor(k, v) {
-    if (!isHex(v)) return;
+    if (!isHex(v) || draft[editMode][k] === v.toUpperCase()) return;
     ensureEditable();
     draft[editMode][k] = v.toUpperCase();
     drawThemes(); drawPreview();
@@ -114,14 +114,21 @@ export default async function render({ box, app }) {
   };
   const full = () => { drawLogos(); redraw(); };
 
+  // Cor: o seletor avisa enquanto arrasta ("input") em alguns navegadores e só ao fechar ("change") em outros
+  // (janela de cores do Windows, iPhone/Safari). Os dois avisos aplicam a cor; repetir a mesma cor não muda nada.
+  const onColor = e => {
+    const t = e.target;
+    if (t.dataset.c) setColor(t.dataset.c, t.value.toUpperCase());
+    if (t.dataset.hex) { let v = t.value.trim(); if (!v.startsWith('#')) v = '#' + v; if (isHex(v)) setColor(t.dataset.hex, v.toUpperCase()); }
+    if (t.dataset.rgb) { const m = t.value.match(/^\s*(\d{1,3})\s*[, ]\s*(\d{1,3})\s*[, ]\s*(\d{1,3})\s*$/); if (m && m.slice(1).every(x => +x <= 255)) setColor(t.dataset.rgb, rgbToHex(+m[1], +m[2], +m[3])); }
+  };
   box.addEventListener('input', e => {
     const t = e.target;
-    if (t.dataset.c) setColor(t.dataset.c, t.value);
-    if (t.dataset.hex) { let v = t.value.trim(); if (!v.startsWith('#')) v = '#' + v; if (isHex(v)) setColor(t.dataset.hex, v); }
-    if (t.dataset.rgb) { const m = t.value.match(/^\s*(\d{1,3})\s*[, ]\s*(\d{1,3})\s*[, ]\s*(\d{1,3})\s*$/); if (m && m.slice(1).every(x => +x <= 255)) setColor(t.dataset.rgb, rgbToHex(+m[1], +m[2], +m[3])); }
+    onColor(e);
     if (t.id === 'dn') { draft.displayName = t.value; drawPreview(); }
     if (t.id === 'tn') { draft.name = t.value; drawThemes(); drawPreview(); }
   });
+  box.addEventListener('change', onColor);
   box.addEventListener('click', async e => {
     const th = e.target.closest('[data-th]');
     if (th) {

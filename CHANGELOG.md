@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.46.1] · 03/12/2026 · Cor escolhida no seletor passa a valer
+### Corrigido
+- **Configurações › Aparência e identidade › Cores**: a cor escolhida no seletor não mudava em alguns navegadores (janela de cores do Windows, iPhone/Safari), que só avisam a cor quando o seletor fecha. Agora a cor vale tanto enquanto arrasta quanto ao fechar o seletor, e também ao sair dos campos HEX e RGB; a prévia e o contraste atualizam na hora.
 ## [0.46.0] · 03/12/2026 · Base modular: perfis profissionais
 ### Adicionado
 - **Perfis profissionais com versão e estado**: cada profissão/segmento é um perfil (versão 1) que monta o menu (módulos e nomes, ex.: "Pacientes" na clínica, "Tutores" no petshop, "Alunos" na academia) e os dados iniciais (categorias de receita como Consultas, Sessões, Honorários, Banho e tosa). O perfil nunca dá nem tira permissão: só a função de cada pessoa autoriza ações.
