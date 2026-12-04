@@ -7,6 +7,7 @@ const { fail, send, readJson, ipOf, V } = require('./http');
 const { context, can, need } = require('./access');
 const auth = require('./auth');
 const audit = require('./audit');
+const Bulk = require('./bulk');
 const mail = require('./mail');
 const { PRESETS, BASE_KEYS, validateBase } = require('../public/js/theme-core.js');
 const profiles = require('./profiles');
@@ -493,8 +494,12 @@ on('GET', '/customers', (ctx, req) => {
   const q = new URL(req.url, 'http://x').searchParams;
   const term = (q.get('q') || '').trim().slice(0, 80), archived = q.get('archived') === '1';
   const page = Math.max(1, parseInt(q.get('page'), 10) || 1), size = 25;
-  const where = `c.company_id=? AND c.archived_at IS ${archived ? 'NOT ' : ''}NULL` + (term ? ' AND (c.name LIKE ? OR c.email LIKE ? OR c.phone LIKE ? OR c.document LIKE ?)' : '');
+  let where = `c.company_id=? AND c.archived_at IS ${archived ? 'NOT ' : ''}NULL` + (term ? ' AND (c.name LIKE ? OR c.email LIKE ? OR c.phone LIKE ? OR c.document LIKE ?)' : '');
   const args = [ctx.company.id, ...(term ? Array(4).fill(`%${term}%`) : [])];
+  const kind = q.get('kind'); if (kind === 'pf' || kind === 'pj') { where += ' AND c.kind=?'; args.push(kind); }
+  const owner = q.get('owner'); if (owner === 'none') where += ' AND c.owner_user_id IS NULL'; else if (owner) { where += ' AND c.owner_user_id=?'; args.push(owner); }
+  const city = (q.get('city') || '').trim().slice(0, 80); if (city) { where += ' AND c.city LIKE ?'; args.push(`%${city}%`); }
+  const unit = q.get('unit'); if (unit) { where += ' AND c.unit_id=?'; args.push(unit); }
   const total = D.get(`SELECT count(*) n FROM customers c WHERE ${where}`, ...args).n;
   const rows = D.all(`SELECT c.id, c.kind, c.name, c.email, c.phone, c.city, c.state, c.district, c.created_at, c.archived_at, u.name AS owner, un.name AS unit
     FROM customers c LEFT JOIN users u ON u.id=c.owner_user_id LEFT JOIN units un ON un.id=c.unit_id WHERE ${where} ORDER BY c.name COLLATE NOCASE LIMIT ? OFFSET ?`, ...args, size, (page - 1) * size);
@@ -522,6 +527,22 @@ on('PUT', '/customers/:id', async (ctx, req, P) => {
   D.run(`UPDATE customers SET ${CUST_FIELDS.map(k => k + '=?').join(',')}, updated_at=? WHERE id=?`, ...CUST_FIELDS.map(k => o[k]), D.now(), old.id);
   LOG(ctx, req, 'update', 'customer', old.id, audit.diff(old, o));
   return { ok: true };
+});
+// Ações em massa na lista de clientes: arquivar, restaurar e trocar o responsável.
+on('POST', '/customers/bulk', async (ctx, req) => {
+  need(ctx, 'customers.manage');
+  const b = await readJson(req), list = Bulk.ids(b.ids), cid = ctx.company.id;
+  const action = V.oneOf(b.action, ['archive', 'restore', 'owner'], 'Ação');
+  let owner = null;
+  if (action === 'owner' && b.owner_user_id) { owner = String(b.owner_user_id); if (!D.get("SELECT 1 FROM memberships WHERE company_id=? AND user_id=? AND status='active'", cid, owner)) fail(400, 'Responsável inválido'); }
+  return D.tx(() => Bulk.each(list, id => {
+    const c = D.get('SELECT id, archived_at, owner_user_id FROM customers WHERE id=? AND company_id=?', id, cid);
+    if (!c) return 'Cliente não encontrado';
+    if (action === 'archive') { if (c.archived_at) return 'Já arquivado'; D.run('UPDATE customers SET archived_at=?, updated_at=? WHERE id=?', D.now(), D.now(), id); LOG(ctx, req, 'archive', 'customer', id, { bulk: [null, true] }); }
+    else if (action === 'restore') { if (!c.archived_at) return 'Não está arquivado'; D.run('UPDATE customers SET archived_at=NULL, updated_at=? WHERE id=?', D.now(), id); LOG(ctx, req, 'restore', 'customer', id, { bulk: [null, true] }); }
+    else { if (c.owner_user_id === owner) return 'Já tem esse responsável'; D.run('UPDATE customers SET owner_user_id=?, updated_at=? WHERE id=?', owner, D.now(), id); LOG(ctx, req, 'update', 'customer', id, { owner_user_id: [c.owner_user_id, owner], bulk: [null, true] }); }
+    return true;
+  }));
 });
 on('POST', '/customers/:id/archive', async (ctx, req, P) => {
   need(ctx, 'customers.manage');

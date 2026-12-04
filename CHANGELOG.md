@@ -1,5 +1,38 @@
 # Changelog
 
+## [0.61.0] · 04/12/2026 · Listas no padrão com filtro e barra lateral
+### Adicionado
+- **Novo padrão das listas** (componente `public/js/listview.js`), já aplicado no Financeiro (Caixas e bancos, Contas a pagar, Contas a receber), em Clientes e no Estoque (Produtos, Movimentações, Compras). Os painéis não mudaram.
+  - **Filtro recolhível à esquerda**, com busca e período no topo.
+  - Cada filtro aplicado vira um chip que pode ser removido, e há um botão **Limpar filtros**.
+  - **Seleção em massa** por caixa de seleção, com a barra "N selecionados" e a soma em reais.
+  - **Barra lateral recolhível à direita**, com três partes:
+    - **Ações nos selecionados**, mostrando quantos itens cada ação atinge.
+    - **Informações**: quantidade, totais e saldos do filtro.
+    - **Ferramentas de apoio**: exportar CSV, importar e imprimir a lista.
+  - O sistema lembra se o filtro e a barra lateral ficam abertos ou fechados.
+  - No celular, os dois abrem por cima da lista e fecham com Esc ou tocando fora.
+- **Financeiro em massa**:
+  - Pagar ou receber várias contas na mesma data e conta.
+  - Marcar como conferido com o extrato, ou desfazer a conferência.
+  - Trocar a categoria.
+  - Cancelar contas em aberto.
+  - Novos filtros por conta e por centro de custo.
+- **Clientes em massa**:
+  - Trocar o responsável, arquivar e restaurar.
+  - Novos filtros por tipo (PF/PJ), responsável, cidade e unidade.
+- **Estoque em massa**:
+  - Reajustar o preço de venda em %. O custo não muda.
+  - Trocar a categoria ou o fornecedor.
+  - Arquivar e restaurar.
+  - Novos filtros por fornecedor e por situação (ativos ou arquivados); as movimentações ganharam filtro de período.
+### Técnico
+- `server/bulk.js` valida a seleção (até 500 itens).
+  - Cada item é conferido pela empresa: item de outra empresa volta como "não encontrado".
+  - A resposta traz `{ done, skipped: [{ id, reason }] }`.
+  - Cada alteração fica na auditoria com `bulk`.
+- Rotas novas: `POST /finance/entries/bulk`, `POST /customers/bulk` e `POST /stock/products/bulk`, com as mesmas permissões das ações uma a uma.
+- Teste em `tests/bulk.test.js`. Sem migration.
 ## [0.60.0] · 04/12/2026 · Perfil Lojista de vestuário
 ### Adicionado
 - **Perfil Lojista de vestuário** (segmento "Loja de roupas", dentro do PDV): o PDV ganha as abas **Hoje**, **Grade de produtos** e **Trocas**; o Estoque mostra a Grade para o estoquista.

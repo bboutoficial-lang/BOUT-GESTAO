@@ -1,6 +1,7 @@
 // Clientes: cadastro único compartilhado entre módulos.
 import { get, post, put } from '../api.js';
-import { $, esc, icon, empty, errorBox, skeleton, drawer, toast, toastError, busy, opts, fmtDateFull, STATUS, confirmDialog } from '../ui.js';
+import { $, esc, icon, empty, drawer, modal, toast, toastError, busy, opts, fmtDateFull, STATUS, confirmDialog } from '../ui.js';
+import { listView, downloadCsv, printList } from '../listview.js';
 import { addressFields, bindAddressForm } from '../cep.js';
 
 let members = null;
@@ -48,38 +49,65 @@ export async function openCustomerForm(app, id = null, onSaved) {
 }
 
 export default async function render({ root, query, app, route }) {
-  const { can } = app;
-  let page = 1, q = '', archived = false, timer;
+  const { can, S: AS } = app;
+  const MG = can('customers.manage'), ms = await loadMembers();
   root.innerHTML = `<div class="ph"><div><h2>${esc(app.label(route))}</h2><p>Cadastro único usado por todos os módulos.</p></div>
-    <div class="actions">${can('customers.manage') ? `<button class="btn primary" id="new">${icon('plus')}Novo cliente</button>` : ''}</div></div>
-    <div class="toolbar"><input class="input" type="search" id="q" placeholder="Buscar por nome, e-mail, telefone ou documento" aria-label="Buscar clientes"><div class="seg"><button data-a="0" class="on">Ativos</button><button data-a="1">Arquivados</button></div></div>
-    <div id="list">${skeleton(6)}</div>`;
-  async function load() {
-    const box = $('#list', root);
-    try {
-      const r = await get(`/customers?page=${page}&archived=${archived ? 1 : 0}&q=${encodeURIComponent(q)}`);
-      if (!r.rows.length) {
-        box.innerHTML = q ? empty('search', 'Nenhum cliente encontrado', `Nada corresponde a “${esc(q)}”.`)
-          : archived ? empty('archive', 'Nenhum cliente arquivado')
-            : empty('users', 'Nenhum cliente ainda', 'Cadastre clientes para usar em tarefas, agenda, vendas e relatórios.', can('customers.manage') ? `<button class="btn primary" data-new>${icon('plus')}Cadastrar primeiro cliente</button>` : '');
-        return;
-      }
-      box.innerHTML = `<div class="table-wrap"><table class="t"><thead><tr><th>Nome</th><th class="hm">Contato</th><th class="hm">Cidade</th><th class="hm">Responsável</th></tr></thead><tbody>
+    <div class="actions">${MG ? `<button class="btn primary" id="new">${icon('plus')}Novo cliente</button>` : ''}</div></div><div id="list"></div>`;
+  const units = (AS.boot && AS.boot.units) || [];
+  const bulk = async (ids, action, extra = {}) => {
+    const r = await post('/customers/bulk', { ids, action, ...extra });
+    return `${r.done} cliente${r.done === 1 ? '' : 's'} atualizado${r.done === 1 ? '' : 's'}${r.skipped.length ? ` · ${r.skipped.length} pulado${r.skipped.length > 1 ? 's' : ''} (${r.skipped[0].reason})` : ''}`;
+  };
+  const LV = listView($('#list', root), {
+    filters: [
+      { id: 'archived', label: 'Situação', type: 'radio', options: [['0', 'Ativos'], ['1', 'Arquivados']], def: '0' },
+      { id: 'kind', label: 'Tipo', type: 'radio', options: [['', 'Todos'], ['pf', 'Pessoa física'], ['pj', 'Pessoa jurídica']], def: '' },
+      { id: 'owner', label: 'Responsável', type: 'select', options: [['', 'Todos'], ['none', 'Sem responsável'], ...ms.map(m => [m.id, m.name])], def: '' },
+      { id: 'city', label: 'Cidade', type: 'text', placeholder: 'Digite a cidade', def: '' },
+      ...(units.length > 1 ? [{ id: 'unit', label: 'Unidade', type: 'select', options: [['', 'Todas'], ...units.map(u => [u.id, u.name])], def: '' }] : []),
+    ],
+    search: { id: 'q', placeholder: 'Buscar por nome, e-mail, telefone ou documento' },
+    state: { page: 1 },
+    top: '',
+    load: async L => {
+      const r = await get(`/customers?page=${L.page}&archived=${L.archived}&q=${encodeURIComponent(L.q)}&kind=${L.kind}&owner=${L.owner}&city=${encodeURIComponent(L.city)}&unit=${L.unit || ''}`);
+      const filtered = L.q || L.kind || L.owner || L.city || L.unit;
+      const html = !r.rows.length ? (filtered ? empty('search', 'Nenhum cliente encontrado', 'Mude a busca ou os filtros para ver outros clientes.')
+          : L.archived === '1' ? empty('archive', 'Nenhum cliente arquivado')
+            : empty('users', 'Nenhum cliente ainda', 'Cadastre clientes para usar em tarefas, agenda, vendas e relatórios.', MG ? `<button class="btn primary" data-new>${icon('plus')}Cadastrar primeiro cliente</button>` : ''))
+        : `<div class="table-wrap"><table class="t"><thead><tr><th>Nome</th><th class="hm">Contato</th><th class="hm">Cidade</th><th class="hm">Responsável</th></tr></thead><tbody>
         ${r.rows.map(c => `<tr class="click" data-id="${c.id}" tabindex="0"><td><b style="font-weight:550">${esc(c.name)}</b>${c.kind === 'pj' ? ' <span class="badge">PJ</span>' : ''}<div class="hint">${esc(c.unit || '')}</div></td><td class="sub hm">${esc(c.email || '')}${c.email && c.phone ? '<br>' : ''}${esc(c.phone || '')}</td><td class="sub hm">${c.city ? esc(c.city + (c.state ? '/' + c.state : '')) : '—'}${c.district ? `<div class="hint">${esc(c.district)}</div>` : ''}</td><td class="sub hm">${esc(c.owner || '—')}</td></tr>`).join('')}
-        </tbody></table></div>${r.pages > 1 ? `<div class="pager"><span>${r.total} clientes · página ${r.page} de ${r.pages}</span><button class="btn secondary sm" data-pg="-1" ${r.page <= 1 ? 'disabled' : ''}>Anterior</button><button class="btn secondary sm" data-pg="1" ${r.page >= r.pages ? 'disabled' : ''}>Próxima</button></div>` : `<div class="pager">${r.total} cliente${r.total > 1 ? 's' : ''}</div>`}`;
-    } catch (e) { box.innerHTML = errorBox(e); $('[data-retry]', box).onclick = load; }
-  }
-  root.addEventListener('click', e => {
-    if (e.target.closest('#new,[data-new]')) openCustomerForm(app);
-    const tr = e.target.closest('tr[data-id]'); if (tr) openCustomerForm(app, tr.dataset.id);
-    const pg = e.target.closest('[data-pg]'); if (pg) { page += Number(pg.dataset.pg); load(); }
-    const a = e.target.closest('[data-a]'); if (a) { archived = a.dataset.a === '1'; page = 1; root.querySelectorAll('[data-a]').forEach(b => b.classList.toggle('on', b === a)); load(); }
+        </tbody></table></div>${r.pages > 1 ? `<div class="pager"><span>Página ${r.page} de ${r.pages}</span><button class="btn secondary sm" data-pg="-1" ${r.page <= 1 ? 'disabled' : ''}>Anterior</button><button class="btn secondary sm" data-pg="1" ${r.page >= r.pages ? 'disabled' : ''}>Próxima</button></div>` : ''}`;
+      return { html, rows: r.rows, info: [[L.archived === '1' ? 'Clientes arquivados' : 'Clientes na lista', r.total], ['Com e-mail nesta página', r.rows.filter(c => c.email).length], ['Com telefone nesta página', r.rows.filter(c => c.phone).length]] };
+    },
+    actions: MG ? [
+      { label: 'Trocar responsável', icon: 'user', run: async ids => {
+        const owner = await new Promise(res => {
+          const m = modal({ title: 'Trocar responsável', body: `<form id="ow" class="form-grid"><label class="field full"><span>Responsável por ${ids.length} cliente${ids.length > 1 ? 's' : ''}</span><select class="select" name="o">${opts([['', 'Sem responsável'], ...ms.map(x => [x.id, x.name])], '')}</select></label></form>`,
+            actions: '<button class="btn secondary" data-close>Cancelar</button><button class="btn primary" form="ow">Salvar</button>' });
+          let ok = false; $('#ow', m.el).onsubmit = ev => { ev.preventDefault(); ok = true; const v = ev.target.o.value; m.close(); res(v); };
+          m.el.addEventListener('close', () => { if (!ok) res(null); });
+        });
+        if (owner === null) return false;
+        return bulk(ids, 'owner', { owner_user_id: owner || null });
+      } },
+      { label: 'Arquivar', icon: 'archive', tone: 'danger', when: c => !c.archived_at, confirm: n => `${n} cliente${n > 1 ? 's saem' : ' sai'} das listas. O histórico e os vínculos são preservados e dá para restaurar depois.`, run: ids => bulk(ids, 'archive') },
+      { label: 'Restaurar', icon: 'rotate-ccw', when: c => !!c.archived_at, run: ids => bulk(ids, 'restore') },
+    ] : [],
+    tools: [
+      { label: 'Exportar CSV da página', icon: 'download', run: () => { const rs = LV.rows(); if (!rs.length) return toast('Nada para exportar', { tone: 'error' }); downloadCsv(`clientes-${new Date().toISOString().slice(0, 10)}.csv`, ['Nome', 'Tipo', 'E-mail', 'Telefone', 'Cidade', 'UF', 'Bairro', 'Responsável', 'Unidade'], rs.map(c => [c.name, c.kind === 'pj' ? 'PJ' : 'PF', c.email, c.phone, c.city, c.state, c.district, c.owner, c.unit])); } },
+      { label: 'Imprimir lista', icon: 'printer', run: () => printList('Clientes', $('#list', root)) },
+    ],
   });
-  root.addEventListener('keydown', e => { const tr = e.target.closest('tr[data-id]'); if (tr && e.key === 'Enter') openCustomerForm(app, tr.dataset.id); });
-  $('#q', root).oninput = e => { clearTimeout(timer); timer = setTimeout(() => { q = e.target.value.trim(); page = 1; load(); }, 250); };
-  const onData = () => load(); window.addEventListener('bout:data', onData);
-  await load();
-  if (query.get('novo') && can('customers.manage')) openCustomerForm(app);
+  root.addEventListener('click', e => {
+    if (e.target.closest('#new,[data-new]')) return openCustomerForm(app);
+    const pg = e.target.closest('[data-pg]'); if (pg) { LV.S.page += Number(pg.dataset.pg); return LV.reload(); }
+    const tr = e.target.closest('tr[data-id]'); if (tr) openCustomerForm(app, tr.dataset.id);
+  });
+  root.addEventListener('keydown', e => { const tr = e.target.closest('tr[data-id]'); if (tr && e.key === 'Enter' && !e.target.closest('.lv-ck')) openCustomerForm(app, tr.dataset.id); });
+  const onData = () => LV.reload({ keep: true }); window.addEventListener('bout:data', onData);
+  await LV.reload();
+  if (query.get('novo') && MG) openCustomerForm(app);
   if (query.get('id')) openCustomerForm(app, query.get('id'));
-  return () => window.removeEventListener('bout:data', onData);
+  return () => { window.removeEventListener('bout:data', onData); LV.destroy(); };
 }

@@ -6,6 +6,7 @@ const D = require('./db');
 const { fail, readJson, ipOf, V } = require('./http');
 const { can, need } = require('./access');
 const audit = require('./audit');
+const Bulk = require('./bulk');
 
 const TZ = -3 * 36e5;
 const today = () => new Date(Date.now() + TZ).toISOString().slice(0, 10);
@@ -54,10 +55,11 @@ function reserve(ctx, product_id, unit_id, delta_m) {
 
 /* ---------- consultas ---------- */
 const incomingSql = `COALESCE((SELECT sum(i.qty_m) FROM stk_purchase_items i JOIN stk_purchases pu ON pu.id=i.purchase_id WHERE i.product_id=p.id AND pu.status='ordered'),0)`;
-function productRows(cid, { unit = null, q = '', category = null, archived = false, low = false, limit = 50, offset = 0 } = {}) {
+function productRows(cid, { unit = null, q = '', category = null, supplier = null, archived = false, low = false, limit = 50, offset = 0 } = {}) {
   let where = `p.company_id=? AND p.archived_at IS ${archived ? 'NOT ' : ''}NULL`; const args = [cid];
   if (q) { where += ' AND (p.name LIKE ? OR p.sku LIKE ? OR p.barcode = ?)'; args.push(`%${q}%`, `%${q}%`, q); }
   if (category) { where += ' AND p.category_id=?'; args.push(category); }
+  if (supplier) { where += ' AND p.supplier_id=?'; args.push(supplier); }
   const balJoin = unit ? 'AND b.unit_id=?' : '';
   const sel = `SELECT p.*, c.name AS category, s.name AS supplier, COALESCE(sum(b.qty_m),0) AS qty_m, COALESCE(sum(b.reserved_m),0) AS reserved_m, ${incomingSql} AS incoming_m
     FROM stk_products p LEFT JOIN stk_categories c ON c.id=p.category_id LEFT JOIN stk_suppliers s ON s.id=p.supplier_id LEFT JOIN stk_balances b ON b.product_id=p.id ${balJoin}
@@ -151,7 +153,7 @@ function register(on) {
   on('GET', '/stock/products', (ctx, req) => {
     need(ctx, 'stock.view');
     const q = qs(req), page = Math.max(1, parseInt(q.get('page'), 10) || 1), size = q.get('export') === '1' ? 10000 : 50;
-    const r = productRows(ctx.company.id, { unit: q.get('unit') || null, q: (q.get('q') || '').trim().slice(0, 80), category: q.get('category') || null, archived: q.get('archived') === '1', low: q.get('low') === '1', limit: size, offset: (page - 1) * size });
+    const r = productRows(ctx.company.id, { unit: q.get('unit') || null, q: (q.get('q') || '').trim().slice(0, 80), category: q.get('category') || null, supplier: q.get('supplier') || null, archived: q.get('archived') === '1', low: q.get('low') === '1', limit: size, offset: (page - 1) * size });
     return { ...r, page, pages: Math.max(1, Math.ceil(r.total / size)) };
   });
   on('GET', '/stock/products/:id', (ctx, req, P) => {
@@ -187,6 +189,31 @@ function register(on) {
     const o = readProduct(ctx, await readJson(req));
     try { D.run(`UPDATE stk_products SET ${PCOLS.map(k => k + '=?').join(',')}, updated_at=? WHERE id=?`, ...PCOLS.map(k => o[k]), D.now(), old.id); } catch (e) { uniqueErr(e); }
     LOG(ctx, req, 'update', 'stk_product', old.id, audit.diff(old, o)); return { ok: true };
+  });
+  // Ações em massa na lista de produtos: arquivar, restaurar, trocar categoria ou fornecedor e reajustar preço (%).
+  on('POST', '/stock/products/bulk', async (ctx, req) => {
+    need(ctx, 'stock.manage');
+    const b = await readJson(req), list = Bulk.ids(b.ids), cid = ctx.company.id;
+    const action = V.oneOf(b.action, ['archive', 'restore', 'category', 'supplier', 'price_pct'], 'Ação');
+    let ref = null, pct = 0;
+    if (action === 'category' && b.category_id) { ref = String(b.category_id); if (!D.get('SELECT 1 FROM stk_categories WHERE id=? AND company_id=? AND archived_at IS NULL', ref, cid)) fail(400, 'Categoria inválida'); }
+    if (action === 'supplier' && b.supplier_id) { ref = String(b.supplier_id); if (!D.get('SELECT 1 FROM stk_suppliers WHERE id=? AND company_id=? AND archived_at IS NULL', ref, cid)) fail(400, 'Fornecedor inválido'); }
+    if (action === 'price_pct') { pct = Number(b.pct); if (!Number.isFinite(pct) || pct === 0 || pct < -90 || pct > 500) fail(400, 'Reajuste entre -90% e +500%'); }
+    return D.tx(() => Bulk.each(list, id => {
+      const p = D.get('SELECT id, archived_at, category_id, supplier_id, price_cents FROM stk_products WHERE id=? AND company_id=?', id, cid);
+      if (!p) return 'Produto não encontrado';
+      if (action === 'archive') { if (p.archived_at) return 'Já arquivado'; D.run('UPDATE stk_products SET archived_at=?, updated_at=? WHERE id=?', D.now(), D.now(), id); LOG(ctx, req, 'archive', 'stk_product', id, { bulk: [null, true] }); }
+      else if (action === 'restore') { if (!p.archived_at) return 'Não está arquivado'; D.run('UPDATE stk_products SET archived_at=NULL, updated_at=? WHERE id=?', D.now(), id); LOG(ctx, req, 'restore', 'stk_product', id, { bulk: [null, true] }); }
+      else if (action === 'category' || action === 'supplier') {
+        const col = action + '_id'; if (p[col] === ref) return 'Já está assim';
+        D.run(`UPDATE stk_products SET ${col}=?, updated_at=? WHERE id=?`, ref, D.now(), id); LOG(ctx, req, 'update', 'stk_product', id, { [col]: [p[col], ref], bulk: [null, true] });
+      } else {
+        if (!p.price_cents) return 'Sem preço de venda';
+        const np = Math.max(1, Math.round(p.price_cents * (100 + pct) / 100));
+        D.run('UPDATE stk_products SET price_cents=?, updated_at=? WHERE id=?', np, D.now(), id); LOG(ctx, req, 'update', 'stk_product', id, { price_cents: [p.price_cents, np], bulk: [null, true] });
+      }
+      return true;
+    }));
   });
   on('POST', '/stock/products/:id/archive', async (ctx, req, P) => {
     need(ctx, 'stock.manage'); const b = await readJson(req);

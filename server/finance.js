@@ -7,6 +7,7 @@ const D = require('./db');
 const { fail, readJson, ipOf, V } = require('./http');
 const { can, need } = require('./access');
 const audit = require('./audit');
+const Bulk = require('./bulk');
 
 const TZ = -3 * 36e5;
 const today = () => new Date(Date.now() + TZ).toISOString().slice(0, 10);
@@ -403,6 +404,45 @@ function register(on) {
     if (!e.paid_date) fail(409, 'Só movimentações pagas ou recebidas são conferidas com o extrato');
     D.run('UPDATE fin_entries SET reconciled_at=?, reconciled_by=?, updated_at=? WHERE id=?', ok ? D.now() : null, ok ? ctx.user.id : null, D.now(), e.id);
     LOG(ctx, req, ok ? 'reconcile' : 'unreconcile', 'fin_entry', e.id); return { ok: true };
+  });
+
+  /* ----- ações em massa (lista de contas a pagar/receber e caixas) ----- */
+  on('POST', '/finance/entries/bulk', async (ctx, req) => {
+    need(ctx, 'finance.manage');
+    const b = await readJson(req), list = Bulk.ids(b.ids), cid = ctx.company.id;
+    const action = V.oneOf(b.action, ['pay', 'cancel', 'reconcile', 'unreconcile', 'category'], 'Ação');
+    let pay = null, cat = null;
+    if (action === 'pay') {
+      const account_id = own('fin_accounts', b.account_id || null, cid, 'Conta');
+      if (!account_id) fail(400, 'Escolha a conta em que o dinheiro entrou ou saiu');
+      pay = { paid_date: V.date(b.paid_date, 'Data do pagamento') || today(), account_id };
+    }
+    if (action === 'category') { cat = D.get('SELECT id, kind FROM fin_categories WHERE id=? AND company_id=? AND archived_at IS NULL', String(b.category_id || ''), cid); if (!cat) fail(400, 'Categoria inválida'); }
+    const r = D.tx(() => Bulk.each(list, id => {
+      const e = D.get('SELECT * FROM fin_entries WHERE id=? AND company_id=?', id, cid);
+      if (!e) return 'Lançamento não encontrado';
+      if (action === 'pay') {
+        if (e.canceled_at) return 'Cancelado'; if (e.paid_date) return 'Já baixado';
+        D.run('UPDATE fin_entries SET paid_date=?, account_id=?, updated_at=? WHERE id=?', pay.paid_date, pay.account_id, D.now(), e.id);
+        LOG(ctx, req, 'pay', 'fin_entry', e.id, { paid_date: [null, pay.paid_date], account_id: [e.account_id, pay.account_id], bulk: [null, true] });
+      } else if (action === 'cancel') {
+        if (e.canceled_at) return 'Já cancelado'; if (e.paid_date) return 'Pago: desfaça o pagamento antes';
+        D.run('UPDATE fin_entries SET canceled_at=?, updated_at=? WHERE id=?', D.now(), D.now(), e.id);
+        LOG(ctx, req, 'cancel', 'fin_entry', e.id, { scope: [null, 'one'], bulk: [null, true] });
+      } else if (action === 'reconcile' || action === 'unreconcile') {
+        if (!e.paid_date || e.canceled_at) return 'Só movimentações pagas ou recebidas';
+        const ok = action === 'reconcile'; if (!!e.reconciled_at === ok) return ok ? 'Já conferido' : 'Não estava conferido';
+        D.run('UPDATE fin_entries SET reconciled_at=?, reconciled_by=?, updated_at=? WHERE id=?', ok ? D.now() : null, ok ? ctx.user.id : null, D.now(), e.id);
+        LOG(ctx, req, action, 'fin_entry', e.id, { bulk: [null, true] });
+      } else {
+        if (e.kind !== cat.kind) return e.kind === 'income' ? 'Categoria é de saída' : 'Categoria é de entrada';
+        if (e.category_id === cat.id) return 'Já está nessa categoria';
+        D.run('UPDATE fin_entries SET category_id=?, updated_at=? WHERE id=?', cat.id, D.now(), e.id);
+        LOG(ctx, req, 'update', 'fin_entry', e.id, { category_id: [e.category_id, cat.id], bulk: [null, true] });
+      }
+      return true;
+    }));
+    return r;
   });
 
   /* ----- anexos dos lançamentos (até 3 MB) ----- */

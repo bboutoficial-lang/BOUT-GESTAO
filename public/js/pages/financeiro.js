@@ -1,5 +1,6 @@
 // BOUT Finance: resumo do mês, lançamentos (a pagar e a receber), fluxo de caixa, DRE gerencial, contas e categorias.
 import { get, post, put } from '../api.js';
+import { listView, downloadCsv, printList } from '../listview.js';
 import { $, $$, esc, icon, empty, errorBox, skeleton, drawer, modal, toast, toastError, busy, opts, badge, fmtDate, fmtDateFull, localToday, confirmDialog } from '../ui.js';
 
 /* ---------- dinheiro (sempre centavos inteiros) ---------- */
@@ -238,7 +239,7 @@ export default async function render({ root, query, app, route }) {
   async function show() {
     $$('[data-tab]', root).forEach(b => b.classList.toggle('on', b.dataset.tab === tab));
     history.replaceState(null, '', `#/${route.path}?aba=${tab}`);
-    box.innerHTML = skeleton(5);
+    box.innerHTML = skeleton(5); if (LV) { LV.destroy(); LV = null; }
     try { await ({ resumo, caixas, pagar, receber, fluxo, dre, contas })[tab](); }
     catch (e) { box.innerHTML = errorBox(e); const r = $('[data-retry]', box); if (r) r.onclick = show; }
   }
@@ -287,86 +288,139 @@ export default async function render({ root, query, app, route }) {
     };
   }
 
-  /* ----- Lançamentos ----- */
   /* ----- Caixas e bancos ----- */
+  let LV = null;
+  const askBulk = (title, body, ok) => new Promise(res => {
+    const m = modal({ title, body: `<form id="bkF" class="form-grid">${body}</form>`, actions: `<button class="btn secondary" data-close>Cancelar</button><button class="btn primary" form="bkF">${esc(ok)}</button>` });
+    let done = false;
+    $('#bkF', m.el).onsubmit = ev => { ev.preventDefault(); done = true; const b = Object.fromEntries(new FormData(ev.target)); m.close(); res(b); };
+    m.el.addEventListener('close', () => { if (!done) res(null); });
+  });
+  const bulk = async (ids, action, extra = {}) => {
+    const r = await post('/finance/entries/bulk', { ids, action, ...extra }); SETUP = null;
+    return `${r.done} ${r.done === 1 ? 'item atualizado' : 'itens atualizados'}${r.skipped.length ? ` · ${r.skipped.length} pulado${r.skipped.length > 1 ? 's' : ''} (${esc(r.skipped[0].reason)})` : ''}`;
+  };
+  const catAction = kind => ({ label: 'Alterar categoria', icon: 'layers', when: e => e.src !== 'transfer' && e.status !== 'canceled', run: async (ids, rows) => {
+    const S = await loadSetup(), k = kind || rows[0].kind, cats = S.categories.filter(c => c.kind === k && !c.archived_at);
+    if (!kind && rows.some(r => r.kind !== k)) { toast('Selecione só entradas ou só saídas para trocar a categoria', { tone: 'error' }); return false; }
+    const b = await askBulk('Alterar categoria', `<label class="field full"><span>Nova categoria para ${ids.length} ${ids.length === 1 ? 'lançamento' : 'lançamentos'}</span><select class="select" name="category_id" required>${opts([['', 'Escolha'], ...cats.map(c => [c.id, c.name])], '')}</select></label>`, 'Alterar');
+    if (!b || !b.category_id) return false;
+    return bulk(ids, 'category', { category_id: b.category_id });
+  } });
   async function caixas() {
     const S = await loadSetup(true), accs = S.accounts.filter(a => !a.archived_at);
     if (!accs.length) { box.innerHTML = empty('wallet', 'Nenhuma conta cadastrada', 'Cadastre seus bancos, caixa e carteiras digitais para acompanhar o saldo de cada um.', M ? '<button class="btn primary" data-tabgo="contas">Cadastrar conta</button>' : ''); return; }
     if (state.cxAcc && !accs.some(a => a.id === state.cxAcc)) state.cxAcc = '';
-    const type = state.cxView === 'in' ? 'in' : state.cxView === 'out' ? 'out' : '', recon = state.cxView === 'recon' ? 'no' : '';
-    const r = await get(`/finance/movements?account=${state.cxAcc}&from=${state.cxFrom}&to=${state.cxTo}&type=${type}&recon=${recon}&q=${encodeURIComponent(state.cxQ)}&category=${state.cat}`);
     const total = accs.reduce((a, x) => a + x.balance_cents, 0), accName = id => (accs.find(a => a.id === id) || {}).name;
     box.innerHTML = `<div class="fin-accs"><button data-acc="" class="${!state.cxAcc ? 'on' : ''}"><span class="hint">Todas as contas</span><div class="v num ${total < 0 ? 'dn' : ''}">${brl(total)}</div></button>
-        ${accs.map(a => `<button data-acc="${a.id}" class="${state.cxAcc === a.id ? 'on' : ''}"><span class="hint">${esc(a.name)} · ${esc(ACC[a.kind] || '')}</span><div class="v num ${a.balance_cents < 0 ? 'dn' : ''}">${brl(a.balance_cents)}</div></button>`).join('')}</div>
-      <div class="toolbar" style="flex-wrap:wrap"><div class="seg" id="cxv">${[['all', 'Movimentações'], ['in', 'Entradas'], ['out', 'Saídas'], ['recon', `Conciliação${r.pending_recon ? ` (${r.pending_recon})` : ''}`]].map(([k, t]) => `<button data-cxv="${k}" class="${state.cxView === k ? 'on' : ''}">${t}</button>`).join('')}</div>
-        <span class="grow"></span>${M ? `<button class="btn secondary sm" id="cxTr">${icon('rotate-ccw')}Transferir entre contas</button><button class="btn primary sm" id="cxN">${icon('plus')}Novo lançamento</button>` : ''}</div>
-      <div class="toolbar" style="flex-wrap:wrap"><input class="input" type="search" id="cxq" placeholder="Buscar por histórico, cliente, fornecedor ou nº" value="${esc(state.cxQ)}" style="flex:1 1 240px;width:auto">
-        <label class="fin-inl"><span>De</span><input class="input" type="date" id="cxf" value="${state.cxFrom}"></label><label class="fin-inl"><span>Até</span><input class="input" type="date" id="cxt" value="${state.cxTo}"></label>
-        <select class="select" id="cxc" style="width:auto" aria-label="Categoria">${opts([['', 'Todas as categorias'], ...S.categories.filter(c => !c.archived_at).map(c => [c.id, `${c.kind === 'income' ? 'Entrada' : 'Saída'} · ${c.name}`])], state.cat)}</select></div>
-      ${state.cxView === 'recon' ? `<div class="callout" style="margin-bottom:12px">${icon('info')}<span>Confira cada movimentação com o extrato do banco e marque "Conferido". O BOUT ainda não importa o extrato direto do banco: a conferência é feita por você.</span></div>` : ''}
-      <div class="grid g4" style="margin-bottom:12px">${[['Saldo inicial', r.opening_cents], ['Entradas', r.income_cents, 'up'], ['Saídas', r.expense_cents], ['Saldo final', r.closing_cents]].map(([l, v, c]) => `<div class="card kpi"><div class="l">${l}</div><div class="v num ${c || ''}" style="font-size:19px">${v === null ? '—' : brl(v)}</div></div>`).join('')}</div>
-      ${r.rows.length ? `<div class="table-wrap"><table class="t"><thead><tr><th>Data</th><th>Histórico</th><th class="hm">Categoria</th>${state.cxAcc ? '' : '<th class="hm">Conta</th>'}<th class="r">Valor</th>${r.opening_cents !== null ? '<th class="r hm">Saldo</th>' : ''}<th>Extrato</th></tr></thead><tbody>
-        ${r.rows.map(m => `<tr ${m.src === 'entry' ? `class="click" data-id="${m.id}" tabindex="0"` : ''}><td class="num" style="white-space:nowrap">${fmtDateFull(m.date)}</td><td><b style="font-weight:550">${esc(m.description)}</b><div class="hint">${[m.customer, m.payment_method && S.methods[m.payment_method], m.document && 'nº ' + m.document, m.attachments ? `${m.attachments} anexo(s)` : ''].filter(Boolean).map(esc).join(' · ')}</div></td>
-          <td class="sub hm">${esc(m.category || '—')}</td>${state.cxAcc ? '' : `<td class="sub hm">${esc(m.account || '—')}</td>`}<td class="r num ${m.kind === 'income' ? 'up' : ''}" style="font-weight:600;white-space:nowrap">${m.kind === 'income' ? '+' : '−'} ${brl(m.amount_cents)}</td>
-          ${r.opening_cents !== null ? `<td class="r num hm ${m.balance_cents < 0 ? 'dn' : ''}">${brl(m.balance_cents)}</td>` : ''}
-          <td>${m.src === 'transfer' ? '<span class="hint">transferência</span>' : M ? `<label class="check" style="white-space:nowrap"><input type="checkbox" data-rec="${m.id}" ${m.reconciled_at ? 'checked' : ''}> Conferido</label>` : m.reconciled_at ? badge('Conferido', 'success') : '<span class="hint">—</span>'}</td></tr>`).join('')}</tbody></table></div>`
-      : empty('wallet', state.cxView === 'recon' ? 'Tudo conferido neste período' : 'Nenhuma movimentação no período', state.cxAcc ? `Nada entrou ou saiu de ${esc(accName(state.cxAcc))} entre ${fmtDateFull(state.cxFrom)} e ${fmtDateFull(state.cxTo)}.` : 'Pagamentos, recebimentos e lançamentos de caixa aparecem aqui.')}`;
-    $$('[data-acc]', box).forEach(b => b.onclick = () => { state.cxAcc = b.dataset.acc; caixas().catch(toastError); });
-    $$('[data-cxv]', box).forEach(b => b.onclick = () => { state.cxView = b.dataset.cxv; caixas().catch(toastError); });
-    let tm; $('#cxq', box).oninput = e => { clearTimeout(tm); tm = setTimeout(() => { state.cxQ = e.target.value.trim(); caixas().then(() => { const i = $('#cxq', box); i.focus(); i.selectionStart = i.value.length; }).catch(toastError); }, 350); };
-    $('#cxf', box).onchange = e => { if (e.target.value) { state.cxFrom = e.target.value; caixas().catch(toastError); } };
-    $('#cxt', box).onchange = e => { if (e.target.value) { state.cxTo = e.target.value; caixas().catch(toastError); } };
-    $('#cxc', box).onchange = e => { state.cat = e.target.value; caixas().catch(toastError); };
-    $$('label.check', box).forEach(l => { l.onclick = ev => ev.stopPropagation(); });
-    $$('[data-rec]', box).forEach(c => { c.onchange = async () => { try { await post(`/finance/entries/${c.dataset.rec}/reconcile`, { reconciled: c.checked }); toast(c.checked ? 'Marcado como conferido' : 'Conferência desfeita', { tone: 'success' }); if (state.cxView === 'recon') caixas().catch(toastError); } catch (x) { c.checked = !c.checked; toastError(x); } }; });
+        ${accs.map(a => `<button data-acc="${a.id}" class="${state.cxAcc === a.id ? 'on' : ''}"><span class="hint">${esc(a.name)} · ${esc(ACC[a.kind] || '')}</span><div class="v num ${a.balance_cents < 0 ? 'dn' : ''}">${brl(a.balance_cents)}</div></button>`).join('')}</div><div id="cxl"></div>`;
+    const view = { all: ['', ''], in: ['in', ''], out: ['out', ''], recon: ['', 'no'] }[state.cxView] || ['', ''];
+    LV = listView($('#cxl', box), {
+      filters: [
+        { id: 'acc', label: 'Conta', type: 'select', options: [['', 'Todas as contas'], ...accs.map(a => [a.id, a.name])], def: '' },
+        { id: 'type', label: 'Tipo', type: 'radio', options: [['', 'Entradas e saídas'], ['in', 'Só entradas'], ['out', 'Só saídas']], def: '' },
+        { id: 'recon', label: 'Conferência com o extrato', type: 'radio', options: [['', 'Todas'], ['no', 'A conferir'], ['yes', 'Conferidas']], def: '' },
+        { id: 'cat', label: 'Categoria', type: 'select', options: [['', 'Todas as categorias'], ...S.categories.filter(c => !c.archived_at).map(c => [c.id, `${c.kind === 'income' ? 'Entrada' : 'Saída'} · ${c.name}`])], def: '' },
+      ],
+      search: { id: 'q', placeholder: 'Buscar por histórico, cliente, fornecedor ou nº' },
+      period: { from: 'from', to: 'to', label: 'Período', defFrom: localToday().slice(0, 8) + '01', defTo: localToday() },
+      state: { acc: state.cxAcc, type: view[0], recon: view[1], cat: state.cat, q: state.cxQ, from: state.cxFrom, to: state.cxTo },
+      top: M ? `<button class="btn secondary sm" id="cxTr">${icon('rotate-ccw')}<span class="hm">Transferir</span></button><button class="btn primary sm" id="cxN">${icon('plus')}Novo lançamento</button>` : '',
+      onState: L => {
+        Object.assign(state, { cxAcc: L.acc, cat: L.cat, cxQ: L.q, cxFrom: L.from, cxTo: L.to, cxView: L.recon === 'no' ? 'recon' : L.type || 'all' });
+        $$('[data-acc]', box).forEach(b => b.classList.toggle('on', b.dataset.acc === L.acc));
+      },
+      amount: m => (m.kind === 'income' ? m.amount_cents : -m.amount_cents),
+      load: async L => {
+        const r = await get(`/finance/movements?account=${L.acc}&from=${L.from}&to=${L.to}&type=${L.type}&recon=${L.recon}&q=${encodeURIComponent(L.q)}&category=${L.cat}`);
+        const html = (L.recon === 'no' ? `<div class="callout" style="margin-bottom:12px">${icon('info')}<span>Confira cada movimentação com o extrato do banco e marque "Conferido". O BOUT ainda não importa o extrato direto do banco: a conferência é feita por você.</span></div>` : '')
+          + (r.rows.length ? `<div class="table-wrap"><table class="t"><thead><tr><th>Data</th><th>Histórico</th><th class="hm">Categoria</th>${L.acc ? '' : '<th class="hm">Conta</th>'}<th class="r">Valor</th>${r.opening_cents !== null ? '<th class="r hm">Saldo</th>' : ''}<th>Extrato</th></tr></thead><tbody>
+          ${r.rows.map(m => `<tr ${m.src === 'entry' ? `class="click" data-id="${m.id}" tabindex="0"` : ''}><td class="num" style="white-space:nowrap">${fmtDateFull(m.date)}</td><td><b style="font-weight:550">${esc(m.description)}</b><div class="hint">${[m.customer, m.payment_method && S.methods[m.payment_method], m.document && 'nº ' + m.document, m.attachments ? `${m.attachments} anexo(s)` : ''].filter(Boolean).map(esc).join(' · ')}</div></td>
+            <td class="sub hm">${esc(m.category || '—')}</td>${L.acc ? '' : `<td class="sub hm">${esc(m.account || '—')}</td>`}<td class="r num ${m.kind === 'income' ? 'up' : ''}" style="font-weight:600;white-space:nowrap">${m.kind === 'income' ? '+' : '−'} ${brl(m.amount_cents)}</td>
+            ${r.opening_cents !== null ? `<td class="r num hm ${m.balance_cents < 0 ? 'dn' : ''}">${brl(m.balance_cents)}</td>` : ''}
+            <td>${m.src === 'transfer' ? '<span class="hint">transferência</span>' : M ? `<label class="check" style="white-space:nowrap"><input type="checkbox" data-rec="${m.id}" ${m.reconciled_at ? 'checked' : ''}> Conferido</label>` : m.reconciled_at ? badge('Conferido', 'success') : '<span class="hint">—</span>'}</td></tr>`).join('')}</tbody></table></div>`
+          : empty('wallet', L.recon === 'no' ? 'Tudo conferido neste período' : 'Nenhuma movimentação no período', L.acc ? `Nada entrou ou saiu de ${esc(accName(L.acc))} entre ${fmtDateFull(L.from)} e ${fmtDateFull(L.to)}.` : 'Pagamentos, recebimentos e lançamentos de caixa aparecem aqui.'));
+        const money = (v, c = '') => (v === null ? '—' : `<span class="num ${c}">${brl(v)}</span>`);
+        return { html, rows: r.rows.filter(m => m.src === 'entry'), all: r.rows, info: [['Movimentações', r.rows.length], ['Saldo inicial', money(r.opening_cents)], ['Entradas', money(r.income_cents, 'up')], ['Saídas', money(r.expense_cents)], ['Saldo final', money(r.closing_cents, r.closing_cents < 0 ? 'dn' : '')], ['A conferir na conta', r.pending_recon]] };
+      },
+      actions: M ? [
+        { label: 'Marcar como conferido', icon: 'check', when: m => !m.reconciled_at, run: ids => bulk(ids, 'reconcile') },
+        { label: 'Desfazer conferência', icon: 'rotate-ccw', when: m => !!m.reconciled_at, run: ids => bulk(ids, 'unreconcile') },
+        catAction(''),
+      ] : [],
+      tools: [
+        { label: 'Exportar CSV', icon: 'download', run: L => { const rs = LV.rows(); if (!rs.length) return toast('Nada para exportar', { tone: 'error' }); downloadCsv(`caixas-${L.from}-a-${L.to}.csv`, ['Data', 'Histórico', 'Categoria', 'Conta', 'Tipo', 'Valor', 'Conferido'], rs.map(m => [fmtDateFull(m.date), m.description, m.category || '', m.account || '', m.kind === 'income' ? 'Entrada' : 'Saída', moneyVal(m.kind === 'income' ? m.amount_cents : -m.amount_cents), m.reconciled_at ? 'sim' : 'não'])); } },
+        { label: 'Imprimir lista', icon: 'printer', run: () => printList('Caixas e bancos', $('#cxl', box)) },
+        ...(M ? [{ label: 'Transferir entre contas', icon: 'rotate-ccw', run: () => openTransfer() }] : []),
+      ],
+    });
+    $$('[data-acc]', box).forEach(b => b.onclick = () => LV.set('acc', b.dataset.acc));
+    $('#cxl', box).addEventListener('change', async e => {
+      const c = e.target.closest('[data-rec]'); if (!c) return;
+      try { await post(`/finance/entries/${c.dataset.rec}/reconcile`, { reconciled: c.checked }); toast(c.checked ? 'Marcado como conferido' : 'Conferência desfeita', { tone: 'success' }); LV.reload({ keep: true }); } catch (x) { c.checked = !c.checked; toastError(x); }
+    });
+    $('#cxl', box).addEventListener('click', e => { if (e.target.closest('label.check')) e.stopPropagation(); });
     const n = $('#cxN', box); if (n) n.onclick = () => openCashForm(app, { accountId: state.cxAcc });
     const t = $('#cxTr', box); if (t) t.onclick = () => openTransfer();
+    await LV.reload();
   }
-  async function pagar() { if (state.kind !== 'expense') { state.kind = 'expense'; state.page = 1; state.cat = ''; } await lancamentos(); }
-  async function receber() { if (state.kind !== 'income') { state.kind = 'income'; state.page = 1; state.cat = ''; } await lancamentos(); }
-  async function lancamentos() {
-    if (!$('#lst', box)) {
-      const S = await loadSetup(), inc = state.kind === 'income';
-      box.innerHTML = `<div class="toolbar" style="flex-wrap:wrap">
-        <div class="seg" id="fs">${[['open', 'Em aberto'], ['overdue', inc ? 'Atrasadas' : 'Vencidas'], ['paid', inc ? 'Recebidas' : 'Pagas'], ['all', 'Todas'], ['canceled', 'Canceladas']].map(([k, t]) => `<button data-s="${k}" class="${state.status === k ? 'on' : ''}">${t}</button>`).join('')}</div>
-        <span class="grow"></span>${M ? `<button class="btn primary sm" data-new="${state.kind}">${icon('plus')}${inc ? 'Nova conta a receber' : 'Nova conta a pagar'}</button>` : ''}</div>
-        <div class="toolbar" style="flex-wrap:wrap"><input class="input" type="search" id="fq" placeholder="Buscar por ${inc ? 'cliente' : 'fornecedor'}, histórico ou nº do documento" value="${esc(state.q)}" style="flex:1 1 240px;width:auto">
-          <select class="select" id="fcat" style="width:auto" aria-label="Categoria">${opts([['', 'Todas as categorias'], ...S.categories.filter(c => c.kind === state.kind && !c.archived_at).map(c => [c.id, c.name])], state.cat)}</select>
-          <select class="select" id="fmet" style="width:auto" aria-label="Forma de pagamento">${opts([['', 'Todas as formas'], ...Object.entries(S.methods)], state.method)}</select>
-          <label class="fin-inl"><span>De</span><input class="input" type="date" id="ff" value="${state.from}"></label>
-          <label class="fin-inl"><span>Até</span><input class="input" type="date" id="ft" value="${state.to}"></label>
-          <span class="grow"></span>${M ? `<button class="btn secondary sm" id="imp">${icon('upload')}Importar planilha</button>` : ''}<button class="btn secondary sm" id="exp">${icon('file-text')}Exportar CSV</button></div>
-        <div id="lst">${skeleton(6)}</div>`;
-      $('#fcat', box).onchange = e => { state.cat = e.target.value; state.page = 1; list(); };
-      $('#fmet', box).onchange = e => { state.method = e.target.value; state.page = 1; list(); };
-      $('#fs', box).onclick = e => { const b = e.target.closest('[data-s]'); if (!b) return; state.status = b.dataset.s; state.page = 1; $$('#fs button', box).forEach(x => x.classList.toggle('on', x === b)); list(); };
-      let tm; $('#fq', box).oninput = e => { clearTimeout(tm); tm = setTimeout(() => { state.q = e.target.value.trim(); state.page = 1; list(); }, 250); };
-      $('#ff', box).onchange = e => { state.from = e.target.value; state.page = 1; list(); };
-      $('#ft', box).onchange = e => { state.to = e.target.value; state.page = 1; list(); };
-      $('#exp', box).onclick = exportCsv;
-      const ib = $('#imp', box); if (ib) ib.onclick = openImport;
-    }
-    await list();
+  async function pagar() { await lancamentos('expense'); }
+  async function receber() { await lancamentos('income'); }
+  async function lancamentos(kind) {
+    if (state.kind !== kind) { state.kind = kind; state.page = 1; state.cat = ''; }
+    const S = await loadSetup(), inc = kind === 'income';
+    box.innerHTML = '<div id="lst"></div>';
+    LV = listView($('#lst', box), {
+      filters: [
+        { id: 'status', label: 'Situação', type: 'radio', options: [['open', 'Em aberto'], ['overdue', inc ? 'Atrasadas' : 'Vencidas'], ['paid', inc ? 'Recebidas' : 'Pagas'], ['all', 'Todas'], ['canceled', 'Canceladas']], def: 'open' },
+        { id: 'cat', label: 'Categoria', type: 'select', options: [['', 'Todas as categorias'], ...S.categories.filter(c => c.kind === kind && !c.archived_at).map(c => [c.id, c.name])], def: '' },
+        { id: 'method', label: 'Forma de pagamento', type: 'select', options: [['', 'Todas as formas'], ...Object.entries(S.methods)], def: '' },
+        { id: 'account', label: 'Conta', type: 'select', options: [['', 'Todas as contas'], ...S.accounts.filter(a => !a.archived_at).map(a => [a.id, a.name])], def: '' },
+        ...(S.cost_centers.some(c => !c.archived_at) ? [{ id: 'cc', label: 'Centro de custo', type: 'select', options: [['', 'Todos'], ...S.cost_centers.filter(c => !c.archived_at).map(c => [c.id, c.name])], def: '' }] : []),
+      ],
+      search: { id: 'q', placeholder: `Buscar por ${inc ? 'cliente' : 'fornecedor'}, histórico ou nº do documento` },
+      period: { from: 'from', to: 'to', label: 'Vencimento' },
+      state: { status: state.status, cat: state.cat, method: state.method, q: state.q, from: state.from, to: state.to, page: state.page },
+      top: M ? `<button class="btn primary sm" data-new="${kind}">${icon('plus')}${inc ? 'Nova conta a receber' : 'Nova conta a pagar'}</button>` : '',
+      onState: L => Object.assign(state, { status: L.status, cat: L.cat, method: L.method, q: L.q, from: L.from, to: L.to, page: L.page }),
+      amount: e => e.amount_cents,
+      load: async L => {
+        const r = await get(`/finance/entries?${filterQs()}&page=${L.page}`);
+        const html = !r.rows.length ? empty(inc ? 'arrow-down-right' : 'arrow-up-right', inc ? 'Nenhuma conta a receber aqui' : 'Nenhuma conta a pagar aqui', L.status === 'open' ? (inc ? 'Vendas a prazo, boletos e cobranças em aberto aparecem nesta lista.' : 'Boletos, fornecedores e despesas em aberto aparecem nesta lista.') : 'Mude os filtros para ver outras contas.', M && L.status === 'open' ? `<button class="btn primary" data-new="${kind}">${icon('plus')}${inc ? 'Nova conta a receber' : 'Nova conta a pagar'}</button>` : '')
+          : `<div class="table-wrap"><table class="t"><thead><tr><th>${L.status === 'paid' ? (inc ? 'Recebido em' : 'Pago em') : 'Vencimento'}</th><th>${inc ? 'Cliente' : 'Fornecedor'}</th><th>Histórico</th><th class="hm">Categoria</th><th class="hm">Forma</th><th class="r">Valor</th><th class="hm">Situação</th>${M ? '<th></th>' : ''}</tr></thead><tbody>
+          ${r.rows.map(e => `<tr class="click" data-id="${e.id}" tabindex="0"><td class="num ${e.status === 'overdue' ? 'dn' : ''}" style="white-space:nowrap">${fmtDateFull(L.status === 'paid' ? e.paid_date : e.due_date)}</td>
+            <td>${esc(e.customer || '—')}${e.seller ? `<div class="hint">vend. ${esc(e.seller)}</div>` : ''}</td>
+            <td><b style="font-weight:550">${esc(e.description)}</b><div class="hint">${[e.document && 'nº ' + e.document, e.group_total ? `${e.group_index}/${e.group_total}` : '', e.account, e.attachments ? `${e.attachments} anexo(s)` : ''].filter(Boolean).map(esc).join(' · ')}</div></td>
+            <td class="sub hm">${esc(e.category || '—')}</td><td class="sub hm">${esc(e.payment_method ? S.methods[e.payment_method] : '—')}</td>
+            <td class="r num ${inc ? 'up' : ''}" style="font-weight:600;white-space:nowrap">${brl(e.amount_cents)}</td>
+            <td class="hm">${stBadge(e)}</td>${M ? `<td class="r">${e.status === 'pending' || e.status === 'overdue' ? `<button class="btn secondary sm" data-pay="${e.id}">${inc ? 'Receber' : 'Pagar'}</button>` : ''}</td>` : ''}</tr>`).join('')}
+          </tbody></table></div>
+          ${r.pages > 1 ? `<div class="pager"><span>Página ${r.page} de ${r.pages}</span><button class="btn secondary sm" data-pg="-1" ${r.page <= 1 ? 'disabled' : ''}>Anterior</button><button class="btn secondary sm" data-pg="1" ${r.page >= r.pages ? 'disabled' : ''}>Próxima</button></div>` : ''}`;
+        const overdue = r.rows.filter(e => e.status === 'overdue');
+        return { html, rows: r.rows, info: [[inc ? 'Contas a receber' : 'Contas a pagar', r.total], ['Valor total', `<span class="num ${inc ? 'up' : ''}">${brl(inc ? r.income_cents : r.expense_cents)}</span>`], ...(overdue.length ? [[inc ? 'Atrasadas nesta página' : 'Vencidas nesta página', `<span class="num dn">${overdue.length} · ${brl(overdue.reduce((a, e) => a + e.amount_cents, 0))}</span>`]] : [])] };
+      },
+      actions: M ? [
+        { label: inc ? 'Receber selecionadas' : 'Pagar selecionadas', icon: 'check', when: e => e.status === 'pending' || e.status === 'overdue', run: async ids => {
+          const S2 = await loadSetup(), accs = S2.accounts.filter(a => !a.archived_at);
+          const b = await askBulk(inc ? 'Registrar recebimentos' : 'Registrar pagamentos', `<p class="full">${ids.length} ${ids.length === 1 ? 'conta' : 'contas'} ${inc ? 'recebidas' : 'pagas'} de uma vez, na mesma data e conta.</p>
+            <label class="field"><span>Data</span><input class="input" type="date" name="paid_date" value="${localToday()}" required></label>
+            <label class="field"><span>Conta</span><select class="select" name="account_id" required>${opts([['', 'Escolha'], ...accs.map(a => [a.id, a.name])], '')}</select></label>`, inc ? 'Confirmar recebimentos' : 'Confirmar pagamentos');
+          if (!b) return false;
+          return bulk(ids, 'pay', b);
+        } },
+        catAction(kind),
+        { label: 'Cancelar selecionadas', icon: 'x', tone: 'danger', when: e => e.status === 'pending' || e.status === 'overdue', confirm: n => `${n} ${n === 1 ? 'conta em aberto será cancelada' : 'contas em aberto serão canceladas'}. Elas saem das listas, mas podem ser restauradas uma a uma.`, run: ids => bulk(ids, 'cancel') },
+      ] : [],
+      tools: [
+        { label: 'Exportar CSV', icon: 'download', run: exportCsv },
+        ...(M ? [{ label: 'Importar planilha', icon: 'upload', run: openImport }] : []),
+        { label: 'Imprimir lista', icon: 'printer', run: () => printList(inc ? 'Contas a receber' : 'Contas a pagar', $('#lst', box)) },
+      ],
+    });
+    await LV.reload();
   }
-  const filterQs = () => `kind=${state.kind}&status=${state.status}&q=${encodeURIComponent(state.q)}&from=${state.from}&to=${state.to}&category=${state.cat}&method=${state.method}`;
-  async function list() {
-    const L = $('#lst', box); if (!L) return;
-    try {
-      const r = await get(`/finance/entries?${filterQs()}&page=${state.page}`);
-      const inc = state.kind === 'income', S = await loadSetup();
-      if (!r.rows.length) { L.innerHTML = empty(inc ? 'arrow-down-right' : 'arrow-up-right', inc ? 'Nenhuma conta a receber aqui' : 'Nenhuma conta a pagar aqui', state.status === 'open' ? (inc ? 'Vendas a prazo, boletos e cobranças em aberto aparecem nesta lista.' : 'Boletos, fornecedores e despesas em aberto aparecem nesta lista.') : 'Mude os filtros para ver outras contas.', M && state.status === 'open' ? `<button class="btn primary" data-new="${state.kind}">${icon('plus')}${inc ? 'Nova conta a receber' : 'Nova conta a pagar'}</button>` : ''); return; }
-      L.innerHTML = `<div class="table-wrap"><table class="t"><thead><tr><th>${state.status === 'paid' ? (inc ? 'Recebido em' : 'Pago em') : 'Vencimento'}</th><th>${inc ? 'Cliente' : 'Fornecedor'}</th><th>Histórico</th><th class="hm">Categoria</th><th class="hm">Forma</th><th class="r">Valor</th><th class="hm">Situação</th>${M ? '<th></th>' : ''}</tr></thead><tbody>
-        ${r.rows.map(e => `<tr class="click" data-id="${e.id}" tabindex="0"><td class="num ${e.status === 'overdue' ? 'dn' : ''}" style="white-space:nowrap">${fmtDateFull(state.status === 'paid' ? e.paid_date : e.due_date)}</td>
-          <td>${esc(e.customer || '—')}${e.seller ? `<div class="hint">vend. ${esc(e.seller)}</div>` : ''}</td>
-          <td><b style="font-weight:550">${esc(e.description)}</b><div class="hint">${[e.document && 'nº ' + e.document, e.group_total ? `${e.group_index}/${e.group_total}` : '', e.account, e.attachments ? `${e.attachments} anexo(s)` : ''].filter(Boolean).map(esc).join(' · ')}</div></td>
-          <td class="sub hm">${esc(e.category || '—')}</td><td class="sub hm">${esc(e.payment_method ? S.methods[e.payment_method] : '—')}</td>
-          <td class="r num ${inc ? 'up' : ''}" style="font-weight:600;white-space:nowrap">${brl(e.amount_cents)}</td>
-          <td class="hm">${stBadge(e)}</td>${M ? `<td class="r">${e.status === 'pending' || e.status === 'overdue' ? `<button class="btn secondary sm" data-pay="${e.id}">${inc ? 'Receber' : 'Pagar'}</button>` : ''}</td>` : ''}</tr>`).join('')}
-        </tbody></table></div>
-        <div class="pager"><span>${r.total} conta${r.total > 1 ? 's' : ''} · total <b class="num ${inc ? 'up' : ''}">${brl(inc ? r.income_cents : r.expense_cents)}</b></span>${r.pages > 1 ? `<button class="btn secondary sm" data-pg="-1" ${r.page <= 1 ? 'disabled' : ''}>Anterior</button><button class="btn secondary sm" data-pg="1" ${r.page >= r.pages ? 'disabled' : ''}>Próxima</button>` : ''}</div>`;
-      L._rows = r.rows;
-    } catch (e) { L.innerHTML = errorBox(e); const b = $('[data-retry]', L); if (b) b.onclick = list; }
-  }
+  const filterQs = () => { const L = LV ? LV.S : state; return `kind=${state.kind}&status=${L.status}&q=${encodeURIComponent(L.q)}&from=${L.from}&to=${L.to}&category=${L.cat}&method=${L.method}&account=${L.account || ''}&cost_center=${L.cc || ''}`; };
+  const list = () => (LV ? LV.reload({ keep: true }) : show());
   async function exportCsv() {
     try {
       const r = await get(`/finance/entries?${filterQs()}&export=1`);
@@ -538,8 +592,8 @@ export default async function render({ root, query, app, route }) {
     if (go) { e.preventDefault(); const g = go.dataset.go; state.kind = g === 'rec' ? 'income' : 'expense'; state.status = g === 'overdue' ? 'overdue' : 'open'; state.page = 1; tab = g === 'rec' ? 'receber' : 'pagar'; box.innerHTML = ''; return show(); }
     const tg = e.target.closest('[data-tabgo]'); if (tg) { e.preventDefault(); tab = tg.dataset.tabgo; return show(); }
     const pay = e.target.closest('[data-pay]');
-    if (pay) { e.stopPropagation(); const row = ($('#lst', box)._rows || []).find(r => r.id === pay.dataset.pay); const S = await loadSetup(); return openPay(app, row, S, () => { toast(row.kind === 'income' ? 'Recebimento registrado' : 'Pagamento registrado', { tone: 'success' }); SETUP = null; changed(); }); }
-    const pg = e.target.closest('[data-pg]'); if (pg) { state.page += Number(pg.dataset.pg); return list(); }
+    if (pay) { e.stopPropagation(); const row = (LV ? LV.rows() : []).find(r => r.id === pay.dataset.pay); const S = await loadSetup(); return openPay(app, row, S, () => { toast(row.kind === 'income' ? 'Recebimento registrado' : 'Pagamento registrado', { tone: 'success' }); SETUP = null; changed(); }); }
+    const pg = e.target.closest('[data-pg]'); if (pg && LV) { LV.S.page = (LV.S.page || 1) + Number(pg.dataset.pg); return LV.reload(); }
     const tr = e.target.closest('tr[data-id]'); if (tr) return openEntryForm(app, { id: tr.dataset.id });
     const add = e.target.closest('[data-add]'); if (add) { const [p, k] = add.dataset.add.split('|'); return openSimple(p, null, k); }
     const ed = e.target.closest('[data-ed]');

@@ -1,5 +1,6 @@
 // BOUT Stock: produtos, movimentações, compras, inventário, relatórios (ABC, giro, reposição) e cadastros.
 import { get, post, put } from '../api.js';
+import { listView, downloadCsv, printList } from '../listview.js';
 import { $, $$, esc, icon, empty, errorBox, skeleton, drawer, modal, toast, toastError, busy, opts, badge, fmtDateFull, fmtDateTime, localToday, confirmDialog } from '../ui.js';
 
 const brl = c => (c === null || c === undefined ? '—' : (c / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }));
@@ -162,40 +163,122 @@ export default async function render({ root, query, app, route }) {
   async function show() {
     $$('[data-tab]', root).forEach(b => b.classList.toggle('on', b.dataset.tab === st.tab));
     history.replaceState(null, '', `#/${route.path}?aba=${st.tab}`);
+    if (LV) { LV.destroy(); LV = null; }
     try { if (VT && st.tab === 'grade') await VT.grade(box, VX); else if (AP && st.tab === 'hoje') await AP.hoje(box, APX); else if (AP && st.tab === 'balcao') await AP.balcao(box, APX); else if (AP && st.tab === 'aplicacoes') await AP.aplicacoes(box, APX, APX.find);
       else await ({ produtos, movimentos, compras, inventario, relatorios, cadastros })[st.tab](); }
     catch (e) { box.innerHTML = errorBox(e); const r = $('[data-retry]', box); if (r) r.onclick = show; }
   }
   const unitSel = () => S.units_list.length > 1 ? `<select class="select" id="un" style="width:auto">${opts([['', 'Todas as unidades'], ...S.units_list.map(u => [u.id, u.name])], st.unit)}</select>` : '';
+  let LV = null;
+  const unitOpts = () => [['', 'Todas as unidades'], ...S.units_list.map(u => [u.id, u.name])];
+  const askOne = (title, field, ok) => new Promise(res => {
+    const m = modal({ title, body: `<form id="bkF" class="form-grid">${field}</form>`, actions: `<button class="btn secondary" data-close>Cancelar</button><button class="btn primary" form="bkF">${esc(ok)}</button>` });
+    let done = false;
+    $('#bkF', m.el).onsubmit = ev => { ev.preventDefault(); done = true; const b = Object.fromEntries(new FormData(ev.target)); m.close(); res(b); };
+    m.el.addEventListener('close', () => { if (!done) res(null); });
+  });
+  const bulk = async (ids, action, extra = {}) => {
+    const r = await post('/stock/products/bulk', { ids, action, ...extra }); SET = null;
+    return `${r.done} produto${r.done === 1 ? '' : 's'} atualizado${r.done === 1 ? '' : 's'}${r.skipped.length ? ` · ${r.skipped.length} pulado${r.skipped.length > 1 ? 's' : ''} (${r.skipped[0].reason})` : ''}`;
+  };
   async function produtos() {
-    const r = await get(`/stock/products?q=${encodeURIComponent(st.q)}&unit=${st.unit}&low=${st.low ? 1 : 0}&page=${st.page}`);
-    box.innerHTML = `<div class="toolbar"><input class="input" type="search" id="qq" placeholder="Nome, SKU ou código de barras" value="${esc(st.q)}">${unitSel()}<label class="check"><input type="checkbox" id="low" ${st.low ? 'checked' : ''}> Só abaixo do mínimo</label><span class="grow"></span><button class="btn secondary sm" id="exp">${icon('file-text')}Exportar CSV</button></div>
-      ${r.rows.length ? `<div class="table-wrap"><table class="t"><thead><tr><th>Produto</th><th class="r">Disponível</th><th class="r hm">Reservado</th><th class="r hm">A receber</th><th class="r hm">Mínimo</th><th class="r hm">Custo médio</th><th class="r">Preço</th></tr></thead><tbody>
-        ${r.rows.map(p => { const low = p.min_qty_m > 0 && p.available_m <= p.min_qty_m; return `<tr class="click" data-id="${p.id}" tabindex="0"><td><b style="font-weight:550">${esc(p.name)}</b><div class="hint">${esc(p.sku)}${p.barcode ? ' · ' + esc(p.barcode) : ''}${p.category ? ' · ' + esc(p.category) : ''}</div></td>
-          <td class="r num ${low ? 'dn' : ''}" style="font-weight:600">${fmtQty(p.available_m, p.unit)}${low ? ` ${icon('alert-triangle')}` : ''}</td><td class="r num hm">${p.reserved_m ? fmtQty(p.reserved_m) : '—'}</td><td class="r num hm">${p.incoming_m ? fmtQty(p.incoming_m) : '—'}</td><td class="r num hm">${p.min_qty_m ? fmtQty(p.min_qty_m) : '—'}</td><td class="r num hm">${brl(p.avg_cost_cents)}</td><td class="r num">${brl(p.price_cents)}</td></tr>`; }).join('')}</tbody></table></div>
-        <div class="pager"><span>${r.total} produto${r.total === 1 ? '' : 's'}</span>${r.pages > 1 ? `<button class="btn secondary sm" data-pg="-1" ${r.page <= 1 ? 'disabled' : ''}>Anterior</button><button class="btn secondary sm" data-pg="1" ${r.page >= r.pages ? 'disabled' : ''}>Próxima</button>` : ''}</div>`
-        : empty('package', st.q || st.low ? 'Nenhum produto encontrado' : 'Nenhum produto ainda', 'Cadastre produtos com SKU, código de barras, preço e estoque mínimo.', S.can.manage && !st.q ? `<button class="btn primary" id="nP2">${icon('plus')}Cadastrar produto</button>` : '')}`;
+    box.innerHTML = '<div id="lvb"></div>';
+    LV = listView($('#lvb', box), {
+      filters: [
+        { id: 'arch', label: 'Situação', type: 'radio', options: [['0', 'Ativos'], ['1', 'Arquivados']], def: '0' },
+        { id: 'low', label: 'Saldo', type: 'radio', options: [['', 'Todos'], ['1', 'Abaixo do mínimo']], def: '' },
+        { id: 'category', label: 'Categoria', type: 'select', options: [['', 'Todas as categorias'], ...S.categories.filter(c => !c.archived_at).map(c => [c.id, c.name])], def: '' },
+        { id: 'supplier', label: 'Fornecedor', type: 'select', options: [['', 'Todos os fornecedores'], ...S.suppliers.filter(c => !c.archived_at).map(c => [c.id, c.name])], def: '' },
+        ...(S.units_list.length > 1 ? [{ id: 'unit', label: 'Unidade', type: 'select', options: unitOpts(), def: '' }] : []),
+      ],
+      search: { id: 'q', placeholder: 'Nome, SKU ou código de barras' },
+      state: { q: st.q, unit: st.unit, low: st.low ? '1' : '', page: st.page, ...(st.pf || {}) },
+      onState: L => { st.q = L.q; st.unit = L.unit || ''; st.low = L.low === '1'; st.page = L.page; st.pf = { arch: L.arch, category: L.category, supplier: L.supplier }; },
+      load: async L => {
+        const r = await get(`/stock/products?q=${encodeURIComponent(L.q)}&unit=${L.unit || ''}&low=${L.low ? 1 : 0}&page=${L.page}&category=${L.category}&supplier=${L.supplier}&archived=${L.arch}`);
+        const filtered = L.q || L.low || L.category || L.supplier || L.arch === '1';
+        const html = r.rows.length ? `<div class="table-wrap"><table class="t"><thead><tr><th>Produto</th><th class="r">Disponível</th><th class="r hm">Reservado</th><th class="r hm">A receber</th><th class="r hm">Mínimo</th><th class="r hm">Custo médio</th><th class="r">Preço</th></tr></thead><tbody>
+          ${r.rows.map(p => { const low = p.min_qty_m > 0 && p.available_m <= p.min_qty_m; return `<tr class="click" data-id="${p.id}" tabindex="0"><td><b style="font-weight:550">${esc(p.name)}</b><div class="hint">${esc(p.sku)}${p.barcode ? ' · ' + esc(p.barcode) : ''}${p.category ? ' · ' + esc(p.category) : ''}${p.supplier ? ' · ' + esc(p.supplier) : ''}</div></td>
+            <td class="r num ${low ? 'dn' : ''}" style="font-weight:600">${fmtQty(p.available_m, p.unit)}${low ? ` ${icon('alert-triangle')}` : ''}</td><td class="r num hm">${p.reserved_m ? fmtQty(p.reserved_m) : '—'}</td><td class="r num hm">${p.incoming_m ? fmtQty(p.incoming_m) : '—'}</td><td class="r num hm">${p.min_qty_m ? fmtQty(p.min_qty_m) : '—'}</td><td class="r num hm">${brl(p.avg_cost_cents)}</td><td class="r num">${brl(p.price_cents)}</td></tr>`; }).join('')}</tbody></table></div>
+          ${r.pages > 1 ? `<div class="pager"><span>Página ${r.page} de ${r.pages}</span><button class="btn secondary sm" data-pg="-1" ${r.page <= 1 ? 'disabled' : ''}>Anterior</button><button class="btn secondary sm" data-pg="1" ${r.page >= r.pages ? 'disabled' : ''}>Próxima</button></div>` : ''}`
+          : empty('package', filtered ? 'Nenhum produto encontrado' : 'Nenhum produto ainda', filtered ? 'Mude a busca ou os filtros.' : 'Cadastre produtos com SKU, código de barras, preço e estoque mínimo.', S.can.manage && !filtered ? `<button class="btn primary" id="nP2">${icon('plus')}Cadastrar produto</button>` : '');
+        const low = r.rows.filter(p => p.min_qty_m > 0 && p.available_m <= p.min_qty_m).length;
+        const stockCost = r.rows.reduce((a, p) => a + Math.max(0, p.qty_m) * (p.avg_cost_cents || 0) / 1000, 0);
+        return { html, rows: r.rows, info: [['Produtos', r.total], ['Abaixo do mínimo nesta página', low ? `<span class="dn">${low}</span>` : '0'], ['Estoque a custo nesta página', brl(Math.round(stockCost))]] };
+      },
+      actions: S.can.manage ? [
+        { label: 'Reajustar preço', icon: 'trending-up', when: p => !p.archived_at && p.price_cents > 0, run: async ids => {
+          const b = await askOne('Reajustar preço de venda', `<label class="field full"><span>Reajuste em % para ${ids.length} produto${ids.length > 1 ? 's' : ''} (use negativo para baixar)</span><input class="input num" name="pct" inputmode="decimal" placeholder="Ex.: 10 ou -5" required></label><p class="hint full">O novo preço é arredondado para o centavo. O custo não muda.</p>`, 'Reajustar');
+          if (!b) return false; const pct = Number(String(b.pct).replace(',', '.'));
+          if (!Number.isFinite(pct) || !pct) { toast('Reajuste inválido', { tone: 'error' }); return false; }
+          return bulk(ids, 'price_pct', { pct });
+        } },
+        { label: 'Trocar categoria', icon: 'layers', run: async ids => {
+          const b = await askOne('Trocar categoria', `<label class="field full"><span>Categoria de ${ids.length} produto${ids.length > 1 ? 's' : ''}</span><select class="select" name="v">${opts([['', 'Sem categoria'], ...S.categories.filter(c => !c.archived_at).map(c => [c.id, c.name])], '')}</select></label>`, 'Salvar');
+          return b ? bulk(ids, 'category', { category_id: b.v || null }) : false;
+        } },
+        { label: 'Trocar fornecedor', icon: 'briefcase', run: async ids => {
+          const b = await askOne('Trocar fornecedor', `<label class="field full"><span>Fornecedor de ${ids.length} produto${ids.length > 1 ? 's' : ''}</span><select class="select" name="v">${opts([['', 'Sem fornecedor'], ...S.suppliers.filter(c => !c.archived_at).map(c => [c.id, c.name])], '')}</select></label>`, 'Salvar');
+          return b ? bulk(ids, 'supplier', { supplier_id: b.v || null }) : false;
+        } },
+        { label: 'Arquivar', icon: 'archive', tone: 'danger', when: p => !p.archived_at, confirm: n => `${n} produto${n > 1 ? 's saem' : ' sai'} das listas e do PDV. O histórico de movimentações continua e dá para restaurar depois.`, run: ids => bulk(ids, 'archive') },
+        { label: 'Restaurar', icon: 'rotate-ccw', when: p => !!p.archived_at, run: ids => bulk(ids, 'restore') },
+      ] : [],
+      tools: [
+        { label: 'Exportar CSV (todos)', icon: 'download', run: () => exportCsv() },
+        { label: 'Imprimir lista', icon: 'printer', run: () => printList('Produtos em estoque', $('#lvb', box)) },
+        ...(S.can.manage ? [{ label: 'Movimentar estoque', icon: 'arrow-up-right', run: () => openMove(app) }] : []),
+      ],
+    });
+    await LV.reload();
   }
   async function exportCsv() {
     const r = await get(`/stock/products?unit=${st.unit}&export=1`);
-    const cell = v => { const s = String(v ?? ''); return /[;"\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
-    const lines = [['Produto', 'SKU', 'Código de barras', 'Unidade', 'Categoria', 'Fornecedor', 'Saldo', 'Reservado', 'Disponível', 'A receber', 'Mínimo', 'Custo médio', 'Preço'].join(';'),
-      ...r.rows.map(p => [p.name, p.sku, p.barcode, p.unit, p.category, p.supplier, qVal(p.qty_m), qVal(p.reserved_m), qVal(p.available_m), qVal(p.incoming_m), qVal(p.min_qty_m), moneyVal(p.avg_cost_cents), moneyVal(p.price_cents)].map(cell).join(';'))];
-    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['﻿' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' })); a.download = `estoque-${localToday()}.csv`; document.body.appendChild(a); a.click(); a.remove();
+    downloadCsv(`estoque-${localToday()}.csv`, ['Produto', 'SKU', 'Código de barras', 'Unidade', 'Categoria', 'Fornecedor', 'Saldo', 'Reservado', 'Disponível', 'A receber', 'Mínimo', 'Custo médio', 'Preço'],
+      r.rows.map(p => [p.name, p.sku, p.barcode, p.unit, p.category, p.supplier, qVal(p.qty_m), qVal(p.reserved_m), qVal(p.available_m), qVal(p.incoming_m), qVal(p.min_qty_m), moneyVal(p.avg_cost_cents), moneyVal(p.price_cents)]));
   }
   async function movimentos() {
-    const r = await get(`/stock/moves?kind=${st.kind}&unit=${st.unit}&page=${st.page}`);
-    box.innerHTML = `<div class="toolbar"><select class="select" id="mk" style="width:auto">${opts([['', 'Todos os tipos'], ...Object.entries(KIND)], st.kind)}</select>${unitSel()}<span class="hint">Cada linha mostra a variação e o saldo resultante. O histórico não pode ser editado nem apagado.</span></div>
-      ${r.rows.length ? `<div class="table-wrap"><table class="t"><thead><tr><th>Quando</th><th>Produto</th><th>Tipo</th><th class="r">Qtd.</th><th class="r hm">Saldo</th><th class="hm">Por</th></tr></thead><tbody>
-        ${r.rows.map(m => `<tr><td class="sub">${fmtDateTime(m.created_at)}</td><td><b style="font-weight:550">${esc(m.product)}</b><div class="hint">${esc(m.sku)}${S.units_list.length > 1 ? ' · ' + esc(m.unit_name) : ''}${m.note ? ' · ' + esc(m.note) : ''}</div></td><td>${esc(KIND[m.kind])}</td><td class="r num ${m.qty_m < 0 ? 'dn' : 'up'}">${m.qty_m > 0 ? '+' : ''}${fmtQty(m.qty_m, m.unit)}</td><td class="r num hm">${fmtQty(m.balance_after_m)}</td><td class="sub hm">${esc(m.user || '—')}</td></tr>`).join('')}</tbody></table></div>
-        <div class="pager"><span>${r.total} movimentação${r.total === 1 ? '' : 'ões'}</span>${r.pages > 1 ? `<button class="btn secondary sm" data-pg="-1" ${r.page <= 1 ? 'disabled' : ''}>Anterior</button><button class="btn secondary sm" data-pg="1" ${r.page >= r.pages ? 'disabled' : ''}>Próxima</button>` : ''}</div>` : empty('history', 'Nenhuma movimentação')}
-      ${S.can.manage && S.units_list.length > 1 ? `<div style="margin-top:14px"><button class="btn secondary sm" id="trf">${icon('arrow-up-right')}Transferir entre unidades</button></div>` : ''}`;
+    box.innerHTML = '<div id="lvb"></div>';
+    LV = listView($('#lvb', box), {
+      filters: [
+        { id: 'kind', label: 'Tipo', type: 'select', options: [['', 'Todos os tipos'], ...Object.entries(KIND)], def: '' },
+        ...(S.units_list.length > 1 ? [{ id: 'unit', label: 'Unidade', type: 'select', options: unitOpts(), def: '' }] : []),
+      ],
+      period: { from: 'from', to: 'to', label: 'Período' },
+      state: { kind: st.kind, unit: st.unit, page: st.page },
+      onState: L => { st.kind = L.kind; st.unit = L.unit || ''; st.page = L.page; },
+      top: S.can.manage && S.units_list.length > 1 ? `<button class="btn secondary sm" id="trf">${icon('arrow-up-right')}Transferir entre unidades</button>` : '',
+      load: async L => {
+        const r = await get(`/stock/moves?kind=${L.kind}&unit=${L.unit || ''}&page=${L.page}&from=${L.from}&to=${L.to}`);
+        const html = r.rows.length ? `<div class="table-wrap"><table class="t"><thead><tr><th>Quando</th><th>Produto</th><th>Tipo</th><th class="r">Qtd.</th><th class="r hm">Saldo</th><th class="hm">Por</th></tr></thead><tbody>
+          ${r.rows.map(m => `<tr><td class="sub">${fmtDateTime(m.created_at)}</td><td><b style="font-weight:550">${esc(m.product)}</b><div class="hint">${esc(m.sku)}${S.units_list.length > 1 ? ' · ' + esc(m.unit_name) : ''}${m.note ? ' · ' + esc(m.note) : ''}</div></td><td>${esc(KIND[m.kind])}</td><td class="r num ${m.qty_m < 0 ? 'dn' : 'up'}">${m.qty_m > 0 ? '+' : ''}${fmtQty(m.qty_m, m.unit)}</td><td class="r num hm">${fmtQty(m.balance_after_m)}</td><td class="sub hm">${esc(m.user || '—')}</td></tr>`).join('')}</tbody></table></div>
+          ${r.pages > 1 ? `<div class="pager"><span>Página ${r.page} de ${r.pages}</span><button class="btn secondary sm" data-pg="-1" ${r.page <= 1 ? 'disabled' : ''}>Anterior</button><button class="btn secondary sm" data-pg="1" ${r.page >= r.pages ? 'disabled' : ''}>Próxima</button></div>` : ''}` : empty('history', 'Nenhuma movimentação', 'Mude o período ou os filtros.');
+        LV._moves = r.rows;
+        return { html, rows: [], info: [['Movimentações', r.total], ['Entradas nesta página', r.rows.filter(m => m.qty_m > 0).length], ['Saídas nesta página', r.rows.filter(m => m.qty_m < 0).length], ['Histórico', 'não pode ser editado nem apagado']] };
+      },
+      tools: [
+        { label: 'Exportar CSV da página', icon: 'download', run: () => { const rs = LV._moves || []; if (!rs.length) return toast('Nada para exportar', { tone: 'error' }); downloadCsv(`movimentacoes-${localToday()}.csv`, ['Quando', 'Produto', 'SKU', 'Tipo', 'Quantidade', 'Saldo', 'Unidade', 'Por', 'Observação'], rs.map(m => [fmtDateTime(m.created_at), m.product, m.sku, KIND[m.kind], qVal(m.qty_m), qVal(m.balance_after_m), m.unit_name, m.user, m.note])); } },
+        { label: 'Imprimir lista', icon: 'printer', run: () => printList('Movimentações de estoque', $('#lvb', box)) },
+      ],
+    });
+    await LV.reload();
   }
   async function compras() {
-    const L = await get('/stock/purchases?status=' + st.pst);
-    box.innerHTML = `<div class="toolbar"><div class="seg" id="ps">${[['ordered', 'Em aberto'], ['received', 'Recebidos'], ['canceled', 'Cancelados'], ['all', 'Todos']].map(([k, l]) => `<button data-ps="${k}" class="${st.pst === k ? 'on' : ''}">${l}</button>`).join('')}</div><span class="grow"></span>${S.can.purchase ? `<button class="btn primary sm" id="nPc">${icon('plus')}Novo pedido de compra</button>` : ''}</div>
-      ${L.length ? `<div class="table-wrap"><table class="t"><thead><tr><th>Nº</th><th>Fornecedor</th><th class="hm">Itens</th><th class="hm">Previsão</th><th class="r">Total</th><th>Situação</th></tr></thead><tbody>
-        ${L.map(p => `<tr class="click" data-pc="${p.id}"><td class="num">${p.number}</td><td>${esc(p.supplier || '—')}${S.units_list.length > 1 ? `<div class="hint">${esc(p.unit_name)}</div>` : ''}</td><td class="hm">${p.items}</td><td class="sub hm">${p.expected_date ? fmtDateFull(p.expected_date) : '—'}</td><td class="r num">${brl(p.total_cents)}</td><td>${badge(...PST[p.status])}${p.fin_entry_id ? ' ' + badge('A pagar lançado', 'success') : ''}</td></tr>`).join('')}</tbody></table></div>` : empty('shopping-bag', 'Nenhum pedido aqui')}`;
+    box.innerHTML = '<div id="lvb"></div>';
+    LV = listView($('#lvb', box), {
+      filters: [{ id: 'pst', label: 'Situação', type: 'radio', options: [['ordered', 'Em aberto'], ['received', 'Recebidos'], ['canceled', 'Cancelados'], ['all', 'Todos']], def: 'ordered' }],
+      state: { pst: st.pst },
+      onState: L => { st.pst = L.pst; },
+      top: S.can.purchase ? `<button class="btn primary sm" id="nPc">${icon('plus')}Novo pedido de compra</button>` : '',
+      load: async L => {
+        const rows = await get('/stock/purchases?status=' + L.pst);
+        const html = rows.length ? `<div class="table-wrap"><table class="t"><thead><tr><th>Nº</th><th>Fornecedor</th><th class="hm">Itens</th><th class="hm">Previsão</th><th class="r">Total</th><th>Situação</th></tr></thead><tbody>
+          ${rows.map(p => `<tr class="click" data-pc="${p.id}"><td class="num">${p.number}</td><td>${esc(p.supplier || '—')}${S.units_list.length > 1 ? `<div class="hint">${esc(p.unit_name)}</div>` : ''}</td><td class="hm">${p.items}</td><td class="sub hm">${p.expected_date ? fmtDateFull(p.expected_date) : '—'}</td><td class="r num">${brl(p.total_cents)}</td><td>${badge(...PST[p.status])}${p.fin_entry_id ? ' ' + badge('A pagar lançado', 'success') : ''}</td></tr>`).join('')}</tbody></table></div>` : empty('shopping-bag', 'Nenhum pedido aqui');
+        return { html, rows: [], info: [['Pedidos', rows.length], ['Valor total', brl(rows.reduce((a, p) => a + (p.total_cents || 0), 0))]] };
+      },
+      tools: [{ label: 'Imprimir lista', icon: 'printer', run: () => printList('Pedidos de compra', $('#lvb', box)) }],
+    });
+    await LV.reload();
   }
   async function inventario() {
     const L = await get('/stock/inventories');
@@ -272,10 +355,9 @@ export default async function render({ root, query, app, route }) {
     if (e.target.closest('#nP,#nP2')) return openProductForm(app, null, show);
     if (e.target.closest('#nMv')) return openMove(app);
     const tr = e.target.closest('tr[data-id]'); if (tr) return openProductForm(app, tr.dataset.id, show);
-    const pg = e.target.closest('[data-pg]'); if (pg) { st.page += Number(pg.dataset.pg); return show(); }
+    const pg = e.target.closest('[data-pg]'); if (pg && LV) { LV.S.page = (LV.S.page || 1) + Number(pg.dataset.pg); return LV.reload(); }
     if (e.target.closest('#exp')) return exportCsv().catch(toastError);
-    const ps = e.target.closest('[data-ps]'); if (ps) { st.pst = ps.dataset.ps; return show(); }
-    if (e.target.closest('#nPc')) return openPurchase(app, null, show);
+        if (e.target.closest('#nPc')) return openPurchase(app, null, show);
     const pc = e.target.closest('[data-pc]'); if (pc) return openPurchase(app, pc.dataset.pc, show);
     if (e.target.closest('#nInv')) { const u = $('#iu', box); try { await post('/stock/inventories', { unit_id: u ? u.value : null }); show(); } catch (x) { toastError(x); } return; }
     const rg = e.target.closest('[data-rg]'); if (rg) { st.range = rg.dataset.rg; return show(); }
@@ -288,7 +370,7 @@ export default async function render({ root, query, app, route }) {
   let tm;
   root.addEventListener('input', e => { if (e.target.id === 'qq') { clearTimeout(tm); tm = setTimeout(() => { st.q = e.target.value.trim(); st.page = 1; show().then(() => { const q = $('#qq', box); if (q) { q.focus(); q.setSelectionRange(q.value.length, q.value.length); } }); }, 300); } });
   root.addEventListener('change', e => { if (e.target.id === 'un') { st.unit = e.target.value; st.page = 1; show(); } if (e.target.id === 'low') { st.low = e.target.checked; st.page = 1; show(); } if (e.target.id === 'mk') { st.kind = e.target.value; st.page = 1; show(); } });
-  const onData = () => { if (st.tab !== 'inventario') show(); };
+  const onData = () => { if (LV) LV.reload({ keep: true }); else if (st.tab !== 'inventario') show(); };
   window.addEventListener('bout:data', onData);
   await show();
   if (query.get('id')) openProductForm(app, query.get('id'), show);
