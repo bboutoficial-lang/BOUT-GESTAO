@@ -34,8 +34,23 @@ const primaryUnit = cid => (D.get('SELECT id FROM units WHERE company_id=? AND a
 
 /* ---------- clube ---------- */
 const month = (d = today()) => d.slice(0, 7);
+const nextMonth = (m = month()) => { const [y, mm] = m.split('-').map(Number); return mm === 12 ? `${y + 1}-01` : `${y}-${String(mm + 1).padStart(2, '0')}`; };
 const planServices = p => { try { return JSON.parse(p.service_ids_json || '[]'); } catch (_) { return []; } };
-const activeSub = (cid, customerId) => customerId ? D.get("SELECT s.*, p.name AS plan_name, p.uses_per_month, p.service_ids_json, p.price_cents FROM brb_subscriptions s JOIN brb_plans p ON p.id=s.plan_id WHERE s.company_id=? AND s.customer_id=? AND s.status='active'", cid, customerId) : null;
+// Regras do clube alteradas pelo gestor entram em vigor no ciclo seguinte (mês): ao virar o ciclo, passam a valer
+function settlePlans(cid) {
+  for (const p of D.all('SELECT id, pending_json FROM brb_plans WHERE company_id=? AND pending_from IS NOT NULL AND pending_from <= ?', cid, month())) {
+    const n = JSON.parse(p.pending_json || '{}');
+    D.run('UPDATE brb_plans SET price_cents=?, uses_per_month=?, service_ids_json=?, pending_json=NULL, pending_from=NULL, pending_by=NULL, updated_at=? WHERE id=?', n.price_cents, n.uses_per_month, n.service_ids_json, D.now(), p.id);
+  }
+}
+// Benefício do clube no ciclo: plano, usos do mês e quantos ainda restam (nulo = ilimitado)
+function clubOf(cid, customerId) {
+  const s = activeSub(cid, customerId); if (!s) return null;
+  const used = usedInMonth(s.id, month()), left = s.uses_per_month === null ? null : Math.max(0, s.uses_per_month - used);
+  return { subscription_id: s.id, plan: s.plan_name, uses_per_month: s.uses_per_month, used, left, available: left === null || left > 0 };
+}
+const QK = "COALESCE(t.queue_pos, (julianday(t.queued_at)-2440587.5)*86400000)";   // ordem da fila (organizada pelo atendente ou por chegada)
+const activeSub = (cid, customerId) => customerId ? (settlePlans(cid), D.get("SELECT s.*, p.name AS plan_name, p.uses_per_month, p.service_ids_json, p.price_cents FROM brb_subscriptions s JOIN brb_plans p ON p.id=s.plan_id WHERE s.company_id=? AND s.customer_id=? AND s.status='active'", cid, customerId)) : null;
 const usedInMonth = (subId, m) => D.get("SELECT COALESCE(sum(i.qty),0) n FROM brb_ticket_items i JOIN brb_tickets t ON t.id=i.ticket_id WHERE t.subscription_id=? AND t.status='closed' AND i.covered=1 AND substr(t.day,1,7)=?", subId, m).n;
 
 function income(ctx, { amount, description, customer_id, document, paid, due }) {
@@ -63,27 +78,30 @@ function addService(ctx, ticket, serviceId, price) {
   D.run('INSERT INTO brb_ticket_items (id, company_id, ticket_id, kind, service_id, name, qty, unit_price_cents, total_cents, barber_id, created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)', D.uuid(), ctx.company.id, ticket.id, 'service', s.id, s.name.slice(0, 120), 1, p, p, ticket.barber_id, D.now());
 }
 function ticketRows(cid, where, ...a) {
-  return D.all(`SELECT t.*, c.phone, r.name AS barber FROM brb_tickets t LEFT JOIN customers c ON c.id=t.customer_id LEFT JOIN brb_barbers b ON b.id=t.barber_id LEFT JOIN sch_resources r ON r.id=b.resource_id WHERE t.company_id=? AND ${where} ORDER BY t.queued_at`, cid, ...a)
+  return D.all(`SELECT t.*, ${QK} AS qk, c.phone, r.name AS barber, b.chair, u.name AS started_by_name FROM brb_tickets t LEFT JOIN customers c ON c.id=t.customer_id LEFT JOIN brb_barbers b ON b.id=t.barber_id LEFT JOIN sch_resources r ON r.id=b.resource_id LEFT JOIN users u ON u.id=t.started_by WHERE t.company_id=? AND ${where} ORDER BY qk`, cid, ...a)
     .map(t => ({ ...t, status_label: STATUS[t.status], items: D.all('SELECT id, kind, name, qty, unit_price_cents, total_cents, covered FROM brb_ticket_items WHERE ticket_id=? ORDER BY created_at', t.id), payments: t.status === 'closed' ? D.all('SELECT method, amount_cents FROM brb_payments WHERE ticket_id=?', t.id) : [] }));
 }
 
 function register(on) {
   on('GET', '/barber/setup', ctx => {
-    need(ctx, 'barber.view'); const cid = ctx.company.id; syncBarbers(ctx);
+    need(ctx, 'barber.view'); const cid = ctx.company.id; syncBarbers(ctx); settlePlans(cid);
     const stock = ctx.modules.active.has('stock');
     const me = D.get('SELECT b.id FROM brb_barbers b JOIN sch_resources r ON r.id=b.resource_id WHERE b.company_id=? AND r.user_id=? AND b.archived_at IS NULL AND r.archived_at IS NULL', cid, ctx.user.id);
     return { today: today(), me_barber_id: me ? me.id : null, month: month(), statuses: STATUS, methods: METHODS, barbers: barbers(cid),
       services: D.all('SELECT id, name, price_cents, duration_min FROM sch_services WHERE company_id=? AND archived_at IS NULL ORDER BY name COLLATE NOCASE', cid),
       products: stock ? D.all('SELECT id, name, price_cents FROM stk_products WHERE company_id=? AND archived_at IS NULL ORDER BY name COLLATE NOCASE LIMIT 500', cid) : [],
-      plans: D.all('SELECT * FROM brb_plans WHERE company_id=? ORDER BY archived_at IS NOT NULL, name COLLATE NOCASE', cid).map(p => ({ ...p, service_ids: planServices(p), service_ids_json: undefined })),
+      plans: D.all('SELECT * FROM brb_plans WHERE company_id=? ORDER BY archived_at IS NOT NULL, name COLLATE NOCASE', cid).map(p => { const n = p.pending_json ? JSON.parse(p.pending_json) : null;
+        return { ...p, service_ids: planServices(p), service_ids_json: undefined, pending_json: undefined, pending: n ? { from: p.pending_from, price_cents: n.price_cents, uses_per_month: n.uses_per_month, service_ids: JSON.parse(n.service_ids_json) } : null,
+          subscribers: D.get("SELECT count(*) n FROM brb_subscriptions WHERE plan_id=? AND status='active'", p.id).n }; }),
       can: { operate: can(ctx, 'barber.operate'), settings: can(ctx, 'barber.settings'), finance: can(ctx, 'barber.finance'), customers: can(ctx, 'barber.operate'), fin_module: ctx.modules.active.has('finance'), stock, schedule: ctx.modules.active.has('schedule') } };
   });
 
   /* ----- barbeiros ----- */
   on('PUT', '/barber/barbers/:id', async (ctx, req, P) => {
     need(ctx, 'barber.settings'); const old = D.get('SELECT * FROM brb_barbers WHERE id=? AND company_id=?', P.id, ctx.company.id); if (!old) fail(404, 'Barbeiro não encontrado');
-    const b = await readJson(req), o = { service_bp: int(b.service_bp, 'Comissão em serviços', { max: 10000, def: 0 }), product_bp: int(b.product_bp, 'Comissão em produtos', { max: 10000, def: 0 }) };
-    D.run('UPDATE brb_barbers SET service_bp=?, product_bp=?, updated_at=? WHERE id=?', o.service_bp, o.product_bp, D.now(), old.id);
+    const b = await readJson(req), o = { service_bp: int(b.service_bp, 'Comissão em serviços', { max: 10000, def: old.service_bp }), product_bp: int(b.product_bp, 'Comissão em produtos', { max: 10000, def: old.product_bp }),
+      chair: b.chair === undefined ? old.chair : V.str(b.chair, { name: 'Cadeira', max: 40 }) };
+    D.run('UPDATE brb_barbers SET service_bp=?, product_bp=?, chair=?, updated_at=? WHERE id=?', o.service_bp, o.product_bp, o.chair, D.now(), old.id);
     LOG(ctx, req, 'update', 'brb_barber', old.id, audit.diff(old, o)); return { ok: true };
   });
 
@@ -91,11 +109,58 @@ function register(on) {
   on('GET', '/barber/day', (ctx, req) => {
     need(ctx, 'barber.view'); const cid = ctx.company.id, day = V.date(qs(req).get('date'), 'Data') || today();
     const tickets = ticketRows(cid, 't.day=?', day);
-    let pos = 0; for (const t of tickets) if (t.status === 'waiting') t.position = ++pos;
-    const appointments = D.all(`SELECT a.id, a.starts_at, a.status, a.price_cents, c.name AS customer, c.phone, r.name AS barber, sv.name AS service, b.id AS barber_id
+    let pos = 0; for (const t of tickets) { if (t.status === 'waiting') t.position = ++pos; if (['waiting', 'in_service'].includes(t.status)) t.club = clubOf(cid, t.customer_id); }
+    const appointments = D.all(`SELECT a.id, a.starts_at, a.status, a.price_cents, a.customer_id, c.name AS customer, c.phone, r.name AS barber, sv.name AS service, b.id AS barber_id
       FROM sch_appointments a JOIN brb_barbers b ON b.resource_id=a.resource_id AND b.company_id=a.company_id JOIN sch_resources r ON r.id=a.resource_id LEFT JOIN customers c ON c.id=a.customer_id LEFT JOIN sch_services sv ON sv.id=a.service_id
-      WHERE a.company_id=? AND substr(a.starts_at,1,10)=? AND a.status IN ('scheduled','confirmed') AND NOT EXISTS (SELECT 1 FROM brb_tickets t WHERE t.appointment_id=a.id AND t.status<>'canceled') ORDER BY a.starts_at`, cid, day);
-    return { day, tickets, appointments };
+      WHERE a.company_id=? AND substr(a.starts_at,1,10)=? AND a.status IN ('scheduled','confirmed') AND NOT EXISTS (SELECT 1 FROM brb_tickets t WHERE t.appointment_id=a.id AND t.status<>'canceled') ORDER BY a.starts_at`, cid, day)
+      .map(a => ({ ...a, club: clubOf(cid, a.customer_id) }));
+    // fila e reservas na mesma resposta, com o horário em que foram lidas (a tela mostra "atualizado às")
+    return { day, tickets, appointments, updated_at: D.now() };
+  });
+
+  // Painel Hoje: próximo da fila, quem tem benefício do clube disponível e cadeiras livres
+  on('GET', '/barber/today', ctx => {
+    need(ctx, 'barber.view'); const cid = ctx.company.id, d = today(); syncBarbers(ctx);
+    const waiting = ticketRows(cid, "t.day=? AND t.status='waiting'", d).map(t => ({ id: t.id, number: t.number, customer_name: t.customer_name, barber: t.barber, barber_id: t.barber_id, queued_at: t.queued_at, club: clubOf(cid, t.customer_id) }));
+    const appts = D.all(`SELECT a.id, a.starts_at, a.customer_id, c.name AS customer FROM sch_appointments a JOIN brb_barbers b ON b.resource_id=a.resource_id AND b.company_id=a.company_id LEFT JOIN customers c ON c.id=a.customer_id
+      WHERE a.company_id=? AND substr(a.starts_at,1,10)=? AND a.status IN ('scheduled','confirmed') AND NOT EXISTS (SELECT 1 FROM brb_tickets t WHERE t.appointment_id=a.id AND t.status<>'canceled') ORDER BY a.starts_at`, cid, d)
+      .map(a => ({ ...a, club: clubOf(cid, a.customer_id) }));
+    const busy = new Set(D.all("SELECT barber_id FROM brb_tickets WHERE company_id=? AND status='in_service' AND barber_id IS NOT NULL", cid).map(r => r.barber_id));
+    const chairs = barbers(cid).filter(b => !b.archived_at && !b.res_archived).map(b => ({ barber_id: b.id, barber: b.name, chair: b.chair, free: !busy.has(b.id) }));
+    const benefits = [...waiting.filter(t => t.club && t.club.available).map(t => ({ kind: 'ticket', id: t.id, name: t.customer_name, club: t.club })),
+      ...appts.filter(a => a.club && a.club.available).map(a => ({ kind: 'appointment', id: a.id, name: a.customer, at: a.starts_at.slice(11), club: a.club }))];
+    return { day: d, updated_at: D.now(), next: waiting[0] || null, waiting: waiting.length, appointments: appts.length, benefits, chairs, free_chairs: chairs.filter(c => c.free).length };
+  });
+
+  // Barbeiro chama o próximo: o primeiro da fila que é dele ou sem barbeiro definido. A troca é atômica:
+  // dois toques ao mesmo tempo nunca chamam a mesma pessoa duas vezes nem pulam o seguinte.
+  on('POST', '/barber/call-next', async (ctx, req) => {
+    need(ctx, 'barber.operate'); const cid = ctx.company.id, b = await readJson(req);
+    const me = D.get('SELECT b.id FROM brb_barbers b JOIN sch_resources r ON r.id=b.resource_id WHERE b.company_id=? AND r.user_id=? AND b.archived_at IS NULL AND r.archived_at IS NULL', cid, ctx.user.id);
+    const barber = b.barber_id ? getBarber(ctx, b.barber_id) : me ? getBarber(ctx, me.id) : null; if (!barber) fail(400, 'Escolha o barbeiro');
+    if (D.get("SELECT 1 FROM brb_tickets WHERE company_id=? AND barber_id=? AND status='in_service'", cid, barber.id) && !b.force) fail(409, `${barber.name} já está atendendo outro cliente`);
+    let got = null;
+    D.tx(() => {
+      const t = D.get(`SELECT t.id, t.number, t.customer_name FROM brb_tickets t WHERE t.company_id=? AND t.day=? AND t.status='waiting' AND (t.barber_id IS NULL OR t.barber_id=?) ORDER BY ${QK} LIMIT 1`, cid, today(), barber.id);
+      if (!t) fail(404, 'Ninguém aguardando para este barbeiro');
+      const r = D.run("UPDATE brb_tickets SET status='in_service', barber_id=?, started_at=?, started_by=?, updated_at=? WHERE id=? AND status='waiting'", barber.id, D.now(), ctx.user.id, D.now(), t.id);
+      if (!r.changes) fail(409, 'Este cliente acabou de ser chamado. Toque de novo para chamar o próximo.');
+      D.run("UPDATE brb_ticket_items SET barber_id=? WHERE ticket_id=? AND kind='service'", barber.id, t.id);
+      got = { id: t.id, number: t.number, customer_name: t.customer_name, barber: barber.name, club: null };
+    });
+    got.club = clubOf(cid, (D.get('SELECT customer_id FROM brb_tickets WHERE id=?', got.id) || {}).customer_id);
+    LOG(ctx, req, 'call', 'brb_ticket', got.id, { barbeiro: barber.name }); return got;
+  });
+
+  // Atendente organiza a fila: sobe ou desce um cliente (troca de lugar com o vizinho)
+  on('POST', '/barber/tickets/:id/move', async (ctx, req, P) => {
+    need(ctx, 'barber.operate'); const t = openTicket(ctx, P.id), dir = V.oneOf((await readJson(req)).dir, ['up', 'down'], 'Direção');
+    if (t.status !== 'waiting') fail(409, 'Só quem está aguardando muda de lugar');
+    const L = D.all(`SELECT t.id, ${QK} AS qk FROM brb_tickets t WHERE t.company_id=? AND t.day=? AND t.status='waiting' ORDER BY qk`, ctx.company.id, t.day);
+    const i = L.findIndex(x => x.id === t.id), j = dir === 'up' ? i - 1 : i + 1;
+    if (j < 0 || j >= L.length) return { ok: true, moved: false };
+    D.tx(() => { D.run('UPDATE brb_tickets SET queue_pos=?, updated_at=? WHERE id=?', L[j].qk, D.now(), L[i].id); D.run('UPDATE brb_tickets SET queue_pos=?, updated_at=? WHERE id=?', L[i].qk === L[j].qk ? L[i].qk + (dir === 'up' ? 1 : -1) : L[i].qk, D.now(), L[j].id); });
+    LOG(ctx, req, 'move', 'brb_ticket', t.id, { direcao: dir }); return { ok: true, moved: true };
   });
   on('POST', '/barber/tickets', async (ctx, req) => {
     need(ctx, 'barber.operate'); const cid = ctx.company.id, b = await readJson(req);
@@ -134,10 +199,16 @@ function register(on) {
   });
   on('POST', '/barber/tickets/:id/start', async (ctx, req, P) => {
     need(ctx, 'barber.operate'); const t = openTicket(ctx, P.id), b = await readJson(req);
-    if (t.status !== 'waiting') fail(409, 'O atendimento já começou');
+    const calledBy = id => { const w = D.get('SELECT r.name FROM brb_tickets t LEFT JOIN brb_barbers b ON b.id=t.barber_id LEFT JOIN sch_resources r ON r.id=b.resource_id WHERE t.id=?', id); return `Este cliente já foi chamado${w && w.name ? ' por ' + w.name : ''}`; };
+    if (t.status !== 'waiting') fail(409, calledBy(t.id));
     const barber = b.barber_id ? getBarber(ctx, b.barber_id).id : t.barber_id; if (!barber) fail(400, 'Escolha o barbeiro');
     if (D.get("SELECT 1 FROM brb_tickets WHERE company_id=? AND barber_id=? AND status='in_service' AND id<>?", ctx.company.id, barber, t.id) && !b.force) fail(409, 'Este barbeiro já está atendendo outro cliente');
-    D.tx(() => { D.run("UPDATE brb_tickets SET status='in_service', barber_id=?, started_at=?, updated_at=? WHERE id=?", barber, D.now(), D.now(), t.id); D.run("UPDATE brb_ticket_items SET barber_id=? WHERE ticket_id=? AND kind='service'", barber, t.id); });
+    // só um assume: se outro barbeiro chamou no mesmo instante, este recebe o aviso e a fila segue intacta
+    D.tx(() => {
+      const r = D.run("UPDATE brb_tickets SET status='in_service', barber_id=?, started_at=?, started_by=?, updated_at=? WHERE id=? AND status='waiting'", barber, D.now(), ctx.user.id, D.now(), t.id);
+      if (!r.changes) fail(409, calledBy(t.id));
+      D.run("UPDATE brb_ticket_items SET barber_id=? WHERE ticket_id=? AND kind='service'", barber, t.id);
+    });
     LOG(ctx, req, 'start', 'brb_ticket', t.id); return { ok: true };
   });
   on('POST', '/barber/tickets/:id/items', async (ctx, req, P) => {
@@ -242,12 +313,21 @@ function register(on) {
     need(ctx, 'barber.settings'); const old = D.get('SELECT * FROM brb_plans WHERE id=? AND company_id=?', P.id, ctx.company.id); if (!old) fail(404, 'Plano não encontrado');
     const b = await readJson(req);
     if (b.archive !== undefined) { D.run('UPDATE brb_plans SET archived_at=?, updated_at=? WHERE id=?', b.archive ? D.now() : null, D.now(), old.id); LOG(ctx, req, b.archive ? 'archive' : 'restore', 'brb_plan', old.id); return { ok: true }; }
-    const o = readPlan(ctx, b);   // mudança de preço vale para as próximas cobranças
-    D.run('UPDATE brb_plans SET name=?, price_cents=?, uses_per_month=?, service_ids_json=?, updated_at=? WHERE id=?', o.name, o.price_cents, o.uses_per_month, o.service_ids_json, D.now(), old.id);
-    LOG(ctx, req, 'update', 'brb_plan', old.id, audit.diff(old, o)); return { ok: true };
+    const o = readPlan(ctx, b);
+    // Com assinantes ativos, mensalidade, usos e serviços mudam só no próximo ciclo (o ciclo atual segue como foi vendido);
+    // sem assinantes, valem na hora. O nome muda sempre na hora.
+    const rulesChanged = o.price_cents !== old.price_cents || o.uses_per_month !== old.uses_per_month || o.service_ids_json !== old.service_ids_json;
+    const subs = D.get("SELECT count(*) n FROM brb_subscriptions WHERE plan_id=? AND status='active'", old.id).n;
+    if (rulesChanged && subs) {
+      const from = nextMonth();
+      D.run('UPDATE brb_plans SET name=?, pending_json=?, pending_from=?, pending_by=?, updated_at=? WHERE id=?', o.name, JSON.stringify({ price_cents: o.price_cents, uses_per_month: o.uses_per_month, service_ids_json: o.service_ids_json }), from, ctx.user.id, D.now(), old.id);
+      LOG(ctx, req, 'schedule_rules', 'brb_plan', old.id, { ...audit.diff(old, o), vale_a_partir_de: from }); return { ok: true, applies_from: from };
+    }
+    D.run('UPDATE brb_plans SET name=?, price_cents=?, uses_per_month=?, service_ids_json=?, pending_json=NULL, pending_from=NULL, pending_by=NULL, updated_at=? WHERE id=?', o.name, o.price_cents, o.uses_per_month, o.service_ids_json, D.now(), old.id);
+    LOG(ctx, req, 'update', 'brb_plan', old.id, audit.diff(old, o)); return { ok: true, applies_from: null };
   });
   on('GET', '/barber/subscriptions', (ctx, req) => {
-    need(ctx, 'barber.view'); const cid = ctx.company.id, st = qs(req).get('status') === 'canceled' ? 'canceled' : 'active', m = month();
+    need(ctx, 'barber.view'); const cid = ctx.company.id, st = qs(req).get('status') === 'canceled' ? 'canceled' : 'active', m = month(); settlePlans(cid);
     return { month: m, rows: D.all(`SELECT s.*, c.name AS customer, c.phone, p.name AS plan, p.price_cents, p.uses_per_month, EXISTS (SELECT 1 FROM brb_subscription_charges x WHERE x.subscription_id=s.id AND x.month=?) AS charged
       FROM brb_subscriptions s JOIN customers c ON c.id=s.customer_id JOIN brb_plans p ON p.id=s.plan_id WHERE s.company_id=? AND s.status=? ORDER BY c.name COLLATE NOCASE LIMIT 500`, m, cid, st)
       .map(s => ({ ...s, used: usedInMonth(s.id, m), charged: !!s.charged })) };
@@ -268,7 +348,7 @@ function register(on) {
   // Gera as cobranças do mês no Finance (contas a receber), uma por assinatura ativa; nada é debitado automaticamente
   on('POST', '/barber/subscriptions/charge', async (ctx, req) => {
     need(ctx, 'barber.finance'); if (!ctx.modules.active.has('finance')) fail(400, 'Ative o BOUT Finance para gerar as cobranças');
-    const cid = ctx.company.id, b = await readJson(req), m = /^\d{4}-\d{2}$/.test(b.month || '') ? b.month : month();
+    const cid = ctx.company.id, b = await readJson(req), m = /^\d{4}-\d{2}$/.test(b.month || '') ? b.month : month(); settlePlans(cid);
     if (m > month()) fail(400, 'Só é possível gerar cobranças do mês atual ou de meses anteriores');
     const due = V.date(b.due_date, 'Vencimento') || (m === month() ? today() : m + '-10');
     let n = 0, total = 0;
@@ -335,8 +415,15 @@ function indicators(cid, from, to) {
     WHERE b.company_id=? GROUP BY b.id ORDER BY services_cents + products_cents DESC`, from, to, from, to, cid);
   const top = D.all("SELECT i.name, i.kind, sum(i.qty) qty, sum(i.total_cents) total_cents FROM brb_ticket_items i JOIN brb_tickets t ON t.id=i.ticket_id WHERE i.company_id=? AND t.status='closed' AND t.day BETWEEN ? AND ? GROUP BY i.kind, i.name ORDER BY qty DESC LIMIT 10", cid, from, to);
   const club = D.get("SELECT count(*) n, COALESCE(sum(p.price_cents),0) mrr FROM brb_subscriptions s JOIN brb_plans p ON p.id=s.plan_id WHERE s.company_id=? AND s.status='active'", cid);
+  // Utilizações do clube por assinante ativo no período (assinantes que estiveram ativos em algum dia do período)
+  const uses = D.get("SELECT COALESCE(sum(i.qty),0) n FROM brb_ticket_items i JOIN brb_tickets t ON t.id=i.ticket_id WHERE i.company_id=? AND i.covered=1 AND t.status='closed' AND t.day BETWEEN ? AND ?", cid, from, to).n;
+  const subscribers = D.get("SELECT count(*) n FROM brb_subscriptions WHERE company_id=? AND started_on <= ? AND (status='active' OR substr(canceled_at,1,10) >= ?)", cid, to, from).n;
+  const origin = D.all(`SELECT t.id, t.number, t.day, t.customer_name, p.name AS plan, sum(i.qty) AS uses FROM brb_ticket_items i JOIN brb_tickets t ON t.id=i.ticket_id LEFT JOIN brb_subscriptions s ON s.id=t.subscription_id LEFT JOIN brb_plans p ON p.id=s.plan_id
+    WHERE i.company_id=? AND i.covered=1 AND t.status='closed' AND t.day BETWEEN ? AND ? GROUP BY t.id ORDER BY t.day DESC, t.number DESC LIMIT 200`, cid, from, to);
+  const unit = D.get('SELECT name FROM units WHERE company_id=? AND archived_at IS NULL ORDER BY is_primary DESC, created_at LIMIT 1', cid);
   return { from, to, tickets: T.n, revenue_cents: T.total, tips_cents: T.tips, discounts_cents: T.disc, customers: T.customers, avg_ticket_cents: T.n ? Math.round(T.total / T.n) : null,
-    avg_wait_min: waitAvg === null ? null : Math.round(waitAvg), by_barber: byBarber, top, club_active: club.n, club_monthly_cents: club.mrr };
+    avg_wait_min: waitAvg === null ? null : Math.round(waitAvg), by_barber: byBarber, top, club_active: club.n, club_monthly_cents: club.mrr,
+    club_usage: { uses, subscribers, per_subscriber: subscribers ? Math.round(uses / subscribers * 100) / 100 : null, unit: unit ? unit.name : null, origin } };
 }
 function summary(ctx) {
   const cid = ctx.company.id, t = today();

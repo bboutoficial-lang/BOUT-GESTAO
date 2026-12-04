@@ -69,7 +69,7 @@ on('GET', '/bootstrap', ctx => {
 
 /* ================= onboarding ================= */
 // Perfis profissionais: registro navegável com versão e estado (Em desenvolvimento / Disponível)
-on('GET', '/onboarding/options', () => ({ segments: profiles.registry().map(p => pick(p, ['key', 'name', 'version', 'status'])), team_modes: profiles.TEAM, goals: C.GOALS.map(([key, name]) => ({ key, name })), presets: PRESETS }));
+on('GET', '/onboarding/options', () => ({ segments: profiles.registry().map(p => pick(p, ['key', 'name', 'version', 'status', 'home', 'home_module'])), team_modes: profiles.TEAM, goals: C.GOALS.map(([key, name]) => ({ key, name })), presets: PRESETS }));
 
 function recommend(ans, ctx) {
   const seg = C.SEGMENTS.find(s => s.key === ans.segment) || C.SEGMENTS.find(s => s.key === 'outro');

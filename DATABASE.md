@@ -377,3 +377,7 @@ Usa as mesmas tabelas: `cm_channels` (`ext_user_id` = selling_partner_id), `cm_o
 - `company_profile_history` (`company_id`): cada aplicação de perfil (migração, onboarding, troca), com o que mudou (módulos ligados, nomes, categorias criadas) e quem fez.
 - `idempotency_keys` (`company_id`, `user_id`, `key`): requisições com o cabeçalho `Idempotency-Key` (o app manda em todo POST); a repetição devolve a resposta guardada. Apagadas depois de 7 dias pela rotina de limpeza.
 - Migração validada sobre base com dados anteriores (teste `tests/profiles.test.js`): empresas com segmento recebem o perfil versão 1 (solo quando "Só eu"), sem mudar módulos, nomes do menu nem dados.
+## Perfil Barbeiro (v0.47.0, migration 049)
+- `brb_barbers`: + `chair` (cadeira).
+- `brb_tickets`: + `started_by` (quem chamou), `queue_pos` (ordem da fila organizada pelo atendente; nulo = ordem de chegada); índice `brb_tickets_queue`.
+- `brb_plans`: + `pending_json`, `pending_from` (mês em que as regras novas passam a valer), `pending_by`.

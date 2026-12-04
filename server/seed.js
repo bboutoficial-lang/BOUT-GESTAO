@@ -45,7 +45,7 @@ function syncCatalog() {
     }
     // Perfis profissionais: registro atual + cada versão publicada guardada (a primeira gravação de uma versão vale)
     for (const p of C.PROFILES) {
-      const def = JSON.stringify({ theme: p.theme, modules: p.modules, labels: p.labels, income: p.income });
+      const def = JSON.stringify({ theme: p.theme, modules: p.modules, labels: p.labels, income: p.income, home: p.home || null, home_module: p.home_module || null });
       D.run(`INSERT INTO profiles (key, name, version, status, definition_json, sort, updated_at) VALUES (?,?,?,?,?,?,?)
         ON CONFLICT(key) DO UPDATE SET name=excluded.name, version=excluded.version, status=excluded.status, definition_json=excluded.definition_json, sort=excluded.sort, updated_at=excluded.updated_at`,
         p.key, p.name, p.version, p.status, def, p.sort, t);

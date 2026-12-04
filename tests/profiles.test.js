@@ -89,7 +89,8 @@ test('troca de perfil: liga o que falta, não desliga nada e preserva nomes esco
   assert.equal((await cats(own)).filter(n => n === 'Banho e tosa').length, 1);
   const h = (await own.get('/profiles')).data.history;
   assert.deepEqual(h.slice(0, 4).map(x => x.profile_key), ['petshop', 'petshop', 'barbearia', 'clinica']);
-  assert.ok(h.every(x => x.profile_version === 1));
+  const ver = Object.fromEntries((await own.get('/profiles')).data.profiles.map(p => [p.key, p.version]));
+  assert.ok(h.every(x => x.profile_version === ver[x.profile_key]), 'cada troca guarda a versão do perfil aplicada');
   assert.equal((await own.put('/company/profile', { profile: 'nao_existe' })).status, 404);
   assert.equal((await own.put('/company/profile', { profile: 'petshop', team_mode: 'x' })).status, 400);
   assert.ok((await own.get('/audit')).data.rows.some(a => a.action === 'apply_profile'));

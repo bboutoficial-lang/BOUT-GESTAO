@@ -23,7 +23,7 @@ function registry() {
   return D.all('SELECT * FROM profiles ORDER BY sort').map(r => {
     const def = JSON.parse(r.definition_json), p = { key: r.key, name: r.name, version: r.version, status: r.status, ...def };
     return { key: p.key, name: p.name, version: p.version, status: effectiveStatus(p, ms), theme: def.theme,
-      modules: def.modules.map(k => ({ key: k, name: names[k] || k })), labels: def.labels, income: def.income };
+      modules: def.modules.map(k => ({ key: k, name: names[k] || k })), labels: def.labels, income: def.income, home: def.home || null, home_module: def.home_module || null };
   });
 }
 const profileOf = key => registry().find(p => p.key === key);

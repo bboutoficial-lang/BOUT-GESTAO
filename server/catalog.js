@@ -265,6 +265,8 @@ const PROFILE_SETUP = {
   psicologia: { labels: { customers: 'Pacientes' }, income: ['Sessões'] },
   nutricao: { labels: { customers: 'Pacientes' }, income: ['Consultas'] },
   estetica: { income: ['Procedimentos'] },
+  // v2 (perfil Barbeiro): abre na Fila de hoje (painel Hoje); fila + agenda + clube com benefício do ciclo
+  barbearia: { version: 2, name: 'Barbeiro (barbearia)', home: 'barbearia?aba=fila', home_module: 'barber', income: ['Cortes e barba', 'Clube de assinatura'] },
   academia: { labels: { customers: 'Alunos' }, income: ['Mensalidades'] },
   oficina: { income: ['Mão de obra'] },
   agencia: { income: ['Contratos mensais'] },

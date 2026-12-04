@@ -89,7 +89,10 @@ export default async function render({ root, app }) {
     try {
       await post('/onboarding/complete', A);
       await app.refresh(false);
-      app.navigate('inicio');
+      // perfis com painel próprio abrem direto nele (ex.: Barbeiro → Fila de hoje)
+      const seg = o.segments.find(s => s.key === A.segment) || {};
+      if (seg.home && app.S.boot.modules.some(m => m.key === seg.home_module && m.active)) location.hash = '#/' + seg.home;
+      else app.navigate('inicio');
     } catch (e) { toastError(e); busy(btn, false); }
   }
 

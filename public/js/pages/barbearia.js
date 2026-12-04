@@ -125,7 +125,7 @@ async function closeTicket(S, t, done) {
 /* ---------- página ---------- */
 export default async function render({ root, query, app, route }) {
   let S; try { S = await setup(true); } catch (e) { root.innerHTML = errorBox(e, false); return; }
-  const TABS = [['fila', 'Atendimentos', 'scissors'], ['comandas', 'Comandas', 'file-text'], ['clube', 'Clube', 'star'], ['retorno', 'Clientes sumidos', 'history'], ...(S.can.finance ? [['comissoes', 'Comissões', 'dollar-sign'], ['indicadores', 'Indicadores', 'bar-chart']] : []), ['barbeiros', 'Barbeiros', 'id-card']];
+  const TABS = [['fila', 'Fila de hoje', 'scissors'], ['comandas', 'Comandas', 'file-text'], ['clube', 'Clube', 'star'], ['retorno', 'Clientes sumidos', 'history'], ...(S.can.finance ? [['comissoes', 'Comissões', 'dollar-sign'], ['indicadores', 'Indicadores', 'bar-chart']] : []), ['barbeiros', 'Barbeiros', 'id-card']];
   const st = { tab: TABS.some(t => t[0] === query.get('aba')) ? query.get('aba') : 'fila', mine: !!S.me_barber_id, date: S.today, days: 30, sst: 'active', from: S.today.slice(0, 8) + '01', to: S.today };
   root.innerHTML = `<div class="ph"><div><h2>${esc(app.label(route))}</h2><p>Atendimentos do dia, comandas, clube de assinatura, comissões e clientes que não voltam.</p></div>
     <div class="actions">${S.can.operate ? `<button class="btn primary" id="nT">${icon('plus')}Novo atendimento</button>` : ''}</div></div>
@@ -136,21 +136,44 @@ export default async function render({ root, query, app, route }) {
     history.replaceState(null, '', `#/${route.path}?aba=${st.tab}`);
     try { S = await setup(true); await ({ fila, comandas, clube, retorno, comissoes, indicadores, barbeiros })[st.tab](); } catch (e) { box.innerHTML = errorBox(e); const r = $('[data-retry]', box); if (r) r.onclick = show; }
   }
+  // Benefício do clube no ciclo (quem pode usar o plano hoje)
+  const clubB = c => c ? (c.available ? badge(c.left === null ? 'Clube · ilimitado' : `Clube · ${c.left} de ${c.uses_per_month} no ciclo`, 'success') : badge('Clube · usos do ciclo esgotados', 'warning')) : '';
+  let tick = null;   // atualização automática da fila
   async function fila() {
-    const r = await get('/barber/day?date=' + st.date), ME = S.me_barber_id, mine = st.mine && ME;
+    clearTimeout(tick);
+    const isToday = st.date === S.today;
+    const [r, H] = await Promise.all([get('/barber/day?date=' + st.date), isToday ? get('/barber/today') : null]), ME = S.me_barber_id, mine = st.mine && ME;
+    if (st.tab !== 'fila' || !box.isConnected) return;
     // visão do barbeiro: os atendimentos dele + quem chegou sem barbeiro definido
-    const tickets = mine ? r.tickets.filter(t => t.barber_id === ME || (t.status === 'waiting' && !t.barber_id)) : r.tickets;
-    const appts = mine ? r.appointments.filter(a => a.barber_id === ME) : r.appointments;
+    let tickets = mine ? r.tickets.filter(t => t.barber_id === ME || (t.status === 'waiting' && !t.barber_id)) : r.tickets;
+    let appts = mine ? r.appointments.filter(a => a.barber_id === ME) : r.appointments;
+    // filtro vindo do painel Hoje: só quem tem benefício do clube disponível
+    if (st.onlyClub) { tickets = tickets.filter(t => !['waiting', 'in_service'].includes(t.status) || (t.club && t.club.available)); appts = appts.filter(a => a.club && a.club.available); }
     const by = s => tickets.filter(t => t.status === s), closed = by('closed'), canceled = by('canceled');
     const items = t => t.items.map(i => esc(i.name)).join(' + ') || 'sem serviço';
-    const start = async (t, barber, force) => { await post(`/barber/tickets/${t.id}/start`, { barber_id: barber, force }); toast('Atendimento iniciado'); fila(); };
-    const card = t => `<div class="crm-card click" data-tk="${t.id}" tabindex="0"><div class="row" style="justify-content:space-between;gap:6px"><b>${esc(t.customer_name)}</b><span class="hint">nº ${t.number}</span></div>
-      <span class="hint">${items(t)}${t.appointment_id ? ' · agendado' : ''}</span>${!mine ? `<span class="hint">${icon('scissors')} ${esc(t.barber || 'Sem barbeiro definido')}</span>` : !t.barber_id ? '<span class="hint">Sem barbeiro definido</span>' : ''}${t.notes ? `<span class="hint">${esc(t.notes)}</span>` : ''}
-      <div class="row" style="gap:4px;justify-content:space-between;margin-top:4px"><span class="hint">${t.status === 'in_service' ? 'iniciou ' + hm(t.started_at) : 'chegou ' + hm(t.queued_at)}</span><span class="num">${brl(t.total_cents)}</span></div>
-      ${S.can.operate ? `<div class="row" style="gap:4px;margin-top:6px">${t.status === 'waiting' ? `<button class="btn primary sm" data-go="${t.id}">Iniciar atendimento</button>` : `<button class="btn primary sm" data-cl="${t.id}">Finalizar</button>`}</div>` : ''}</div>`;
-    box.innerHTML = `<div class="toolbar">${ME ? `<div class="seg"><button data-mine="1" class="${mine ? 'on' : ''}">Meus atendimentos</button><button data-mine="0" class="${mine ? '' : 'on'}">Todos os barbeiros</button></div>` : ''}<input class="input" type="date" id="dd" value="${st.date}" style="width:auto"><button class="btn secondary sm" id="dT">Hoje</button><span class="grow"></span><span class="hint">${closed.length} finalizado(s) · ${brl(closed.reduce((a, t) => a + t.total_cents, 0))}</span></div>
+    const start = async (t, barber, force) => {
+      try { await post(`/barber/tickets/${t.id}/start`, { barber_id: barber, force }); }
+      catch (x) { if (x.status === 409 && /já foi chamado/.test(x.message)) { toastError(x); return fila(); } throw x; }   // outro barbeiro chamou antes: só atualiza a fila
+      toast('Atendimento iniciado'); fila();
+    };
+    const card = t => `<div class="crm-card click" data-tk="${t.id}" tabindex="0"><div class="row" style="justify-content:space-between;gap:6px"><b>${t.position ? `${t.position}º · ` : ''}${esc(t.customer_name)}</b><span class="hint">nº ${t.number}</span></div>
+      ${t.club ? `<div>${clubB(t.club)}</div>` : ''}
+      <span class="hint">${items(t)}${t.appointment_id ? ' · agendado' : ''}</span>${!mine ? `<span class="hint">${icon('scissors')} ${esc(t.barber || 'Sem barbeiro definido')}${t.chair ? ' · ' + esc(t.chair) : ''}</span>` : !t.barber_id ? '<span class="hint">Sem barbeiro definido</span>' : ''}${t.notes ? `<span class="hint">${esc(t.notes)}</span>` : ''}
+      <div class="row" style="gap:4px;justify-content:space-between;margin-top:4px"><span class="hint">${t.status === 'in_service' ? `iniciou ${hm(t.started_at)}${t.started_by_name ? ' · chamado por ' + esc(t.started_by_name) : ''}` : 'chegou ' + hm(t.queued_at)}</span><span class="num">${brl(t.total_cents)}</span></div>
+      ${S.can.operate ? `<div class="row" style="gap:4px;margin-top:6px">${t.status === 'waiting' ? `<button class="btn primary sm" data-go="${t.id}">Chamar</button><span class="grow"></span><button class="btn ghost sm" data-mv="${t.id}|up" aria-label="Subir na fila" title="Subir na fila">${icon('chevron-up')}</button><button class="btn ghost sm" data-mv="${t.id}|down" aria-label="Descer na fila" title="Descer na fila">${icon('chevron-down')}</button>` : `<button class="btn primary sm" data-cl="${t.id}">Finalizar</button>`}</div>` : ''}</div>`;
+    // Painel Hoje: próximo da fila, benefícios do clube disponíveis e cadeiras livres (cada um abre o registro filtrado)
+    const hoje = H ? `<div class="grid" style="margin-bottom:14px;grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr))">
+      <div class="card kpi click" ${H.next ? `data-tk="${H.next.id}"` : ''} tabindex="0"><div class="l">Próximo da fila</div><div class="v" style="font-size:18px">${H.next ? esc(H.next.customer_name) : 'Ninguém aguardando'}</div><div class="hint">${H.next ? `${H.waiting} aguardando · chegou ${hm(H.next.queued_at)}${H.next.club && H.next.club.available ? ' · tem clube' : ''}` : S.can.operate ? '<a href="#" id="hNew">Registrar a primeira chegada</a>' : ''}</div></div>
+      <div class="card kpi click" id="hClub" tabindex="0"><div class="l">Benefícios do clube disponíveis</div><div class="v num">${H.benefits.length}</div><div class="hint">${H.benefits.length ? H.benefits.slice(0, 3).map(x => esc(x.name)).join(', ') + (H.benefits.length > 3 ? '…' : '') : 'Ninguém da fila ou da agenda de hoje com uso disponível'}</div></div>
+      <div class="card kpi click" id="hChairs" tabindex="0"><div class="l">Cadeiras livres</div><div class="v num">${H.free_chairs} de ${H.chairs.length}</div><div class="hint">${H.chairs.filter(c => c.free).map(c => esc(c.chair || c.barber)).join(', ') || 'Todas ocupadas'}</div></div></div>` : '';
+    const canCall = S.can.operate && isToday && (ME || activeBarbers(S).length);
+    box.innerHTML = `${hoje}<div class="toolbar">${ME ? `<div class="seg"><button data-mine="1" class="${mine ? 'on' : ''}">Meus atendimentos</button><button data-mine="0" class="${mine ? '' : 'on'}">Todos os barbeiros</button></div>` : ''}<input class="input" type="date" id="dd" value="${st.date}" style="width:auto"><button class="btn secondary sm" id="dT">Hoje</button>
+        ${st.onlyClub ? `<button class="btn secondary sm" id="clrF">${icon('x')}Só clube</button>` : ''}<span class="grow"></span>
+        <span class="hint" title="A fila atualiza sozinha a cada 20 segundos">Atualizado às ${hm(r.updated_at)}</span><button class="btn ghost sm" id="rf" aria-label="Atualizar agora">${icon('rotate-ccw')}</button>
+        ${canCall ? `<button class="btn primary sm" id="cN">${icon('scissors')}Chamar próximo</button>` : ''}</div>
+      <p class="hint" style="margin:-4px 0 10px">${closed.length} finalizado(s) · ${brl(closed.reduce((a, t) => a + t.total_cents, 0))}</p>
       <div class="crm-board">
-        <div class="crm-col"><header><b>Agendados</b><span class="hint">${appts.length}</span></header>${appts.map(a => `<div class="crm-card" style="cursor:default"><b>${esc(a.starts_at.slice(11))} · ${esc(a.customer || 'Sem cliente')}</b><span class="hint">${esc(a.service || 'Atendimento')}${mine ? '' : ' · ' + esc(a.barber)}</span>${S.can.operate && a.customer ? `<div class="row" style="gap:4px;margin-top:6px"><button class="btn secondary sm" data-ar="${a.id}">Cliente chegou</button>${wa(a.phone, '') ? `<a class="btn secondary sm" target="_blank" rel="noopener" href="${wa(a.phone, `Olá, ${(a.customer || '').split(' ')[0]}! Confirmando seu horário hoje às ${a.starts_at.slice(11)} com ${a.barber}.`)}">Confirmar</a>` : ''}</div>` : ''}</div>`).join('') || '<p class="hint" style="padding:6px">Nenhum horário marcado.</p>'}</div>
+        <div class="crm-col"><header><b>Agendados</b><span class="hint">${appts.length}</span></header>${appts.map(a => `<div class="crm-card" style="cursor:default"><b>${esc(a.starts_at.slice(11))} · ${esc(a.customer || 'Sem cliente')}</b>${a.club ? `<div>${clubB(a.club)}</div>` : ''}<span class="hint">${esc(a.service || 'Atendimento')}${mine ? '' : ' · ' + esc(a.barber)}</span>${S.can.operate && a.customer ? `<div class="row" style="gap:4px;margin-top:6px"><button class="btn secondary sm" data-ar="${a.id}">Cliente chegou</button>${wa(a.phone, '') ? `<a class="btn secondary sm" target="_blank" rel="noopener" href="${wa(a.phone, `Olá, ${(a.customer || '').split(' ')[0]}! Confirmando seu horário hoje às ${a.starts_at.slice(11)} com ${a.barber}.`)}">Confirmar</a>` : ''}</div>` : ''}</div>`).join('') || '<p class="hint" style="padding:6px">Nenhum horário marcado.</p>'}</div>
         <div class="crm-col"><header><b>Aguardando</b><span class="hint">${by('waiting').length}</span></header>${by('waiting').map(card).join('') || '<p class="hint" style="padding:6px">Ninguém aguardando.</p>'}</div>
         <div class="crm-col"><header><b>${mine ? 'Atendendo agora' : 'Em atendimento'}</b><span class="hint">${by('in_service').length}</span></header>${by('in_service').map(card).join('') || '<p class="hint" style="padding:6px">Nenhum.</p>'}</div></div>
       ${closed.length || canceled.length ? `<details style="margin-top:10px" open><summary class="hint">Finalizados (${closed.length})${canceled.length ? ` e cancelados (${canceled.length})` : ''}</summary><div class="list">${[...closed, ...canceled].map(t => `<div class="click" data-tk="${t.id}"><span class="t1">nº ${t.number} · ${esc(t.customer_name)}<br><span class="hint">${mine ? '' : esc(t.barber || '') + ' · '}${items(t)}</span></span>${badge(t.status === 'closed' ? 'Finalizado' : 'Cancelado', t.status === 'closed' ? 'success' : 'neutral')}<b class="num">${brl(t.total_cents)}</b></div>`).join('')}</div></details>` : ''}
@@ -169,6 +192,23 @@ export default async function render({ root, query, app, route }) {
       $('[data-ok]', m.el).onclick = async () => { const bb = $('#gb', m.el).value; try { await start(t, bb); m.close(); } catch (x) { if (await busyMsg(x)) { try { await start(t, bb, true); m.close(); } catch (y) { toastError(y); } } else toastError(x); } };
     });
     $$('[data-cl]', box).forEach(b => b.onclick = () => closeTicket(S, tickets.find(x => x.id === b.dataset.cl), fila));
+    // organizar a fila (atendente)
+    $$('[data-mv]', box).forEach(b => b.onclick = async e => { e.stopPropagation(); const [id, dir] = b.dataset.mv.split('|'); try { await post(`/barber/tickets/${id}/move`, { dir }); fila(); } catch (x) { toastError(x); } });
+    // chamar o próximo: o barbeiro logado chama para ele; quem não é barbeiro escolhe a cadeira
+    const call = async (barber, force) => { const r2 = await post('/barber/call-next', { barber_id: barber, force }); toast(`Chamado: ${r2.customer_name}${r2.club && r2.club.available ? ' · tem clube' : ''}`, { tone: 'success' }); fila(); };
+    const cN = $('#cN', box); if (cN) cN.onclick = async () => {
+      const busyAsk = async (x, b2) => { if (x.status === 409 && /atendendo/.test(x.message) && await confirmDialog({ title: 'Atendimento em andamento', message: esc(x.message) + '. Chamar o próximo mesmo assim?', confirm: 'Chamar' })) return call(b2, true); if (x.status === 409 || x.status === 404) { toastError(x); return fila(); } toastError(x); };
+      if (ME) { busy(cN, true); try { await call(ME); } catch (x) { await busyAsk(x, ME); } finally { busy(cN, false); } return; }
+      const m = modal({ title: 'Chamar próximo', size: 'sm', body: `<label class="field"><span>Barbeiro (cadeira)</span><select class="select" id="cb">${opts(activeBarbers(S).map(x => [x.id, x.chair ? `${x.name} · ${x.chair}` : x.name]), (activeBarbers(S)[0] || {}).id)}</select></label>`, actions: '<button class="btn secondary" data-close>Voltar</button><button class="btn primary" data-ok>Chamar</button>' });
+      $('[data-ok]', m.el).onclick = async () => { const bb = $('#cb', m.el).value; try { await call(bb); m.close(); } catch (x) { m.close(); await busyAsk(x, bb); } };
+    };
+    const rf = $('#rf', box); if (rf) rf.onclick = () => fila();
+    const clr = $('#clrF', box); if (clr) clr.onclick = () => { st.onlyClub = false; fila(); };
+    const hc = $('#hClub', box); if (hc) hc.onclick = () => { st.onlyClub = true; fila(); };
+    const hch = $('#hChairs', box); if (hch) hch.onclick = () => { st.tab = 'barbeiros'; show(); };
+    const hn = $('#hNew', box); if (hn) hn.onclick = e => { e.preventDefault(); newTicket(app, fila); };
+    // a fila atualiza sozinha enquanto a tela está aberta (sem atrapalhar quem está com uma janela aberta)
+    if (isToday) tick = setTimeout(() => { if (box.isConnected && st.tab === 'fila' && !document.querySelector('.modal-backdrop, .drawer, dialog[open]')) fila().catch(() => {}); else if (box.isConnected) tick = setTimeout(() => fila().catch(() => {}), 20000); }, 20000);
   }
   async function comandas() {
     const r = await get(`/barber/tickets?from=${st.from}&to=${st.to}`);
@@ -181,7 +221,9 @@ export default async function render({ root, query, app, route }) {
   async function clube() {
     const r = await get('/barber/subscriptions?status=' + st.sst), plans = S.plans, svc = id => (S.services.find(s => s.id === id) || {}).name || 'serviço';
     box.innerHTML = `<section class="card" style="margin-bottom:14px"><div class="card-h"><h3>Planos</h3>${S.can.settings ? `<button class="btn secondary sm" id="nPl">${icon('plus')}Novo plano</button>` : ''}</div>
-        <div class="list">${plans.map(p => `<div${S.can.settings ? ` class="click" data-pl="${p.id}"` : ''}><span class="t1"><b>${esc(p.name)}</b><br><span class="hint">${p.uses_per_month ? p.uses_per_month + ' uso(s) por mês' : 'Uso ilimitado'} · ${p.service_ids.map(svc).map(esc).join(', ')}</span></span>${p.archived_at ? badge('Arquivado', 'neutral') : ''}<b class="num">${brl(p.price_cents)}/mês</b></div>`).join('') || '<p class="hint">Crie um plano (ex.: "Corte ilimitado", R$ 89,90/mês) para vender assinaturas.</p>'}</div></section>
+        <div class="list">${plans.map(p => `<div${S.can.settings ? ` class="click" data-pl="${p.id}"` : ''}><span class="t1"><b>${esc(p.name)}</b><br><span class="hint">${p.uses_per_month ? p.uses_per_month + ' uso(s) por ciclo' : 'Uso ilimitado'} · ${p.service_ids.map(svc).map(esc).join(', ')} · ${p.subscribers} assinante(s)</span>
+          ${p.pending ? `<br><span class="hint">${icon('clock')} A partir de ${p.pending.from.split('-').reverse().join('/')}: ${brl(p.pending.price_cents)}/mês · ${p.pending.uses_per_month ? p.pending.uses_per_month + ' uso(s)' : 'ilimitado'} · ${p.pending.service_ids.map(svc).map(esc).join(', ')}</span>` : ''}</span>
+          ${p.pending ? badge('Muda no próximo ciclo', 'warning') : ''}${p.archived_at ? badge('Arquivado', 'neutral') : ''}<b class="num">${brl(p.price_cents)}/mês</b></div>`).join('') || '<p class="hint">Crie um plano (ex.: "Corte ilimitado", R$ 89,90/mês) para vender assinaturas.</p>'}</div></section>
       <div class="toolbar"><select class="select" id="ss" style="width:auto">${opts([['active', 'Assinaturas ativas'], ['canceled', 'Canceladas']], st.sst)}</select><span class="grow"></span>
         ${S.can.finance && S.can.fin_module && st.sst === 'active' ? `<button class="btn secondary" id="gC">Gerar cobranças de ${r.month.split('-').reverse().join('/')}</button>` : ''}${S.can.operate ? `<button class="btn primary" id="nS">${icon('plus')}Nova assinatura</button>` : ''}</div>
       ${r.rows.length ? `<div class="list card">${r.rows.map(s => `<div><span class="t1"><b>${esc(s.customer)}</b><br><span class="hint">${esc(s.plan)} · desde ${fmtDateFull(s.started_on)}${s.status === 'active' ? ` · usou ${s.used}${s.uses_per_month ? '/' + s.uses_per_month : ''} este mês` : s.cancel_reason ? ' · ' + esc(s.cancel_reason) : ''}</span></span>
@@ -202,15 +244,16 @@ export default async function render({ root, query, app, route }) {
     };
     const planForm = p => {
       const m = modal({ title: p ? 'Editar plano' : 'Novo plano', body: `<form id="pF" class="form-grid" novalidate><label class="field full"><span>Nome *</span><input class="input" name="name" maxlength="80" value="${esc(p ? p.name : '')}" placeholder="Ex.: Corte ilimitado"></label>
-        <label class="field"><span>Mensalidade (R$) *</span><input class="input num" name="price" inputmode="decimal" value="${p ? esc(moneyVal(p.price_cents)) : ''}"></label>
-        <label class="field"><span>Usos por mês</span><input class="input num" name="uses" inputmode="numeric" value="${p && p.uses_per_month ? p.uses_per_month : ''}" placeholder="Vazio = ilimitado"></label>
-        <div class="field full"><span>Serviços inclusos *</span><div class="row" style="gap:10px;flex-wrap:wrap">${S.services.map(s => `<label class="row" style="gap:6px"><input type="checkbox" name="svc" value="${s.id}" ${p && p.service_ids.includes(s.id) ? 'checked' : ''}>${esc(s.name)}</label>`).join('') || '<span class="hint">Cadastre os serviços na Agenda.</span>'}</div></div></form>`,
+        <label class="field"><span>Mensalidade (R$) *</span><input class="input num" name="price" inputmode="decimal" value="${p ? esc(moneyVal(p.pending ? p.pending.price_cents : p.price_cents)) : ''}"></label>
+        <label class="field"><span>Usos por mês</span><input class="input num" name="uses" inputmode="numeric" value="${p ? ((p.pending ? p.pending.uses_per_month : p.uses_per_month) || '') : ''}" placeholder="Vazio = ilimitado"></label>
+        <div class="field full"><span>Serviços inclusos *</span><div class="row" style="gap:10px;flex-wrap:wrap">${S.services.map(s => `<label class="row" style="gap:6px"><input type="checkbox" name="svc" value="${s.id}" ${p && (p.pending ? p.pending.service_ids : p.service_ids).includes(s.id) ? 'checked' : ''}>${esc(s.name)}</label>`).join('') || '<span class="hint">Cadastre os serviços na Agenda.</span>'}</div></div>
+        ${p && p.subscribers ? `<p class="hint full" style="margin:0">${icon('clock')} Este plano tem ${p.subscribers} assinante(s): mudanças na mensalidade, nos usos e nos serviços valem a partir do próximo ciclo. O ciclo atual segue como foi vendido.</p>` : ''}</form>`,
         actions: `${p ? `<button class="btn secondary" data-arch>${p.archived_at ? 'Restaurar' : 'Arquivar'}</button><span class="grow"></span>` : ''}<button class="btn secondary" data-close>Cancelar</button><button class="btn primary" data-ok>Salvar</button>` });
       const ar = $('[data-arch]', m.el); if (ar) ar.onclick = async () => { try { await put('/barber/plans/' + p.id, { archive: !p.archived_at }); m.close(); show(); } catch (x) { toastError(x); } };
       $('[data-ok]', m.el).onclick = async () => {
         const f = $('#pF', m.el), price = parseMoney(f.price.value); if (!price || Number.isNaN(price)) return toast('Informe a mensalidade', { tone: 'error' });
         const b = { name: f.name.value, price_cents: price, uses_per_month: f.uses.value || null, service_ids: $$('[name=svc]:checked', f).map(i => i.value) };
-        try { if (p) await put('/barber/plans/' + p.id, b); else await post('/barber/plans', b); toast('Plano salvo'); m.close(); show(); } catch (x) { toastError(x); }
+        try { const r2 = p ? await put('/barber/plans/' + p.id, b) : await post('/barber/plans', b); toast(r2.applies_from ? `Plano salvo. As regras novas valem a partir de ${r2.applies_from.split('-').reverse().join('/')}` : 'Plano salvo', { tone: 'success' }); m.close(); show(); } catch (x) { toastError(x); }
       };
     };
     const nPl = $('#nPl', box); if (nPl) nPl.onclick = () => planForm(null);
@@ -240,20 +283,24 @@ export default async function render({ root, query, app, route }) {
     box.innerHTML = `<div class="toolbar"><input class="input" type="date" id="f1" value="${st.from}" style="width:auto"><span class="hint">até</span><input class="input" type="date" id="f2" value="${st.to}" style="width:auto"></div>
       <div class="grid g4" style="margin-bottom:14px">${[['Faturamento', brl(r.revenue_cents)], ['Atendimentos', r.tickets], ['Ticket médio', brl(r.avg_ticket_cents)], ['Espera média', r.avg_wait_min === null ? '—' : r.avg_wait_min + ' min'], ['Clientes atendidos', r.customers], ['Descontos', brl(r.discounts_cents)], ['Clube', `${r.club_active} · ${brl(r.club_monthly_cents)}/mês`]].map(([l, v]) => `<div class="card kpi"><div class="l">${l}</div><div class="v num" style="font-size:20px">${v}</div></div>`).join('')}</div>
       ${r.by_barber.length ? `<div class="table-wrap" style="margin-bottom:14px"><table class="t"><thead><tr><th>Barbeiro</th><th>Atendimentos</th><th>Serviços</th><th class="hm">Produtos</th><th class="hm">Comissão</th></tr></thead><tbody>${r.by_barber.map(b => `<tr><td><b style="font-weight:550">${esc(b.name)}</b></td><td class="num">${b.tickets}</td><td class="num">${brl(b.services_cents)}</td><td class="num hm">${brl(b.products_cents)}</td><td class="num hm">${brl(b.commission_cents)}</td></tr>`).join('')}</tbody></table></div>` : empty('bar-chart', 'Sem atendimentos no período')}
+      ${(u => `<section class="card" style="margin-bottom:14px"><div class="card-h"><h3>Utilizações do clube por assinante ativo</h3><span class="hint">${fmtDateFull(r.from)} a ${fmtDateFull(r.to)}${u.unit ? ' · ' + esc(u.unit) : ''}</span></div>
+        <div class="row" style="gap:16px;flex-wrap:wrap;align-items:baseline"><b class="num" style="font-size:22px">${u.per_subscriber === null ? 'sem base no período' : u.per_subscriber.toLocaleString('pt-BR')}</b><span class="hint">${u.uses} utilização(ões) ÷ ${u.subscribers} assinante(s) ativo(s) no período</span></div>
+        ${u.origin.length ? `<details style="margin-top:8px"><summary class="hint">Comandas de origem (${u.origin.length})</summary><div class="list">${u.origin.map(o => `<div class="click" data-tk="${o.id}"><span class="t1">nº ${o.number} · ${esc(o.customer_name)}<br><span class="hint">${fmtDateFull(o.day)}${o.plan ? ' · ' + esc(o.plan) : ''}</span></span><span class="num">${o.uses}×</span></div>`).join('')}</div></details>` : ''}</section>`)(r.club_usage)}
       ${r.top.length ? `<section class="card"><div class="card-h"><h3>Mais vendidos</h3></div><div class="list">${r.top.map(x => `<div><span class="t1">${esc(x.name)} <span class="hint">· ${x.kind === 'service' ? 'serviço' : 'produto'}</span></span><span class="num hint">${x.qty}×</span><b class="num">${brl(x.total_cents)}</b></div>`).join('')}</div></section>` : ''}
       <p class="hint" style="margin-top:8px">Faturamento = atendimentos finalizados (já sem descontos). Serviços do clube entram com valor zero na comanda; a mensalidade entra pelas cobranças do clube no Financeiro.</p>`;
     const ch = () => { const a = $('#f1', box).value, b = $('#f2', box).value; if (a && b) { st.from = a; st.to = b; indicadores(); } };
     $('#f1', box).onchange = ch; $('#f2', box).onchange = ch;
+    $$('[data-tk]', box).forEach(el => el.onclick = () => openTicket(S, el.dataset.tk, indicadores));
   }
   async function barbeiros() {
     const L = S.barbers.filter(b => !b.res_archived);
     box.innerHTML = `<p class="hint" style="margin-bottom:10px">Os barbeiros vêm da Agenda (profissionais). Aqui fica a comissão de cada um. Para cada barbeiro ver os próprios atendimentos, ligue o usuário dele ao profissional na Agenda. A comissão do serviço usa o preço de tabela, inclusive nos cortes do clube.</p>
-      ${L.length ? `<div class="table-wrap"><table class="t"><thead><tr><th>Barbeiro</th><th>Comissão em serviços</th><th>Comissão em produtos</th></tr></thead><tbody>${L.map(b => `<tr${S.can.settings ? ` class="click" data-bb="${b.id}"` : ''}><td><b style="font-weight:550">${esc(b.name)}</b></td><td class="num">${pctVal(b.service_bp)}%</td><td class="num">${pctVal(b.product_bp)}%</td></tr>`).join('')}</tbody></table></div>`
+      ${L.length ? `<div class="table-wrap"><table class="t"><thead><tr><th>Barbeiro</th><th>Cadeira</th><th>Comissão em serviços</th><th>Comissão em produtos</th></tr></thead><tbody>${L.map(b => `<tr${S.can.settings ? ` class="click" data-bb="${b.id}"` : ''}><td><b style="font-weight:550">${esc(b.name)}</b></td><td>${esc(b.chair || '—')}</td><td class="num">${pctVal(b.service_bp)}%</td><td class="num">${pctVal(b.product_bp)}%</td></tr>`).join('')}</tbody></table></div>`
         : empty('id-card', 'Nenhum barbeiro', 'Cadastre os barbeiros como profissionais na Agenda.', '<a class="btn primary" href="#/agenda">Abrir a Agenda</a>')}`;
     $$('[data-bb]', box).forEach(tr => tr.onclick = () => {
       const b = S.barbers.find(x => x.id === tr.dataset.bb);
-      const m = modal({ title: b.name, size: 'sm', body: `<form id="bF" class="form-grid" novalidate><label class="field"><span>Serviços (%)</span><input class="input num" name="s" inputmode="decimal" value="${pctVal(b.service_bp)}"></label><label class="field"><span>Produtos (%)</span><input class="input num" name="p" inputmode="decimal" value="${pctVal(b.product_bp)}"></label></form>`, actions: '<button class="btn secondary" data-close>Cancelar</button><button class="btn primary" data-ok>Salvar</button>' });
-      $('[data-ok]', m.el).onclick = async () => { const f = $('#bF', m.el), s = parsePct(f.s.value), p = parsePct(f.p.value); if (Number.isNaN(s) || Number.isNaN(p)) return toast('Comissão de 0 a 100%', { tone: 'error' }); try { await put('/barber/barbers/' + b.id, { service_bp: s, product_bp: p }); m.close(); show(); } catch (x) { toastError(x); } };
+      const m = modal({ title: b.name, size: 'sm', body: `<form id="bF" class="form-grid" novalidate><label class="field full"><span>Cadeira</span><input class="input" name="c" maxlength="40" value="${esc(b.chair || '')}" placeholder="Ex.: Cadeira 1"></label><label class="field"><span>Serviços (%)</span><input class="input num" name="s" inputmode="decimal" value="${pctVal(b.service_bp)}"></label><label class="field"><span>Produtos (%)</span><input class="input num" name="p" inputmode="decimal" value="${pctVal(b.product_bp)}"></label></form>`, actions: '<button class="btn secondary" data-close>Cancelar</button><button class="btn primary" data-ok>Salvar</button>' });
+      $('[data-ok]', m.el).onclick = async () => { const f = $('#bF', m.el), s = parsePct(f.s.value), p = parsePct(f.p.value); if (Number.isNaN(s) || Number.isNaN(p)) return toast('Comissão de 0 a 100%', { tone: 'error' }); try { await put('/barber/barbers/' + b.id, { service_bp: s, product_bp: p, chair: f.c.value }); m.close(); show(); } catch (x) { toastError(x); } };
     });
   }
   $$('[data-tab]', root).forEach(b => b.onclick = () => { st.tab = b.dataset.tab; show(); });

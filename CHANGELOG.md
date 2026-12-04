@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.47.0] · 03/12/2026 · Perfil Barbeiro
+### Adicionado
+- **Perfil Barbeiro (versão 2 do perfil de barbearia)**: no primeiro acesso, solo ou equipe, e o app abre direto na **Fila de hoje** (painel Hoje). Categorias de receita iniciais: Cortes e barba, Clube de assinatura.
+- **Painel Hoje** na Barbearia: próximo da fila, benefícios do clube disponíveis (quem está na fila ou na agenda de hoje com uso no ciclo) e cadeiras livres. Cada cartão abre o registro: o próximo abre a comanda, benefícios filtram a fila, cadeiras abrem os barbeiros.
+- **Fila e reservas na mesma tela** com "Atualizado às" e atualização automática a cada 20 segundos.
+- **Clube na fila**: cada cliente mostra o benefício do ciclo ("Clube · 1 de 2 no ciclo", "usos do ciclo esgotados").
+- **Chamar próximo**: o barbeiro chama o primeiro da fila que é dele ou sem barbeiro definido; quem não é barbeiro escolhe a cadeira. A comanda guarda quem chamou e quando.
+- **Atendente organiza a fila**: subir e descer clientes.
+- **Cadeira** de cada barbeiro (aba Barbeiros).
+- **Regras do clube no próximo ciclo**: com assinantes ativos, mudar mensalidade, usos ou serviços vale a partir do mês seguinte (o ciclo atual segue como foi vendido); o plano mostra "Muda no próximo ciclo" e o que muda. Só o gestor (permissão de configurações da barbearia) altera.
+- **Indicador "Utilizações do clube por assinante ativo"** com período, unidade e as comandas de origem; sem assinantes no período mostra "sem base no período".
+### Corrigido
+- Dois barbeiros chamando a mesma pessoa ao mesmo tempo: agora só um assume; o outro recebe "Este cliente já foi chamado por …" e a fila continua com o seguinte.
+### Técnico
+- Migration `049_barber_profile` (cadeira, quem chamou, ordem da fila, regras pendentes do plano). Rotas `GET /barber/today`, `POST /barber/call-next`, `POST /barber/tickets/:id/move`. Testes em `tests/barber-profile.test.js`.
 ## [0.46.4] · 03/12/2026 · Aparência sempre salva
 ### Corrigido
 - **Configurações › Aparência e identidade**: quando a combinação de cores deixava o texto difícil de ler (no modo claro ou no escuro, inclusive no modo que não estava na tela), o botão **Salvar e aplicar** ficava apagado sem explicar. Agora o botão sempre funciona: um aviso embaixo da prévia diz o que ficaria ilegível e, ao salvar, o app pergunta e ajusta só a cor dos textos (preto ou branco, o que ficar legível). As outras cores ficam como foram escolhidas.
