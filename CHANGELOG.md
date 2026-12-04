@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.46.2] · 03/12/2026 · Tema Personalizado com paleta própria
+### Alterado
+- **Configurações › Aparência e identidade**: o tema **Personalizado** fica sempre na lista de temas ("Novo personalizado" quando já existe um). Escolhido, cada cor (fundo, textos, cards, menu lateral, principal, secundária e destaque) é trocada uma a uma.
+- Cada cor abre uma **paleta do próprio app** (24 cores) ao clicar no quadrado: clicou, mudou, com a prévia e o contraste na hora. Não depende mais do seletor de cor do navegador, que em alguns computadores e no iPhone não aplicava a cor. Continua dando para digitar o código (HEX ou RGB) e usar "Outra cor".
+- Temas personalizados já salvos aparecem como "cores editáveis" e podem ser ajustados direto.
 ## [0.46.1] · 03/12/2026 · Cor escolhida no seletor passa a valer
 ### Corrigido
 - **Configurações › Aparência e identidade › Cores**: a cor escolhida no seletor não mudava em alguns navegadores (janela de cores do Windows, iPhone/Safari), que só avisam a cor quando o seletor fecha. Agora a cor vale tanto enquanto arrasta quanto ao fechar o seletor, e também ao sair dos campos HEX e RGB; a prévia e o contraste atualizam na hora.

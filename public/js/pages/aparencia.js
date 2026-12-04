@@ -5,6 +5,9 @@ import { BASE_KEYS, BASE_LABELS, deriveTokens, checkContrast, isHex, hexToRgb, r
 import { applyTokens, applyBranding, resolveMode } from '../theme.js';
 
 const clone = o => JSON.parse(JSON.stringify(o));
+// Paleta do próprio app: funciona igual em qualquer navegador e no iPhone (não depende do seletor de cor do sistema)
+const PALETTE = ['#FFD500', '#F59E0B', '#F97316', '#EF4444', '#E11D48', '#EC4899', '#A855F7', '#7C3AED', '#4F46E5', '#3167C6', '#0EA5E9', '#06B6D4',
+  '#14B8A6', '#10B981', '#557B6B', '#84CC16', '#101010', '#242424', '#454545', '#6B7280', '#BDBDBD', '#E1E1E1', '#F7F8FA', '#FFFFFF'];
 
 export default async function render({ box, app }) {
   let { themes, branding } = await get('/themes');
@@ -18,18 +21,20 @@ export default async function render({ box, app }) {
   reset();
   const dirty = () => JSON.stringify(draft) !== JSON.stringify(saved);
 
+  // Lista de temas + o tema "Personalizado" sempre no fim: escolhido, cada cor pode ser trocada uma a uma
   function drawThemes() {
-    $('#ths', box).innerHTML = [...themes.map(t => ({ ...t })), ...(draft.isNew ? [{ id: '__new', name: draft.name, custom: true, light: draft.light, dark: draft.dark }] : [])].map(t => {
-      const k = deriveTokens(t[editMode]);
-      return `<button class="th ${draft.themeId === t.id ? 'on' : ''}" data-th="${t.id}" aria-pressed="${draft.themeId === t.id}"><span class="sw"><i style="background:${k.sidebar}"></i><i style="background:${k.background}"></i><i style="background:${k.card}"></i><i style="background:${k.primary}"></i></span><b>${esc(t.name)}</b><small>${t.id === '__new' ? 'Não salvo' : t.custom ? 'Personalizado' : 'Predefinido'}${t.id === saved.themeId ? ' · em uso' : ''}</small></button>`;
-    }).join('');
+    const tile = (t, sub) => { const k = deriveTokens(t[editMode]); return `<button class="th ${draft.themeId === t.id ? 'on' : ''}" data-th="${t.id}" aria-pressed="${draft.themeId === t.id}"><span class="sw"><i style="background:${k.sidebar}"></i><i style="background:${k.background}"></i><i style="background:${k.card}"></i><i style="background:${k.primary}"></i></span><b>${esc(t.name)}</b><small>${sub}${t.id === saved.themeId ? ' · em uso' : ''}</small></button>`; };
+    const custom = draft.isNew ? { id: '__new', name: draft.name || 'Personalizado', light: draft.light, dark: draft.dark } : { id: '__custom', name: themes.some(t => t.custom) ? 'Novo personalizado' : 'Personalizado', light: draft.light, dark: draft.dark };
+    $('#ths', box).innerHTML = themes.map(t => tile(t, t.custom ? 'Personalizado · cores editáveis' : 'Predefinido')).join('') + tile(custom, draft.isNew ? 'Não salvo · edite as cores abaixo' : 'Monte suas cores');
   }
+  let openPal = null;   // cor com a paleta aberta
   function drawColors() {
     const base = draft[editMode];
-    $('#cols', box).innerHTML = BASE_KEYS.map(k => { const [r, g, b] = hexToRgb(base[k]); return `<div class="color-row"><span>${BASE_LABELS[k]}</span><input type="color" value="${base[k].toLowerCase()}" data-c="${k}" aria-label="${BASE_LABELS[k]}: seletor"><input class="input" value="${base[k]}" data-hex="${k}" maxlength="7" aria-label="${BASE_LABELS[k]} em HEX" spellcheck="false"><input class="input rgb" value="${r}, ${g}, ${b}" data-rgb="${k}" aria-label="${BASE_LABELS[k]} em RGB" spellcheck="false"></div>`; }).join('');
+    $('#cols', box).innerHTML = BASE_KEYS.map(k => { const [r, g, b] = hexToRgb(base[k]); return `<div class="color-row"><span>${BASE_LABELS[k]}</span><button type="button" class="swb" data-pk="${k}" style="background:${base[k]}" aria-expanded="${openPal === k}" aria-label="Escolher ${BASE_LABELS[k]}"></button><input class="input" value="${base[k]}" data-hex="${k}" maxlength="7" aria-label="${BASE_LABELS[k]} em HEX" spellcheck="false"><input class="input rgb" value="${r}, ${g}, ${b}" data-rgb="${k}" aria-label="${BASE_LABELS[k]} em RGB" spellcheck="false">
+      ${openPal === k ? `<div class="pal" role="group" aria-label="Cores para ${BASE_LABELS[k]}">${PALETTE.map(h => `<button type="button" data-pc="${k}|${h}" class="${base[k] === h ? 'on' : ''}" style="background:${h}" aria-label="${h}" title="${h}"></button>`).join('')}
+        <span class="more">Outra cor:<input type="color" value="${base[k].toLowerCase()}" data-c="${k}" aria-label="${BASE_LABELS[k]}: outra cor">ou digite o código (ex.: #FFD500) no campo ao lado.</span></div>` : ''}</div>`; }).join('');
     const checks = checkContrast(base);
     $('#ct', box).innerHTML = checks.map(c => `<div>${icon(c.ok ? 'check' : c.block ? 'x' : 'alert-triangle', c.ok ? 'ok' : c.block ? 'bad' : 'warn')}<span class="grow">${c.label}</span><span class="num muted">${c.ratio}:1</span></div>`).join('');
-    $('#lockNote', box).hidden = draft.custom || draft.isNew;
   }
   function drawPreview() {
     const tk = deriveTokens(draft[pvMode], pvMode);
@@ -59,13 +64,14 @@ export default async function render({ box, app }) {
     draft[editMode][k] = v.toUpperCase();
     drawThemes(); drawPreview();
     const base = draft[editMode], [r, g, b] = hexToRgb(base[k]);
-    const c = box.querySelector(`[data-c="${k}"]`), h = box.querySelector(`[data-hex="${k}"]`), rg = box.querySelector(`[data-rgb="${k}"]`);
+    const c = box.querySelector(`[data-c="${k}"]`), h = box.querySelector(`[data-hex="${k}"]`), rg = box.querySelector(`[data-rgb="${k}"]`), sb = box.querySelector(`[data-pk="${k}"]`);
+    if (sb) sb.style.background = base[k];
+    box.querySelectorAll(`[data-pc^="${k}|"]`).forEach(x => x.classList.toggle('on', x.dataset.pc === `${k}|${base[k]}`));
     if (c && document.activeElement !== c) c.value = base[k].toLowerCase();
     if (h && document.activeElement !== h) h.value = base[k];
     if (rg && document.activeElement !== rg) rg.value = `${r}, ${g}, ${b}`;
     const checks = checkContrast(base);
     $('#ct', box).innerHTML = checks.map(x => `<div>${icon(x.ok ? 'check' : x.block ? 'x' : 'alert-triangle', x.ok ? 'ok' : x.block ? 'bad' : 'warn')}<span class="grow">${x.label}</span><span class="num muted">${x.ratio}:1</span></div>`).join('');
-    $('#lockNote', box).hidden = true;
   }
 
   async function readImage(file, max) {
@@ -94,7 +100,7 @@ export default async function render({ box, app }) {
         <div class="themes" id="ths"></div>
         <div class="row" style="flex-wrap:wrap"><button class="btn secondary sm" id="dup">${icon('copy')}Duplicar tema</button><button class="btn danger-ghost sm" id="delT" hidden>${icon('trash')}Excluir tema</button><button class="btn ghost sm" id="rst" style="margin-left:auto">${icon('rotate-ccw')}Restaurar padrão BOUT</button></div></section>
       <section class="card stack"><div class="card-h" style="margin:0">${icon('sliders')}<h3>Cores</h3><div class="seg" style="margin-left:auto" role="group" aria-label="Editar cores do modo">${[['light', 'Modo claro'], ['dark', 'Modo escuro']].map(([k, t]) => `<button data-em="${k}">${t}</button>`).join('')}</div></div>
-        <p class="hint" id="lockNote">Temas predefinidos não mudam. Ao alterar uma cor, criamos um tema personalizado a partir deste.</p>
+        <p class="hint" id="lockNote">Clique no quadrado de uma cor e escolha na paleta (ou digite o código). Temas predefinidos não mudam: ao trocar uma cor, nasce o tema Personalizado a partir deste.</p>
         <label class="field" id="tnWrap"><span>Nome do tema</span><input class="input" id="tn" maxlength="60"></label>
         <div class="colors" id="cols"></div>
         <div><div class="field" style="margin-bottom:6px"><span>Contraste e legibilidade (WCAG)</span></div><div class="ct" id="ct"></div><p class="hint" style="margin-top:6px">Cores de confirmação, alerta e erro são preservadas automaticamente em todos os temas.</p></div></section>
@@ -130,9 +136,15 @@ export default async function render({ box, app }) {
   });
   box.addEventListener('change', onColor);
   box.addEventListener('click', async e => {
+    const pk = e.target.closest('[data-pk]');
+    if (pk) { openPal = openPal === pk.dataset.pk ? null : pk.dataset.pk; return drawColors(); }
+    const pc = e.target.closest('[data-pc]');
+    if (pc) { const [k, h] = pc.dataset.pc.split('|'); return setColor(k, h); }
     const th = e.target.closest('[data-th]');
     if (th) {
       if (th.dataset.th === '__new') return;
+      // Personalizado: começa das cores que estão na tela e libera trocar cada uma
+      if (th.dataset.th === '__custom') { const n = themes.filter(t => t.custom).length; Object.assign(draft, { isNew: true, custom: true, themeId: '__new', name: n ? `Personalizado ${n + 1}` : 'Personalizado' }); openPal = 'primary'; full(); const cs = $('#cols', box); if (cs) cs.scrollIntoView({ behavior: 'smooth', block: 'center' }); return; }
       const t = themes.find(x => x.id === th.dataset.th);
       Object.assign(draft, { themeId: t.id, name: t.name, custom: t.custom, isNew: false, light: clone(t.light), dark: clone(t.dark) });
       return full();
