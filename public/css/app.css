@@ -420,7 +420,7 @@ kbd{font:11px/1 Geist,system-ui;padding:4px 6px;border-radius:6px;border:1px sol
 .opts{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:8px}
 .opt{display:flex;align-items:center;gap:10px;padding:12px 14px;border-radius:12px;border:1.5px solid var(--border);background:var(--card);text-align:left;font-weight:500;font-size:13.5px;transition:border-color .15s}
 .opt:hover{border-color:color-mix(in srgb,var(--foreground) 30%,var(--border))}
-.opt.on{border-color:var(--foreground);box-shadow:0 0 0 3px color-mix(in srgb,var(--foreground) 10%,transparent)}
+.opt.on{border-color:var(--primary);background:color-mix(in srgb,var(--primary) 9%,var(--card));box-shadow:0 0 0 3px color-mix(in srgb,var(--primary) 16%,transparent);font-weight:600}
 .yn{display:grid;gap:8px}
 .yn>div{display:flex;align-items:center;gap:12px;padding:12px 14px;border:1px solid var(--border);border-radius:12px;background:var(--card)}
 .yn>div span{flex:1}

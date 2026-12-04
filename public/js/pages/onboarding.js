@@ -126,8 +126,8 @@ export default async function render({ root, app }) {
           <div id="segs"></div>
           <p class="hint" id="segSel">${cur ? `${icon('check')}Perfil escolhido: <b>${esc(cur)}</b>` : ''}</p></div>
         <div class="field"><span>Você trabalha</span><div class="opts" role="radiogroup" aria-label="Solo ou equipe" style="grid-template-columns:1fr 1fr">${Object.entries(o.team_modes).map(([k, t]) => `<button type="button" class="opt ${A.team_mode === k ? 'on' : ''}" data-tm="${k}" role="radio" aria-checked="${A.team_mode === k}">${esc(t)}</button>`).join('')}</div></div>
-        <div class="form-grid">${solo ? '' : `<label class="field"><span>Número de colaboradores</span><select class="select" id="emp">${opts([['', 'Selecione'], ['2-5', '2 a 5'], ['6-20', '6 a 20'], ['21-50', '21 a 50'], ['51-200', '51 a 200'], ['200+', 'Mais de 200']], A.employees_range)}</select></label>`}
-        <label class="field ${solo ? 'full' : ''}"><span>Número de unidades</span><input class="input" type="number" min="1" max="999" id="un" value="${A.units_planned}"></label></div></div>`);
+        <div class="form-grid"><label class="field" id="empF" ${solo ? 'hidden' : ''}><span>Número de colaboradores (com você)</span><select class="select" id="emp">${opts([['', 'Selecione'], ['2-5', '2 a 5 pessoas'], ['6-20', '6 a 20 pessoas'], ['21-50', '21 a 50 pessoas'], ['51-200', '51 a 200 pessoas'], ['200+', 'Mais de 200 pessoas']], A.employees_range)}</select></label>
+        <label class="field ${solo ? 'full' : ''}" id="unF"><span>Número de unidades</span><input class="input" type="number" min="1" max="999" id="un" value="${A.units_planned}"></label></div></div>`);
       segList();
       let tm; $('#sq', root).oninput = e => { clearTimeout(tm); tm = setTimeout(() => { UI.q = e.target.value; UI.quiz = null; UI.result = null; segList(); }, 120); };
       root.querySelector('.ob-box').addEventListener('click', e => {
@@ -143,7 +143,16 @@ export default async function render({ root, app }) {
           else { UI.path.push(UI.quiz); UI.quiz = nx; segList(); }
         }
       });
-      root.querySelectorAll('[data-tm]').forEach(b => b.onclick = () => { A.name = $('#nm', root).value; A.units_planned = Math.max(1, parseInt($('#un', root).value, 10) || 1); A.team_mode = b.dataset.tm; if (A.team_mode === 'solo') A.employees_range = '1'; else if (A.employees_range === '1') A.employees_range = ''; draw(); });
+      // Só eu / Com equipe: troca no lugar, sem redesenhar (antes a página voltava ao topo e o número escolhido se perdia)
+      $('#emp', root).onchange = e => { A.employees_range = e.target.value; };
+      $$('[data-tm]', root).forEach(b => b.onclick = () => {
+        A.team_mode = b.dataset.tm; const solo = A.team_mode === 'solo';
+        if (solo) { if (A.employees_range && A.employees_range !== '1') UI.emp = A.employees_range; A.employees_range = '1'; }
+        else if (A.employees_range === '1' || !A.employees_range) A.employees_range = UI.emp || '';   // volta o número que já tinha escolhido
+        $$('[data-tm]', root).forEach(x => { const on = x === b; x.classList.toggle('on', on); x.setAttribute('aria-checked', on); });
+        $('#empF', root).hidden = solo; $('#unF', root).classList.toggle('full', solo);
+        const emp = $('#emp', root); emp.value = solo ? '' : A.employees_range; if (!solo && !emp.value) emp.focus();
+      });
     }
     if (step === 1) {
       const nm = chosenNames(' e ');

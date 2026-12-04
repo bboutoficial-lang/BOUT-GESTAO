@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.75.3] · 04/12/2026 · Equipe no onboarding
+### Corrigido
+- **Onboarding › Você trabalha**: tocar em "Só eu" ou "Com equipe" redesenhava a página, que voltava ao topo, e o número de colaboradores escolhido se perdia. Agora a troca acontece no lugar, o campo aparece ou some sem pular a tela e o número escolhido volta ao voltar para "Com equipe".
+- Opções com "pessoas" ("2 a 5 pessoas") e o rótulo "Número de colaboradores (com você)".
+- Botão de opção marcado fica bem visível (borda e fundo na cor da marca), em todas as telas que usam essas opções.
+
 ## [0.75.2] · 04/12/2026 · Escolha de profissão no onboarding
 ### Corrigido
 - **Onboarding**: tocar numa profissão não marcava o botão nem mostrava "Perfil escolhido" (erro desde a 0.66.0). Agora marca até 2 profissões, como previsto.
