@@ -392,3 +392,13 @@ Usa as mesmas tabelas: `cm_channels` (`ext_user_id` = selling_partner_id), `cm_o
 | `est_image_consents` | `company_id` | Autorização de imagem por finalidade (acompanhamento, divulgação, ensino), revogável |
 | `est_images` | `company_id` | Imagens (base64, PNG/JPG/WEBP até 3 MB) com finalidade, pacote e origem |
 | `est_imports` / `est_import_items` | `company_id` | Importação conferida: cada linha com situação, motivo do erro, tentativas e o que foi criado; liberação para operar |
+
+## BOUT Personal (v0.49.0, migration 051)
+| Tabela | Escopo | Conteúdo |
+|---|---|---|
+| `fit_students` | `company_id` | Aluno (cliente), objetivo, personal, hash do link do aluno |
+| `fit_plans` | `company_id` | Ficha com versão: rascunho → publicada → versão anterior; `based_on` aponta a versão de origem |
+| `fit_workouts` / `fit_exercises` | `company_id` | Treinos A/B e exercícios (séries, repetições, carga × 100 com unidade, descanso) |
+| `fit_schedule` | `company_id` | Treinos previstos (aluno, data, treino); base do indicador concluídos ÷ previstos |
+| `fit_executions` | `company_id` | Execução de um treino num dia (versão da ficha, origem aluno/personal, em andamento/concluída) |
+| `fit_execution_sets` | `company_id` | Cada série: prescrito (congelado) e feito lado a lado, salvo em; única por execução, exercício e série |

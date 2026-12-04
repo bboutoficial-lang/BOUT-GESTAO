@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.49.0] · 03/12/2026 · Perfil Personal trainer (BOUT Personal)
+### Adicionado
+- **BOUT Personal** (módulo novo, plano Growth): alunos, **fichas A/B** com exercícios, séries, repetições, carga com unidade (kg, lb, placa, peso corporal) e descanso.
+- **Versão da ficha**: rascunho → publicar. "Editar" cria a próxima versão a partir da publicada; a versão anterior e tudo que o aluno já executou ficam guardados como eram. Treinos previstos daqui para frente passam para a ficha nova.
+- **Treinos previstos** por dia da semana (A, B…) por 1 a 8 semanas.
+- **Link do aluno** (`/treino/…`, sem login, só o treino dele): mostra a última ficha publicada, navega por data e registra cada série. Cada série mostra **"Salvo no servidor às HH:MM"**; sem internet fica **"Aguardando envio (guardado neste celular)"** e é enviada sozinha quando a conexão volta, sem duplicar. Gerar um link novo desativa o anterior.
+- **Prescrito e feito lado a lado**: cada série guarda a carga prescrita e a carga feita (ex.: 20 kg × 16 kg, marcada como "abaixo").
+- **Painel Hoje**: alunos do dia, treinos concluídos e execuções pendentes (abre a lista filtrada).
+- **Indicador "Treinos concluídos ÷ previstos"** por período e aluno, com os treinos de origem ("sem base no período" sem treinos previstos).
+- Papéis: o personal (profissional) cadastra, publica, marca treinos e gera o link; a recepção só consulta; o aluno só registra o próprio treino.
+- **Perfil Personal trainer** (versão 1): menu "Alunos" e abre no painel Hoje.
+### Técnico
+- Migration `051_fitness` (fit_students, fit_plans, fit_workouts, fit_exercises, fit_schedule, fit_executions, fit_execution_sets). `server/fitness.js`, páginas `personal.js` (`#/personal`) e `treino.html`/`treino.js`. Testes em `tests/fitness.test.js`.
 ## [0.48.0] · 03/12/2026 · Perfil Esteticista (BOUT Estética) e Integrações com a situação real
 ### Adicionado
 - **BOUT Estética** (módulo novo, plano Growth): avaliação do profissional → proposta com número de sessões → pacote. Cada pacote tem **saldo de sessões** (só a sessão realizada baixa; reagendar não gasta) **separado do saldo financeiro** (pagamentos, lançados no Financeiro).

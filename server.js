@@ -476,6 +476,8 @@ http.createServer(async (req, res) => {
       if (p.startsWith('/api/public/cardapio')) return await require('./server/restaurant').publicApi(req, res, p);
       if (p.startsWith('/api/public/paciente/')) return await require('./server/health').publicApi(req, res, p);
       if (p.startsWith('/api/public/anamnese/')) return await require('./server/health-clinical').publicApi(req, res, p);
+      // Link do aluno (BOUT Personal): ficha publicada e registro do próprio treino
+      if (p.startsWith('/api/public/treino/')) return await require('./server/fitness').publicApi(req, res, p);
       // BOUT Inbox: webhook oficial do WhatsApp Business (Cloud API), assinado com o app secret de cada canal
       if (p === '/api/public/inbox/whatsapp') { try { return await require('./server/inbox').webhook(req, res); } catch (e) { return send(res, e.status || 500, { erro: e.status ? e.message : 'Erro interno' }); } }
       // Instagram: retorno do login (OAuth) e webhook do Direct, assinado com a chave secreta do app
@@ -539,7 +541,7 @@ http.createServer(async (req, res) => {
     });
     // Página pública de agendamento de cada empresa: /agendar/<endereço>
     // Aprovação de orçamento: /os/<código>
-    const pubPage = /^\/agendar\/[a-z0-9-]{3,40}\/?$/.test(p) ? 'agendar.html' : /^\/os\/[A-Za-z0-9_-]{20,60}\/?$/.test(p) ? 'os.html' : /^\/paciente\/[A-Za-z0-9_-]{20,60}\/?$/.test(p) ? 'paciente.html' : /^\/anamnese\/[A-Za-z0-9_-]{20,60}\/?$/.test(p) ? 'anamnese.html' : /^\/cardapio\/[A-Za-z0-9_-]{16,40}\/?$/.test(p) ? 'cardapio.html' : /^\/acompanhar-pet\/[A-Za-z0-9_-]{16,40}\/?$/.test(p) ? 'acompanhar-pet.html' : /^\/petshop\/[a-z0-9-]{3,40}\/?$/.test(p) ? 'petshop.html' : null;
+    const pubPage = /^\/agendar\/[a-z0-9-]{3,40}\/?$/.test(p) ? 'agendar.html' : /^\/os\/[A-Za-z0-9_-]{20,60}\/?$/.test(p) ? 'os.html' : /^\/paciente\/[A-Za-z0-9_-]{20,60}\/?$/.test(p) ? 'paciente.html' : /^\/anamnese\/[A-Za-z0-9_-]{20,60}\/?$/.test(p) ? 'anamnese.html' : /^\/treino\/[A-Za-z0-9_-]{20,60}\/?$/.test(p) ? 'treino.html' : /^\/cardapio\/[A-Za-z0-9_-]{16,40}\/?$/.test(p) ? 'cardapio.html' : /^\/acompanhar-pet\/[A-Za-z0-9_-]{16,40}\/?$/.test(p) ? 'acompanhar-pet.html' : /^\/petshop\/[a-z0-9-]{3,40}\/?$/.test(p) ? 'petshop.html' : null;
     if (pubPage) return fs.readFile(path.join(PUBLIC_DIR, pubPage), (e, data) => {
       if (e) return send(res, 404, 'not found', { 'content-type': 'text/plain' });
       res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-cache', ...SECURITY_HEADERS, 'x-robots-tag': 'noindex',

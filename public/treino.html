@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="pt-BR"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex">
+<meta name="referrer" content="no-referrer">
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<title>Meu treino</title>
+<link rel="stylesheet" href="/css/agendar.css">
+<style>
+  .tr-bar{display:flex;align-items:center;gap:8px;margin-bottom:12px}
+  .tr-bar input{flex:1;height:44px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--fg);padding:0 10px;font-size:16px}
+  .tr-bar button{height:44px;min-width:44px;border-radius:10px;border:1.5px solid var(--line);background:transparent;color:var(--fg);font-weight:600;cursor:pointer;padding:0 12px}
+  .tr-tabs{display:grid;grid-template-columns:repeat(auto-fit,minmax(70px,1fr));gap:8px;margin-bottom:12px}
+  .tr-tabs button{height:44px;border-radius:12px;border:1.5px solid var(--line);background:transparent;color:var(--fg);font-weight:700;cursor:pointer}
+  .tr-tabs button.on{background:var(--fg);color:var(--bg);border-color:var(--fg)}
+  .tr-ex h3{font-size:15px;margin:0 0 2px}
+  .tr-ex .pr{color:var(--muted);font-size:13px;margin-bottom:10px}
+  .tr-set{display:grid;grid-template-columns:34px 1fr 1fr 48px;gap:8px;align-items:center;margin-bottom:8px}
+  .tr-set input{height:44px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--fg);padding:0 10px;font-size:16px;width:100%;min-width:0}
+  .tr-set .n{font-weight:700;text-align:center}
+  .tr-set button{height:44px;border-radius:10px;border:1.5px solid var(--line);background:transparent;color:var(--fg);font-weight:700;cursor:pointer}
+  .tr-set button.ok{background:var(--ok);border-color:var(--ok);color:var(--bg)}
+  .tr-st{grid-column:2 / -1;font-size:12px;color:var(--muted);margin-top:-4px}
+  .tr-st.wait{color:var(--err)}
+  .tr-head{display:grid;grid-template-columns:34px 1fr 1fr 48px;gap:8px;font-size:12px;color:var(--muted);margin-bottom:4px}
+  .tr-q{padding:10px 12px;border-radius:10px;background:color-mix(in srgb,var(--err) 10%,transparent);color:var(--err);font-size:14px;margin-bottom:12px}
+</style>
+<script type="module" src="/js/marca.js"></script>
+<script type="module" src="/js/treino.js"></script>
+</head><body>
+<main class="ag" id="ag" aria-live="polite">
+  <div class="ag-load" aria-label="Carregando"><i></i><i></i><i></i></div>
+</main>
+<footer class="ag-foot">Meu treino · <b>BOUT Business</b></footer>
+</body></html>

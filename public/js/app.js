@@ -16,6 +16,7 @@ export const ROUTES = [
   { path: 'pessoas', title: 'Pessoas', icon: 'id-card', module: 'people', perm: 'people.view', load: () => import('./pages/pessoas.js') },
   { path: 'barbearia', title: 'Barbearia', icon: 'scissors', module: 'barber', perm: 'barber.view', load: () => import('./pages/barbearia.js') },
   { path: 'estetica', title: 'Estética', icon: 'heart-pulse', module: 'aesthetics', perm: 'aesthetics.view', load: () => import('./pages/estetica.js') },
+  { path: 'personal', title: 'Personal', icon: 'activity', module: 'fitness', perm: 'fitness.view', load: () => import('./pages/personal.js') },
   { path: 'pet', title: 'Pet', icon: 'paw-print', module: 'pet', perm: 'pet.view', load: () => import('./pages/pet.js') },
   { path: 'restaurante', title: 'Restaurante', icon: 'utensils', module: 'restaurant', perm: 'restaurant.view', load: () => import('./pages/restaurante.js') },
   { path: 'saude', title: 'Clínica', icon: 'heart-pulse', module: 'health', perm: 'health.view', load: () => import('./pages/saude.js') },
@@ -52,7 +53,7 @@ export const ROUTES = [
   { path: 'marca', title: 'Marca própria', icon: 'badge-check', module: 'white_label', perm: 'white_label.manage', load: () => import('./pages/marca.js') },
   { path: 'consultoria-bout', title: 'Consultoria BOUT', icon: 'handshake', admin: true, load: () => import('./pages/consultoria.js') },
 ];
-const MAIN_NAV = ['inicio', 'meu-dia', 'atendimento', 'agenda', 'clientes', 'crm', 'tarefas', 'projetos', 'marketing', 'site', 'os', 'saude', 'barbearia', 'estetica', 'pet', 'restaurante', 'pessoas', 'pdv', 'vendas-online', 'estoque', 'financeiro', 'relatorios', 'documentos', 'ia'];   // Cursos, Lives, Jurídico e Contábil ficam em botões do topo; Automações em Configurações
+const MAIN_NAV = ['inicio', 'meu-dia', 'atendimento', 'agenda', 'clientes', 'crm', 'tarefas', 'projetos', 'marketing', 'site', 'os', 'saude', 'barbearia', 'estetica', 'personal', 'pet', 'restaurante', 'pessoas', 'pdv', 'vendas-online', 'estoque', 'financeiro', 'relatorios', 'documentos', 'ia'];   // Cursos, Lives, Jurídico e Contábil ficam em botões do topo; Automações em Configurações
 
 export const S = { boot: null };
 let root, cleanup = null, renderSeq = 0;
