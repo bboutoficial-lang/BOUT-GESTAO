@@ -7,6 +7,7 @@ const D = require('./db');
 const { fail, readJson, ipOf, rateLimit, send, V } = require('./http');
 const { can, need } = require('./access');
 const audit = require('./audit');
+const Bulk = require('./bulk');
 
 const TZ = -3 * 36e5;
 const today = () => new Date(Date.now() + TZ).toISOString().slice(0, 10);
@@ -180,6 +181,33 @@ function register(on) {
       event(ctx, id, 'created', `OS nº ${number} aberta`);
     });
     LOG(ctx, req, 'create', id, audit.diff(null, o)); return { id, number };
+  });
+  // Ações em massa na lista de OS: definir responsável ou prazo das OS em aberto (fica no histórico de cada OS).
+  on('POST', '/operations/orders/bulk', async (ctx, req) => {
+    need(ctx, 'operations.manage');
+    const b = await readJson(req), list = Bulk.ids(b.ids), cid = ctx.company.id;
+    const action = V.oneOf(b.action, ['assign', 'due'], 'Ação');
+    let who = null, due = null;
+    if (action === 'assign' && b.assigned_to) { who = String(b.assigned_to); if (!D.get("SELECT 1 FROM memberships WHERE company_id=? AND user_id=? AND status='active'", cid, who)) fail(400, 'Responsável inválido'); }
+    if (action === 'due') due = V.date(b.due_date, 'Prazo') || null;
+    const name = who ? (D.get('SELECT name FROM users WHERE id=?', who) || {}).name : null;
+    return D.tx(() => Bulk.each(list, id => {
+      const o = D.get('SELECT id, status, assigned_to, due_date FROM ops_orders WHERE id=? AND company_id=?', id, cid);
+      if (!o) return 'OS não encontrada';
+      if (!OPEN.includes(o.status)) return 'OS já encerrada';
+      if (action === 'assign') {
+        if (o.assigned_to === who) return 'Já tem esse responsável';
+        D.run('UPDATE ops_orders SET assigned_to=?, updated_at=? WHERE id=?', who, D.now(), id);
+        event(ctx, id, 'assigned', who ? `Responsável: ${name}` : 'Responsável removido');
+        LOG(ctx, req, 'update', id, { assigned_to: [o.assigned_to, who], bulk: [null, true] });
+      } else {
+        if (o.due_date === due) return 'Já tem esse prazo';
+        D.run('UPDATE ops_orders SET due_date=?, updated_at=? WHERE id=?', due, D.now(), id);
+        event(ctx, id, 'due', due ? `Prazo alterado para ${due.split('-').reverse().join('/')}` : 'Prazo removido');
+        LOG(ctx, req, 'update', id, { due_date: [o.due_date, due], bulk: [null, true] });
+      }
+      return true;
+    }));
   });
   on('PUT', '/operations/orders/:id', async (ctx, req, P) => {
     need(ctx, 'operations.manage');

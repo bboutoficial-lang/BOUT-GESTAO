@@ -32,7 +32,7 @@ export function listView(el, cfg) {
   const sel = new Set();
   let rows = [], info = [], seq = 0;
   const pf = prefs(), mob = overlay();
-  let fOn = mob ? false : pf.f !== false, sOn = mob ? false : (pf.s ?? innerWidth >= 1440);
+  let fOn = mob ? false : pf.f !== false, sOn = mob ? false : (pf.s ?? innerWidth >= 1680);
 
   const label = (f, v) => { const o = (f.options || []).find(x => String(x[0]) === String(v)); return o ? o[1] : v; };
   const fieldHtml = f => {

@@ -1,6 +1,7 @@
 // BOUT Commerce: pedidos (custos, lucro, expedição, cancelamento e devolução), anúncios, precificação, relatórios
 // e canais (taxas e conexão oficial com o Mercado Livre). Importação de pedidos por planilha.
 import { get, post, put } from '../api.js';
+import { listView, downloadCsv, printList } from '../listview.js';
 import { $, $$, esc, icon, empty, errorBox, skeleton, drawer, modal, toast, toastError, busy, opts, badge, fmtDateFull, fmtDateTime, localToday, confirmDialog } from '../ui.js';
 
 const brl = c => (c === null || c === undefined ? '—' : (c / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }));
@@ -388,18 +389,50 @@ export default async function render({ root, query, app, route }) {
   const chanSel = () => activeChannels().length > 1 ? `<select class="select" id="chs" style="width:auto">${opts([['', 'Todos os canais'], ...activeChannels().map(c => [c.id, c.name])], st.channel)}</select>` : '';
   const noChannel = () => empty('shopping-bag', 'Cadastre seu primeiro canal de venda', 'Mercado Livre, Shopee, Amazon, TikTok Shop ou loja própria, com comissão, tarifas e impostos para calcular o lucro de cada pedido.', S.can.settings ? `<button class="btn primary" id="goCh">${icon('plus')}Cadastrar canal</button>` : '');
 
+  let LV = null;
   async function pedidos() {
     if (!S.channels.length) { box.innerHTML = noChannel(); return; }
-    const r = await get(`/commerce/orders?status=${st.status}&channel=${st.channel}&q=${encodeURIComponent(st.q)}&page=${st.page}`);
-    const SEG = [['open', 'Em aberto'], ['', 'Todos'], ['shipped', 'Enviados'], ['delivered', 'Entregues'], ['canceled', 'Cancelados'], ['returned', 'Devolvidos']];
-    box.innerHTML = `<div class="toolbar"><div class="seg" id="sseg">${SEG.map(([k, t]) => `<button data-st="${k}" class="${st.status === k ? 'on' : ''}">${t}</button>`).join('')}</div>${chanSel()}<input class="input" type="search" id="qq" placeholder="Nº, cliente, produto, SKU ou rastreio" value="${esc(st.q)}"></div>
-      ${r.rows.length ? `<div class="table-wrap"><table class="t"><thead><tr><th>Pedido</th><th>Itens</th><th>Situação</th><th class="r">Venda</th><th class="r">Lucro</th></tr></thead><tbody>
-        ${r.rows.map(o => `<tr class="click" data-id="${o.id}" tabindex="0"><td><b style="font-weight:550">nº ${o.number}</b><div class="hint">${fmtDateFull(o.order_date)} · ${esc(o.channel_name)}${o.external_id ? ' · ' + esc(o.external_id) : ''}</div></td>
-          <td>${esc(o.items_text || '')}<div class="hint">${esc(o.customer_name || '')}${o.tracking_code ? ' · rastreio ' + esc(o.tracking_code) : ''}</div></td>
-          <td>${badge(o.status_label, tone(o.status))}${o.stock_pending ? `<div class="hint dn">${icon('alert-triangle')} sem baixa no estoque</div>` : ''}</td>
-          <td class="r num">${brl(o.revenue_cents)}</td><td class="r num ${['canceled', 'returned'].includes(o.status) ? '' : o.profit_cents < 0 ? 'dn' : 'up'}">${['canceled', 'returned'].includes(o.status) ? '—' : `${brl(o.profit_cents)}<div class="hint">${pct(o.margin_bp)}</div>`}</td></tr>`).join('')}</tbody></table></div>
-        <div class="pager"><span>${r.total} pedido${r.total === 1 ? '' : 's'}</span>${r.pages > 1 ? `<button class="btn secondary sm" data-pg="-1" ${r.page <= 1 ? 'disabled' : ''}>Anterior</button><button class="btn secondary sm" data-pg="1" ${r.page >= r.pages ? 'disabled' : ''}>Próxima</button>` : ''}</div>`
-      : empty('shopping-bag', st.q || st.status !== 'open' ? 'Nenhum pedido encontrado' : 'Nenhum pedido em aberto', 'Lance os pedidos à mão, importe a planilha do canal ou conecte o Mercado Livre na aba Canais.', S.can.manage && !st.q ? `<button class="btn primary" id="nO2">${icon('plus')}Lançar pedido</button>` : '')}`;
+    if (LV) LV.destroy();
+    box.innerHTML = '<div id="cml"></div>';
+    const chs = activeChannels();
+    const bulkSt = (label, to, when) => ({ label, icon: 'check', when, run: async ids => {
+      const r = await post('/commerce/orders/bulk', { ids, status: to });
+      if (r.stock_pending.length) toast(`Pedido(s) nº ${r.stock_pending.join(', ')} ficaram com a baixa no estoque pendente`, { tone: 'error', timeout: 8000 });
+      return `${r.done} pedido${r.done === 1 ? '' : 's'} atualizado${r.done === 1 ? '' : 's'}${r.skipped.length ? ` · ${r.skipped.length} pulado${r.skipped.length > 1 ? 's' : ''} (${r.skipped[0].reason})` : ''}`;
+    } });
+    LV = listView($('#cml', box), {
+      filters: [
+        { id: 'status', label: 'Situação', type: 'radio', options: [['open', 'Em aberto'], ['', 'Todos'], ['shipped', 'Enviados'], ['delivered', 'Entregues'], ['canceled', 'Cancelados'], ['returned', 'Devolvidos']], def: 'open' },
+        ...(chs.length > 1 ? [{ id: 'channel', label: 'Canal', type: 'select', options: [['', 'Todos os canais'], ...chs.map(c => [c.id, c.name])], def: '' }] : []),
+      ],
+      search: { id: 'q', placeholder: 'Nº, cliente, produto, SKU ou rastreio' },
+      state: { status: st.status, channel: st.channel, q: st.q, page: st.page },
+      onState: L => Object.assign(st, { status: L.status, channel: L.channel || '', q: L.q, page: L.page }),
+      amount: o => o.revenue_cents,
+      load: async L => {
+        const r = await get(`/commerce/orders?status=${L.status}&channel=${L.channel || ''}&q=${encodeURIComponent(L.q)}&page=${L.page}`);
+        const html = r.rows.length ? `<div class="table-wrap"><table class="t"><thead><tr><th>Pedido</th><th>Itens</th><th>Situação</th><th class="r">Venda</th><th class="r">Lucro</th></tr></thead><tbody>
+          ${r.rows.map(o => `<tr class="click" data-id="${o.id}" tabindex="0"><td><b style="font-weight:550">nº ${o.number}</b><div class="hint">${fmtDateFull(o.order_date)} · ${esc(o.channel_name)}${o.external_id ? ' · ' + esc(o.external_id) : ''}</div></td>
+            <td>${esc(o.items_text || '')}<div class="hint">${esc(o.customer_name || '')}${o.tracking_code ? ' · rastreio ' + esc(o.tracking_code) : ''}</div></td>
+            <td>${badge(o.status_label, tone(o.status))}${o.stock_pending ? `<div class="hint dn">${icon('alert-triangle')} sem baixa no estoque</div>` : ''}</td>
+            <td class="r num">${brl(o.revenue_cents)}</td><td class="r num ${['canceled', 'returned'].includes(o.status) ? '' : o.profit_cents < 0 ? 'dn' : 'up'}">${['canceled', 'returned'].includes(o.status) ? '—' : `${brl(o.profit_cents)}<div class="hint">${pct(o.margin_bp)}</div>`}</td></tr>`).join('')}</tbody></table></div>
+          ${r.pages > 1 ? `<div class="pager"><span>Página ${r.page} de ${r.pages}</span><button class="btn secondary sm" data-pg="-1" ${r.page <= 1 ? 'disabled' : ''}>Anterior</button><button class="btn secondary sm" data-pg="1" ${r.page >= r.pages ? 'disabled' : ''}>Próxima</button></div>` : ''}`
+          : empty('shopping-bag', L.q || L.status !== 'open' ? 'Nenhum pedido encontrado' : 'Nenhum pedido em aberto', 'Lance os pedidos à mão, importe a planilha do canal ou conecte o canal na aba Canais.');
+        const live = r.rows.filter(o => !['canceled', 'returned'].includes(o.status));
+        return { html, rows: r.rows, info: [['Pedidos', r.total], ['Vendido nesta página', brl(live.reduce((s, o) => s + o.revenue_cents, 0))], ['Lucro nesta página', brl(live.reduce((s, o) => s + o.profit_cents, 0))], ['Sem baixa no estoque', r.rows.filter(o => o.stock_pending).length]] };
+      },
+      actions: S.can.manage ? [
+        bulkSt('Marcar como pago', 'paid', o => o.status === 'pending'),
+        bulkSt('Marcar como enviado', 'shipped', o => o.status === 'paid'),
+        bulkSt('Marcar como entregue', 'delivered', o => o.status === 'shipped'),
+      ] : [],
+      tools: [
+        ...(S.can.manage ? [{ label: 'Importar planilha do canal', icon: 'upload', run: () => openImport(show) }] : []),
+        { label: 'Exportar CSV da página', icon: 'download', run: () => { const rs = LV.rows(); if (!rs.length) return toast('Nada para exportar', { tone: 'error' }); downloadCsv(`pedidos-${new Date().toISOString().slice(0, 10)}.csv`, ['Nº', 'Data', 'Canal', 'Código no canal', 'Cliente', 'Itens', 'Situação', 'Venda', 'Lucro', 'Rastreio'], rs.map(o => [o.number, fmtDateFull(o.order_date), o.channel_name, o.external_id, o.customer_name, o.items_text, o.status_label, (o.revenue_cents / 100).toLocaleString('pt-BR', { minimumFractionDigits: 2 }), (o.profit_cents / 100).toLocaleString('pt-BR', { minimumFractionDigits: 2 }), o.tracking_code])); } },
+        { label: 'Imprimir lista', icon: 'printer', run: () => printList('Pedidos on-line', $('#cml', box)) },
+      ],
+    });
+    await LV.reload();
   }
   async function anuncios() {
     if (!S.channels.length) { box.innerHTML = noChannel(); return; }
@@ -491,7 +524,7 @@ export default async function render({ root, query, app, route }) {
     if (t.id === 'goCh' || t.id === 'nC') return openChannel(null, refresh);
     if (t.id === 'nL' || t.id === 'nL2') return openListing(null, show);
     if (t.dataset.st !== undefined) { st.status = t.dataset.st; st.page = 1; return show(); }
-    if (t.dataset.pg) { st.page += Number(t.dataset.pg); return show(); }
+    if (t.dataset.pg) { if (LV && st.tab === 'pedidos') { LV.S.page += Number(t.dataset.pg); return LV.reload(); } st.page += Number(t.dataset.pg); return show(); }
     if (t.dataset.rg) { st.range = t.dataset.rg; return show(); }
     if (t.dataset.id) return openOrder(t.dataset.id, show);
     if (t.dataset.lid) { try { const l = (await get('/commerce/listings')).rows.find(x => x.id === t.dataset.lid) || (await get('/commerce/listings?archived=1')).rows.find(x => x.id === t.dataset.lid); if (l && S.can.manage) openListing(l, show); } catch (x) { toastError(x); } return; }

@@ -117,3 +117,36 @@ test('estoque: filtros e ações em massa nos produtos', async () => {
   assert.equal((await own.get('/stock/products?archived=1')).data.total, 2, 'arquivar não apaga');
   assert.equal((await own.get('/stock/products/' + a)).data.balances.reduce((s, x) => s + x.qty_m, 0), 2000, 'saldo preservado');
 });
+
+test('ordens de serviço: responsável e prazo em massa', async () => {
+  for (const c of [own, other]) assert.equal((await c.post('/modules/operations/toggle', { enabled: true, withDependencies: true })).status, 200);
+  const cu = (await own.post('/customers', { name: 'Cliente OS (fictício)' })).data.id, ocu = (await other.post('/customers', { name: 'Cliente da outra' })).data.id;
+  const a = (await own.post('/operations/orders', { customer_id: cu, title: 'Revisão (fictícia)' })).data.id;
+  const b = (await own.post('/operations/orders', { customer_id: cu, title: 'Troca de óleo (fictícia)' })).data.id;
+  const o = (await other.post('/operations/orders', { customer_id: ocu, title: 'Da outra' })).data.id;
+  assert.equal((await own.post('/operations/orders/bulk', { ids: [a], action: 'assign', assigned_to: 'ninguem' })).status, 400);
+  assert.equal((await vend.post('/operations/orders/bulk', { ids: [a], action: 'due', due_date: '2099-01-01' })).status, 403, 'estoquista não mexe em OS');
+  const r = (await own.post('/operations/orders/bulk', { ids: [a, b, o], action: 'assign', assigned_to: OWNER })).data;
+  assert.equal(r.done, 2); assert.equal(r.skipped[0].reason, 'OS não encontrada');
+  const d = (await own.post('/operations/orders/bulk', { ids: [a, b], action: 'due', due_date: '2099-03-15' })).data;
+  assert.equal(d.done, 2);
+  const det = (await own.get('/operations/orders/' + a)).data;
+  assert.equal(det.due_date, '2099-03-15'); assert.equal(det.assigned_to, OWNER);
+  assert.ok(det.events.some(e => /Prazo alterado para 15\/03\/2099/.test(e.text)), 'fica no histórico da OS');
+  assert.equal((await other.get('/operations/orders/' + o)).data.assigned_to, null, 'a outra empresa não muda');
+});
+
+test('pedidos on-line: avançar a situação em massa', async () => {
+  for (const c of [own, other]) assert.equal((await c.post('/modules/commerce/toggle', { enabled: true, withDependencies: true })).status, 200);
+  const ch = (await own.post('/commerce/channels', { kind: 'own', name: 'Site (fictício)' })).data.id, och = (await other.post('/commerce/channels', { kind: 'own', name: 'Site da outra' })).data.id;
+  const ord = async (c, channel_id, status) => { const r = await c.post('/commerce/orders', { channel_id, status, items: [{ title: 'Item (fictício)', qty: 1, unit_price_cents: 5000 }] }); assert.equal(r.status, 200, JSON.stringify(r.data)); return r.data.id; };
+  const p1 = await ord(own, ch, 'pending'), p2 = await ord(own, ch, 'paid'), p3 = await ord(own, ch, 'paid'), o1 = await ord(other, och, 'paid');
+  assert.equal((await own.post('/commerce/orders/bulk', { ids: [p2], status: 'canceled' })).status, 400, 'cancelar pede motivo, um a um');
+  assert.equal((await vend.post('/commerce/orders/bulk', { ids: [p2], status: 'shipped' })).status, 403);
+  const r = (await own.post('/commerce/orders/bulk', { ids: [p1, p2, p3, o1], status: 'shipped' })).data;
+  assert.equal(r.done, 2, 'só os pagos vão para enviado');
+  assert.deepEqual(r.skipped.map(s => s.reason).sort(), ['Não passa de "Aguardando pagamento" para "Enviado"', 'Pedido não encontrado'].sort());
+  assert.equal((await own.get('/commerce/orders?status=shipped')).data.total, 2);
+  assert.equal((await own.post('/commerce/orders/bulk', { ids: [p2, p3], status: 'delivered' })).data.done, 2);
+  assert.equal((await other.get('/commerce/orders?status=')).data.rows[0].status, 'paid', 'a outra empresa não muda');
+});

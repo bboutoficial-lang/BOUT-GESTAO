@@ -1,5 +1,6 @@
 // BOUT Operations: ordens de serviço com orçamento, aprovação do cliente, execução, checklist, custos, anexos e histórico.
 import { get, post, put } from '../api.js';
+import { listView, downloadCsv, printList } from '../listview.js';
 import { $, $$, esc, icon, empty, errorBox, skeleton, drawer, modal, toast, toastError, busy, opts, badge, fmtDateFull, fmtDateTime, localToday, confirmDialog } from '../ui.js';
 
 const brl = c => (c === null || c === undefined ? '—' : (c / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }));
@@ -380,20 +381,63 @@ export default async function render({ root, query, app, route }) {
     try { if (st.tab === 'relatorio') await report(); else if (st.tab === 'hoje') await todayPanel(); else if (st.tab === 'entrada') await entry(); else await orders(); }
     catch (e) { box.innerHTML = errorBox(e); const r = $('[data-retry]', box); if (r) r.onclick = show; }
   }
+  let LV = null;
+  const askOs = (title, field, ok) => new Promise(res => {
+    const m = modal({ title, body: `<form id="bkF" class="form-grid">${field}</form>`, actions: `<button class="btn secondary" data-close>Cancelar</button><button class="btn primary" form="bkF">${esc(ok)}</button>` });
+    let done = false;
+    $('#bkF', m.el).onsubmit = ev => { ev.preventDefault(); done = true; const v = Object.fromEntries(new FormData(ev.target)); m.close(); res(v); };
+    m.el.addEventListener('close', () => { if (!done) res(null); });
+  });
+  const bulkOs = async (ids, action, extra) => {
+    const r = await post('/operations/orders/bulk', { ids, action, ...extra });
+    return `${r.done} OS atualizada${r.done === 1 ? '' : 's'}${r.skipped.length ? ` · ${r.skipped.length} pulada${r.skipped.length > 1 ? 's' : ''} (${r.skipped[0].reason})` : ''}`;
+  };
+  const OPEN_ST = ['quote', 'awaiting', 'approved', 'rejected', 'in_progress', 'done'];
   async function orders() {
-    const r = await get(`/operations/orders?status=${st.status}&q=${encodeURIComponent(st.q)}&mine=${st.mine ? 1 : 0}&page=${st.page}`);
-    box.innerHTML = `<div class="toolbar"><input class="input" type="search" id="qq" placeholder="Cliente, título, equipamento ou nº" value="${esc(st.q)}"><select class="select" id="fs" style="width:auto">${opts(FILTERS, st.status)}</select><label class="check"><input type="checkbox" id="mn" ${st.mine ? 'checked' : ''}> Só as minhas</label></div>
-      ${r.rows.length ? `<div class="table-wrap"><table class="t"><thead><tr><th>Nº</th><th>Serviço</th><th class="hm">Cliente</th><th class="hm">Responsável</th><th>Prazo</th><th>Situação</th><th class="r">Total</th></tr></thead><tbody>
-        ${r.rows.map(o => `<tr class="click" data-id="${o.id}" tabindex="0"><td class="num">${o.number}</td><td><b style="font-weight:550">${esc(o.title)}</b>${o.equipment ? `<div class="hint">${esc(o.equipment)}</div>` : ''}</td><td class="hm">${esc(o.customer)}</td><td class="hm">${esc(o.assigned || '—')}</td>
-          <td class="${o.late ? 'dn' : ''}">${o.due_date ? fmtDateFull(o.due_date) : '—'}</td><td>${stBadge(o)}</td><td class="r num">${brl(o.total_cents)}</td></tr>`).join('')}</tbody></table></div>
-        <div class="pager"><span>${r.total} OS</span>${r.pages > 1 ? `<button class="btn secondary sm" data-pg="-1" ${r.page <= 1 ? 'disabled' : ''}>Anterior</button><button class="btn secondary sm" data-pg="1" ${r.page >= r.pages ? 'disabled' : ''}>Próxima</button>` : ''}</div>`
-      : empty('wrench', st.q || st.status !== 'open' ? 'Nenhuma OS encontrada' : 'Nenhuma ordem de serviço em aberto', 'Abra uma OS, monte o orçamento e envie o link para o cliente aprovar.', S.can.manage && !st.q ? `<button class="btn primary" id="nO2">${icon('plus')}Nova OS</button>` : '')}`;
-    let tm; $('#qq', box).oninput = e => { clearTimeout(tm); tm = setTimeout(() => { st.q = e.target.value.trim(); st.page = 1; orders().then(() => { const i = $('#qq', box); i.focus(); i.setSelectionRange(i.value.length, i.value.length); }); }, 300); };
-    $('#fs', box).onchange = e => { st.status = e.target.value; st.page = 1; show(); };
-    $('#mn', box).onchange = e => { st.mine = e.target.checked; st.page = 1; orders(); };
-    $$('[data-pg]', box).forEach(b => b.onclick = () => { st.page += Number(b.dataset.pg); orders(); });
-    $$('tr[data-id]', box).forEach(tr => { const go = () => openOrder(app, tr.dataset.id, reload); tr.onclick = go; tr.onkeydown = e => { if (e.key === 'Enter') go(); }; });
-    const n2 = $('#nO2', box); if (n2) n2.onclick = () => openNewOrder(app, reload);
+    if (LV) LV.destroy();
+    box.innerHTML = '<div id="osl"></div>';
+    LV = listView($('#osl', box), {
+      filters: [
+        { id: 'status', label: 'Situação', type: 'radio', options: FILTERS, def: 'open' },
+        { id: 'mine', label: 'Responsável', type: 'check', text: 'Só as minhas', def: false },
+      ],
+      search: { id: 'q', placeholder: 'Cliente, título, equipamento ou nº' },
+      state: { status: st.status, q: st.q, mine: st.mine, page: st.page },
+      onState: L => { Object.assign(st, { status: L.status, q: L.q, mine: !!L.mine, page: L.page }); history.replaceState(null, '', `#/${route.path}?status=${L.status}`); },
+      amount: o => o.total_cents,
+      load: async L => {
+        const r = await get(`/operations/orders?status=${L.status}&q=${encodeURIComponent(L.q)}&mine=${L.mine ? 1 : 0}&page=${L.page}`);
+        const html = r.rows.length ? `<div class="table-wrap"><table class="t"><thead><tr><th>Nº</th><th>Serviço</th><th class="hm">Cliente</th><th class="hm">Responsável</th><th>Prazo</th><th>Situação</th><th class="r">Total</th></tr></thead><tbody>
+          ${r.rows.map(o => `<tr class="click" data-id="${o.id}" tabindex="0"><td class="num">${o.number}</td><td><b style="font-weight:550">${esc(o.title)}</b>${o.equipment ? `<div class="hint">${esc(o.equipment)}</div>` : ''}</td><td class="hm">${esc(o.customer)}</td><td class="hm">${esc(o.assigned || '—')}</td>
+            <td class="${o.late ? 'dn' : ''}">${o.due_date ? fmtDateFull(o.due_date) : '—'}</td><td>${stBadge(o)}</td><td class="r num">${brl(o.total_cents)}</td></tr>`).join('')}</tbody></table></div>
+          ${r.pages > 1 ? `<div class="pager"><span>Página ${r.page} de ${r.pages}</span><button class="btn secondary sm" data-pg="-1" ${r.page <= 1 ? 'disabled' : ''}>Anterior</button><button class="btn secondary sm" data-pg="1" ${r.page >= r.pages ? 'disabled' : ''}>Próxima</button></div>` : ''}`
+          : empty('wrench', L.q || L.status !== 'open' ? 'Nenhuma OS encontrada' : 'Nenhuma ordem de serviço em aberto', 'Abra uma OS, monte o orçamento e envie o link para o cliente aprovar.', S.can.manage && !L.q ? `<button class="btn primary" id="nO2">${icon('plus')}Nova OS</button>` : '');
+        const late = r.rows.filter(o => o.late).length;
+        return { html, rows: r.rows, info: [['Ordens de serviço', r.total], ['Valor nesta página', brl(r.rows.reduce((s, o) => s + (o.total_cents || 0), 0))], ['Atrasadas nesta página', late ? `<span class="dn">${late}</span>` : '0']] };
+      },
+      actions: S.can.manage ? [
+        { label: 'Definir responsável', icon: 'user', when: o => OPEN_ST.includes(o.status), run: async ids => {
+          const v = await askOs('Definir responsável', `<label class="field full"><span>Responsável por ${ids.length} OS</span><select class="select" name="u">${opts([['', 'Sem responsável'], ...S.team.map(u => [u.id, u.name])], '')}</select></label>`, 'Salvar');
+          return v ? bulkOs(ids, 'assign', { assigned_to: v.u || null }) : false;
+        } },
+        { label: 'Definir prazo', icon: 'calendar', when: o => OPEN_ST.includes(o.status), run: async ids => {
+          const v = await askOs('Definir prazo', `<label class="field full"><span>Prazo de ${ids.length} OS (deixe vazio para tirar)</span><input class="input" type="date" name="d"></label>`, 'Salvar');
+          return v ? bulkOs(ids, 'due', { due_date: v.d || null }) : false;
+        } },
+      ] : [],
+      tools: [
+        { label: 'Exportar CSV da página', icon: 'download', run: () => { const rs = LV.rows(); if (!rs.length) return toast('Nada para exportar', { tone: 'error' }); downloadCsv(`ordens-de-servico-${localToday()}.csv`, ['Nº', 'Serviço', 'Equipamento', 'Cliente', 'Responsável', 'Prazo', 'Situação', 'Total'], rs.map(o => [o.number, o.title, o.equipment, o.customer, o.assigned, o.due_date ? fmtDateFull(o.due_date) : '', o.status_label || o.status, (o.total_cents / 100).toLocaleString('pt-BR', { minimumFractionDigits: 2 })])); } },
+        { label: 'Imprimir lista', icon: 'printer', run: () => printList('Ordens de serviço', $('#osl', box)) },
+      ],
+    });
+    const el = $('#osl', box);
+    el.addEventListener('click', e => {
+      const pg = e.target.closest('[data-pg]'); if (pg) { LV.S.page += Number(pg.dataset.pg); return LV.reload(); }
+      if (e.target.closest('#nO2')) return openNewOrder(app, reload);
+      const tr = e.target.closest('tr[data-id]'); if (tr) openOrder(app, tr.dataset.id, reload);
+    });
+    el.addEventListener('keydown', e => { const tr = e.target.closest('tr[data-id]'); if (tr && e.key === 'Enter' && !e.target.closest('.lv-ck')) openOrder(app, tr.dataset.id, reload); });
+    await LV.reload();
   }
   async function report() {
     const t = localToday(), from = st.from || t.slice(0, 8) + '01', to = st.to || t;

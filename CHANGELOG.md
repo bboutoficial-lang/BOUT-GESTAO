@@ -1,5 +1,23 @@
 # Changelog
 
+## [0.63.0] · 04/12/2026 · Listas no padrão: OS, PDV e pedidos on-line
+### Adicionado
+- **Ordens de serviço**: a lista ganhou o novo padrão.
+  - Filtro de situação e "só as minhas".
+  - Em massa, dá para **definir o responsável** ou **o prazo** de várias OS em aberto; a mudança fica no histórico de cada OS.
+  - Barra lateral com quantidade, valor e atrasadas; exportar CSV e imprimir.
+- **PDV · Vendas**: a lista ganhou o novo padrão.
+  - Período de/até (antes era só um dia).
+  - Filtros por situação e forma de pagamento, e busca por nº, cliente ou vendedor.
+  - Barra lateral com total concluído, ticket médio e canceladas; exportar CSV e imprimir.
+- **Vendas on-line · Pedidos**: a lista ganhou o novo padrão.
+  - Filtros por situação e canal.
+  - Em massa: **marcar como pago, enviado ou entregue**. Só passam os pedidos em que a mudança é permitida, e a baixa de estoque pendente é avisada. Cancelar e devolver continuam um a um, com motivo.
+  - Barra lateral com o vendido, o lucro e os pedidos sem baixa; importar planilha, exportar CSV e imprimir.
+- A barra lateral direita agora começa fechada em telas com menos de 1680 px, para sobrar espaço para a tabela. A escolha de cada pessoa continua guardada.
+### Técnico
+- Rotas novas: `POST /operations/orders/bulk` (assign, due) e `POST /commerce/orders/bulk` (paid, shipped, delivered), com as mesmas permissões e validações das ações uma a uma, isolamento por empresa e auditoria.
+- Testes acrescentados em `tests/bulk.test.js`. Sem migration.
 ## [0.62.0] · 04/12/2026 · Onboarding guiado
 ### Adicionado
 - **Achar a profissão ficou mais fácil**: a pessoa digita a profissão como fala no dia a dia ("dentista", "loja de roupa", "vendo no Mercado Livre", "manicure") e a lista se filtra.

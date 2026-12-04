@@ -1,5 +1,6 @@
 // BOUT PDV: vender (leitor de código de barras, carrinho, desconto, pagamentos com troco), caixa, vendas, relatórios.
 import { get, post, put } from '../api.js';
+import { listView, downloadCsv, printList } from '../listview.js';
 import { $, $$, esc, icon, empty, errorBox, skeleton, modal, toast, toastError, busy, opts, badge, fmtDateFull, fmtDateTime, localToday, confirmDialog } from '../ui.js';
 
 const brl = c => (c === null || c === undefined ? '—' : (c / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }));
@@ -139,14 +140,37 @@ export default async function render({ root, query, app, route }) {
   }
 
   /* ----- vendas ----- */
+  let LV = null;
   async function vendas() {
-    const r = await get(`/pdv/sales?from=${st.date}&to=${st.date}`);
-    const tot = r.rows.filter(s => s.status === 'completed').reduce((a, s) => a + s.total_cents, 0);
     const MN = { cash: 'Dinheiro', pix: 'Pix', debit: 'Débito', credit: 'Crédito', other: 'Outro' };
-    box.innerHTML = `<div class="toolbar"><input class="input" type="date" id="vd" value="${st.date}" style="width:auto"><span class="hint">${r.rows.length} venda${r.rows.length === 1 ? '' : 's'} · ${brl(tot)}</span></div>
-      ${r.rows.length ? `<div class="table-wrap"><table class="t"><thead><tr><th>Nº</th><th>Hora</th><th class="hm">Cliente</th><th class="hm">Vendedor</th><th class="hm">Pagamento</th><th class="r">Total</th><th></th></tr></thead><tbody>
-        ${r.rows.map(s => `<tr class="click" data-sale="${s.id}"><td class="num">${s.number}</td><td class="sub">${new Date(s.created_at).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}</td><td class="sub hm">${esc(s.customer || '—')}</td><td class="sub hm">${esc(s.seller || '')}</td><td class="sub hm">${(s.methods || '').split(',').filter(Boolean).map(m => MN[m]).join(', ')}</td><td class="r num">${brl(s.total_cents)}</td><td>${s.status === 'canceled' ? badge('Cancelada', 'muted') : ''}</td></tr>`).join('')}</tbody></table></div>` : empty('file-text', 'Nenhuma venda neste dia')}`;
-    $('#vd', box).onchange = e => { st.date = e.target.value || localToday(); show(); };
+    if (LV) LV.destroy();
+    box.innerHTML = '<div id="pvl"></div>';
+    let shown = [];
+    LV = listView($('#pvl', box), {
+      filters: [
+        { id: 'status', label: 'Situação', type: 'radio', options: [['', 'Todas'], ['completed', 'Concluídas'], ['canceled', 'Canceladas']], def: '' },
+        { id: 'method', label: 'Forma de pagamento', type: 'select', options: [['', 'Todas as formas'], ...Object.entries(MN)], def: '' },
+      ],
+      search: { id: 'q', placeholder: 'Nº da venda, cliente ou vendedor' },
+      period: { from: 'from', to: 'to', label: 'Período', defFrom: localToday(), defTo: localToday() },
+      state: { from: st.date, to: st.dateTo || st.date },
+      onState: L => { st.date = L.from || localToday(); st.dateTo = L.to || st.date; },
+      load: async L => {
+        const r = await get(`/pdv/sales?from=${L.from || localToday()}&to=${L.to || L.from || localToday()}`), q = L.q.toLowerCase();
+        shown = r.rows.filter(s => (!L.status || s.status === L.status) && (!L.method || (s.methods || '').split(',').includes(L.method))
+          && (!q || String(s.number) === q || (s.customer || '').toLowerCase().includes(q) || (s.seller || '').toLowerCase().includes(q)));
+        const ok = shown.filter(s => s.status === 'completed'), tot = ok.reduce((x, s) => x + s.total_cents, 0);
+        const html = shown.length ? `<div class="table-wrap"><table class="t"><thead><tr><th>Nº</th><th>Quando</th><th class="hm">Cliente</th><th class="hm">Vendedor</th><th class="hm">Pagamento</th><th class="r">Total</th><th></th></tr></thead><tbody>
+          ${shown.map(s => `<tr class="click" data-sale="${s.id}"><td class="num">${s.number}</td><td class="sub">${L.from === L.to ? new Date(s.created_at).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) : fmtDateTime(s.created_at)}</td><td class="sub hm">${esc(s.customer || '—')}</td><td class="sub hm">${esc(s.seller || '')}</td><td class="sub hm">${(s.methods || '').split(',').filter(Boolean).map(m => MN[m]).join(', ')}</td><td class="r num">${brl(s.total_cents)}</td><td>${s.status === 'canceled' ? badge('Cancelada', 'muted') : ''}</td></tr>`).join('')}</tbody></table></div>`
+          : empty('file-text', 'Nenhuma venda encontrada', 'Mude o período ou os filtros.');
+        return { html, rows: [], info: [['Vendas', shown.length], ['Total concluído', brl(tot)], ['Ticket médio', ok.length ? brl(Math.round(tot / ok.length)) : '—'], ['Canceladas', shown.length - ok.length], ...(r.rows.length >= 300 ? [['Atenção', 'mostrando as 300 vendas mais recentes do período']] : [])] };
+      },
+      tools: [
+        { label: 'Exportar CSV', icon: 'download', run: () => { if (!shown.length) return toast('Nada para exportar', { tone: 'error' }); downloadCsv(`vendas-pdv-${localToday()}.csv`, ['Nº', 'Quando', 'Cliente', 'Vendedor', 'Pagamento', 'Total', 'Situação'], shown.map(s => [s.number, fmtDateTime(s.created_at), s.customer, s.seller, (s.methods || '').split(',').filter(Boolean).map(m => MN[m]).join(', '), (s.total_cents / 100).toLocaleString('pt-BR', { minimumFractionDigits: 2 }), s.status === 'canceled' ? 'Cancelada' : 'Concluída'])); } },
+        { label: 'Imprimir lista', icon: 'printer', run: () => printList('Vendas do PDV', $('#pvl', box)) },
+      ],
+    });
+    await LV.reload();
   }
   async function openSale(id) {
     const s = await get('/pdv/sales/' + id);

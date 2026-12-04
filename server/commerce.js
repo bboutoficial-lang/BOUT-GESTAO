@@ -11,6 +11,7 @@ const D = require('./db');
 const { fail, readJson, ipOf, send, rateLimit, V, HttpError } = require('./http');
 const { can, need, companyModules } = require('./access');
 const audit = require('./audit');
+const Bulk = require('./bulk');
 const { sealer } = require('./seal');
 
 const SEAL = sealer('bout-commerce');
@@ -476,6 +477,24 @@ function register(on) {
     if (fin && !fin.paid_date && !fin.canceled_at && payoutOf(n) > 0) D.run('UPDATE fin_entries SET amount_cents=?, updated_at=? WHERE id=?', payoutOf(n), D.now(), o.fin_entry_id);
     else if (fin && fin.paid_date && payoutOf(n) !== payoutOf(o)) warnings.push('O repasse já foi baixado no Financeiro com o valor anterior.');
     LOG(ctx, req, 'commerce.order_update', 'cm_order', o.id, f); return { ok: true, warnings };
+  });
+  // Ações em massa nos pedidos: avançar a situação (pago, enviado, entregue). Cancelar e devolver pedem motivo, um a um.
+  on('POST', '/commerce/orders/bulk', async (ctx, req) => {
+    need(ctx, 'commerce.manage');
+    const b = await readJson(req), list = Bulk.ids(b.ids), cid = ctx.company.id;
+    const to = V.oneOf(b.status, ['paid', 'shipped', 'delivered'], 'Situação');
+    const warn = [];
+    const r = D.tx(() => Bulk.each(list, id => {
+      const o = D.get('SELECT * FROM cm_orders WHERE id=? AND company_id=?', id, cid);
+      if (!o) return 'Pedido não encontrado';
+      if (o.status === to) return 'Já está nessa situação';
+      if (!NEXT[o.status].includes(to)) return `Não passa de "${STATUS[o.status]}" para "${STATUS[to]}"`;
+      const x = transition(ctx, o, to, { soft: true });
+      if (x.warnings && x.warnings.length) warn.push(o.number);
+      LOG(ctx, req, 'commerce.order_status', 'cm_order', o.id, { to, bulk: true });
+      return true;
+    }));
+    return { ...r, stock_pending: warn };
   });
   on('POST', '/commerce/orders/:id/status', async (ctx, req, P) => {
     need(ctx, 'commerce.manage'); const o = D.get('SELECT * FROM cm_orders WHERE id=? AND company_id=?', P.id, ctx.company.id); if (!o) fail(404, 'Pedido não encontrado');
