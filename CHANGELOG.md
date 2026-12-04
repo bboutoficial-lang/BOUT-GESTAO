@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.81.1] · 04/12/2026 · OS: pedido falado que entende, abas de serviços e peças, vendas por mecânico
+### Alterado
+- **Pedido falado mais esperto:** entende o pedido sem as palavras "peça" ou "serviço". "Troca de vela 120 reais, preciso da vela NGK pro Gol" vira o serviço Troca de vela a R$ 120 e a peça Vela NGK pro Gol. Entende verbos (trocar, colocar, fazer, instalar, preciso de), preços falados ("R$ 120", "150 reais", "cento e vinte reais", "4 pneus por 1.200 no total"), quantidades, placa, modelo e ano sem vírgulas, e que "o carro está falhando" é relato, não modelo.
+- **A fala inteira vai para o relato da OS**, palavra por palavra, para quem cuida da autopeças conferir e fazer o pedido da peça. O título vem do problema ou do primeiro item.
+- Preço dito vale no lugar do preço do cadastro e aparece marcado como "preço falado". Item fora do cadastro fica marcado para conferir.
+- Busca do cadastro por palavras: "pastilha freio" acha "Pastilha de freio" (no pedido falado e na busca do pedido).
+- Com a BOUT IA, ela também interpreta a fala, recebe a lista de serviços cadastrados e devolve o preço de cada item.
+- **Pedido em duas abas na mesma OS:** Serviços e Peças e produtos, cada uma com a própria busca e a contagem de itens, na nova OS e dentro da OS.
+- **Microfone no computador:** pede o microfone antes de ouvir e mostra o motivo exato quando falha (microfone bloqueado, sem microfone, navegador sem serviço de voz). No Windows, sugere Windows + H para ditar no campo.
+### Adicionado
+- **Vendas por mecânico** (aba nas Ordens de serviço): OS entregues no período por Responsável, com serviços, peças, total vendido e o que está em aberto. Quem cuida do caixa vê todos; cada mecânico, com o próprio login (papel Profissional), vê só "Minhas vendas". Quem abre a OS já fica como Responsável.
+
 ## [0.81.0] · 04/12/2026 · Ordem de serviço completa: pedido, veículo, fotos, caixa e pedido falado
 ### Adicionado
 - **Serviços e preços:** cadastro dos trabalhos (ex.: Troca de óleo, Alinhamento) com preço, custo e tempo. Na OS, ao digitar o nome (com ou sem acento), o preço vem do cadastro.

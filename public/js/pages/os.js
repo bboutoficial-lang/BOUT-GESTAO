@@ -40,8 +40,12 @@ function customerPicker(f, el) {
 }
 
 /* ---------- busca do pedido: serviços do catálogo e peças do estoque/autopeças ---------- */
-function catalogPicker(box, { onPick, onFree }) {
-  box.innerHTML = `<div class="os-pick"><input class="input" type="search" placeholder="Digite o serviço ou a peça (nome ou código)" autocomplete="off" aria-label="Buscar serviço ou peça"><div class="os-pick-r" hidden></div></div>`;
+// Pedido em duas abas na mesma OS: Serviços (mão de obra) e Peças e produtos
+const KT = [['service', 'wrench', 'Serviços'], ['product', 'package', 'Peças e produtos']];
+const ktabs = (sel, items) => KT.map(([k, ic, l]) => `<button type="button" role="tab" data-kt="${k}" class="${sel === k ? 'on' : ''}" aria-selected="${sel === k}">${icon(ic)}${l} (${items.filter(x => x.kind === k).length})</button>`).join('');
+function catalogPicker(box, { onPick, onFree, kind }) {
+  const ph = kind === 'service' ? 'Digite o serviço (ex.: troca de óleo, alinhamento)' : kind === 'product' ? 'Digite a peça ou o produto (nome, código ou equivalente)' : 'Digite o serviço ou a peça (nome ou código)';
+  box.innerHTML = `<div class="os-pick"><input class="input" type="search" placeholder="${ph}" autocomplete="off" aria-label="${kind === 'product' ? 'Buscar peça ou produto' : kind === 'service' ? 'Buscar serviço' : 'Buscar serviço ou peça'}"><div class="os-pick-r" hidden></div></div>`;
   const inp = $('input', box), out = $('.os-pick-r', box); let tm, seq = 0, rows = [];
   const close = () => { out.hidden = true; };
   const draw = (q, r) => {
@@ -49,25 +53,25 @@ function catalogPicker(box, { onPick, onFree }) {
       ...r.products.map(p => ({ kind: 'product', product_id: p.id, description: p.name, price_cents: p.price_cents || 0, available_m: p.available_m,
         sub: [p.sku, p.ref_hit ? 'equivale a ' + p.ref_hit : '', p.location ? 'prateleira ' + p.location : '', p.available_m > 0 ? `${fq(p.available_m)} em estoque` : 'sem estoque'].filter(Boolean).join(' · ') }))];
     out.innerHTML = rows.map((x, i) => `<button type="button" data-pk="${i}"><span class="t1"><span>${badge(x.kind === 'service' ? 'Serviço' : 'Peça', x.kind === 'service' ? 'accent' : 'neutral')} ${esc(x.description)}</span><span class="hint">${esc(x.sub)}</span></span><b class="num">${brl(x.price_cents)}</b></button>`).join('')
-      + `<button type="button" data-free><span class="t1"><span>${icon('plus')} Incluir “${esc(q)}” como item avulso</span>${rows.length ? '' : '<span class="hint">Nada no cadastro com esse nome</span>'}</span></button>`;
+      + `<button type="button" data-free><span class="t1"><span>${icon('plus')} Incluir “${esc(q)}” como ${kind === 'product' ? 'peça avulsa' : kind === 'service' ? 'serviço avulso' : 'item avulso'}</span>${rows.length ? '' : '<span class="hint">Nada no cadastro com esse nome</span>'}</span></button>`;
     out.hidden = false;
   };
   inp.oninput = () => { clearTimeout(tm); const q = inp.value.trim(); if (q.length < 2) return close(); const my = ++seq;
-    tm = setTimeout(async () => { try { const r = await get('/operations/catalog?q=' + encodeURIComponent(q)); if (my === seq && inp.value.trim()) draw(q, r); } catch (_) {} }, 200); };
+    tm = setTimeout(async () => { try { const r = await get('/operations/catalog?q=' + encodeURIComponent(q) + (kind ? '&kind=' + kind : '')); if (my === seq && inp.value.trim()) draw(q, r); } catch (_) {} }, 200); };
   out.onclick = e => { const b = e.target.closest('button'); if (!b) return; const q = inp.value.trim(); inp.value = ''; close(); if (b.hasAttribute('data-free')) onFree(q); else onPick(rows[Number(b.dataset.pk)]); };
   inp.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); const f = out.hidden ? null : out.querySelector('button'); if (f) f.click(); } if (e.key === 'Escape' && !out.hidden) { e.stopPropagation(); close(); } };
   inp.onblur = () => setTimeout(() => { if (!box.contains(document.activeElement)) close(); }, 150);
 }
 // Item que não está no cadastro: serviço pode entrar no catálogo com o preço digitado
-const freeItem = (S, description) => new Promise(res => {
+const freeItem = (S, description, kind = 'service') => new Promise(res => {
   let val = null;
   const m = modal({ title: 'Item avulso', body: `<form id="fiF" class="form-grid" novalidate>
-      <label class="field"><span>Tipo</span><select class="select" name="kind">${opts([['service', 'Serviço'], ['product', 'Peça ou produto avulso']], 'service')}</select></label>
+      <label class="field"><span>Tipo</span><select class="select" name="kind">${opts([['service', 'Serviço'], ['product', 'Peça ou produto avulso']], kind)}</select></label>
       <label class="field"><span>Quantidade</span><input class="input num" name="qty" inputmode="decimal" value="1"></label>
       <label class="field full"><span>Descrição *</span><input class="input" name="description" maxlength="200" value="${esc(description || '')}"></label>
       <label class="field"><span>Preço unitário (R$) *</span><input class="input num" name="price" inputmode="decimal" placeholder="0,00"></label>
       <label class="field"><span>Custo unitário (R$)</span><input class="input num" name="cost" inputmode="decimal" placeholder="Opcional"></label>
-      ${S.can.manage ? '<label class="check full" id="fiSv"><input type="checkbox" name="save" checked> Salvar no catálogo de serviços com este preço</label>' : ''}</form>`,
+      ${S.can.manage ? `<label class="check full" id="fiSv" ${kind === 'service' ? '' : 'hidden'}><input type="checkbox" name="save" checked> Salvar no catálogo de serviços com este preço</label>` : ''}</form>`,
     actions: `<button class="btn secondary" data-close>Cancelar</button><button class="btn primary" data-ok>Incluir</button>` });
   const f = $('#fiF', m.el), sv = $('#fiSv', m.el); f.kind.onchange = () => { if (sv) sv.hidden = f.kind.value !== 'service'; };
   setTimeout(() => (description ? f.price : f.description).focus(), 50);
@@ -110,6 +114,7 @@ export async function openNewOrder(app, onSaved, pre = {}) {
       ${W ? '' : '<label class="field full"><span>Equipamento ou local</span><input class="input" name="equipment" maxlength="200" placeholder="Ex.: iPhone 12 · Ar-condicionado sala 2 · Rua X, 100"></label>'}
       <label class="field full"><span>Problema relatado pelo cliente</span><textarea class="textarea" name="reported" maxlength="4000" placeholder="O que o cliente pediu ou reclamou">${esc(pre.reported || '')}</textarea></label>
       <h4 class="full os-sec">Pedido</h4>
+      <div class="full seg os-tabs" role="tablist" id="osKt"></div>
       <div class="full" id="osPk"></div>
       <div class="full" id="osIt"></div>
       <h4 class="full os-sec">Fotos de entrada</h4>
@@ -117,8 +122,8 @@ export async function openNewOrder(app, onSaved, pre = {}) {
         <div class="os-ph" id="osPv" style="margin-top:10px"></div><p class="hint" style="margin:6px 0 0">Como o veículo ou equipamento chegou: amassados, riscos, painel com a km. Ficam na OS com data, hora e quem tirou.</p></div>
       <details class="full os-det"><summary>${icon('settings')} Mais opções: título, responsável, prazo e checklist</summary>
         <div class="form-grid" style="margin-top:8px">
-          <label class="field full"><span>Título</span><input class="input" name="title" maxlength="160" placeholder="Se ficar vazio, usamos o problema relatado"></label>
-          <label class="field"><span>Responsável</span><select class="select" name="assigned_to">${opts([['', '—'], ...S.team.map(u => [u.id, u.name])], '')}</select></label>
+          <label class="field full"><span>Título</span><input class="input" name="title" maxlength="160" placeholder="Se ficar vazio, usamos o problema relatado" value="${esc(pre.title || '')}"></label>
+          <label class="field"><span>Responsável</span><select class="select" name="assigned_to">${opts([['', '—'], ...S.team.map(u => [u.id, u.name])], S.team.some(u => u.id === S.me) ? S.me : '')}</select></label>
           <label class="field"><span>Prazo</span><input class="input" type="date" name="due_date"></label>
           ${S.units.length > 1 ? `<label class="field"><span>Unidade</span><select class="select" name="unit_id">${opts(S.units.map(u => [u.id, u.name]), '')}</select></label>` : ''}
           <label class="field full"><span>Checklist (um item por linha)</span><textarea class="textarea" name="checklist" placeholder="Ex.: Testar freio&#10;Lavar peças"></textarea></label>
@@ -136,19 +141,22 @@ export async function openNewOrder(app, onSaved, pre = {}) {
       if (!f.model.value) f.model.value = v.model || ''; if (!f.year.value) f.year.value = v.year || ''; if (!f.color.value) f.color.value = v.color || '';
       toast(`Veículo já cadastrado · ${v.customer}${v.last_km !== null ? ` · última km ${v.last_km.toLocaleString('pt-BR')}` : ''}`); } catch (_) {}
   };
-  const box = $('#osIt', d.el);
+  const box = $('#osIt', d.el), kt = $('#osKt', d.el);
+  let ktab = items.length && !items.some(x => x.kind === 'service') ? 'product' : 'service';
+  const sum = k => items.filter(x => !k || x.kind === k).reduce((a, x) => a + Math.round(x.qty_m * (x.price_cents || 0) / 1000), 0);
   const drawItems = () => {
-    const total = items.reduce((a, x) => a + Math.round(x.qty_m * (x.price_cents || 0) / 1000), 0);
-    box.innerHTML = items.length ? `<div class="list">${items.map((x, i) => `<div class="os-li"><span class="t1" style="white-space:normal">${badge(x.kind === 'service' ? 'Serviço' : 'Peça', x.kind === 'service' ? 'accent' : 'neutral')} ${esc(x.description)}
-        ${x.kind === 'product' && x.available_m !== undefined && x.available_m < x.qty_m ? ` ${badge(x.available_m > 0 ? `só ${fq(x.available_m)} em estoque` : 'sem estoque', 'warning')}` : ''}${x.found === false ? ` ${badge('fora do cadastro: confira o preço', 'warning')}` : ''}${x.heard && x.heard.toLowerCase() !== x.description.toLowerCase() ? `<span class="hint"> · ouvido: “${esc(x.heard)}”</span>` : ''}</span>
+    kt.innerHTML = ktabs(ktab, items); $$('[data-kt]', kt).forEach(b => b.onclick = () => { ktab = b.dataset.kt; mountPick(); drawItems(); });
+    const mine = items.map((x, i) => [x, i]).filter(([x]) => x.kind === ktab);
+    box.innerHTML = (mine.length ? `<div class="list">${mine.map(([x, i]) => `<div class="os-li"><span class="t1" style="white-space:normal">${badge(x.kind === 'service' ? 'Serviço' : 'Peça', x.kind === 'service' ? 'accent' : 'neutral')} ${esc(x.description)}
+        ${x.kind === 'product' && x.available_m !== undefined && x.available_m < x.qty_m ? ` ${badge(x.available_m > 0 ? `só ${fq(x.available_m)} em estoque` : 'sem estoque', 'warning')}` : ''}${x.found === false ? ` ${badge(x.price_cents ? 'fora do cadastro' : 'fora do cadastro: confira o preço', 'warning')}` : ''}${x.price_said ? ` ${badge('preço falado', 'accent')}` : ''}${x.heard && x.heard.toLowerCase() !== x.description.toLowerCase() ? `<span class="hint"> · ouvido: “${esc(x.heard)}”</span>` : ''}</span>
         <span class="os-lc"><input class="input num" data-q="${i}" value="${fq(x.qty_m)}" inputmode="decimal" aria-label="Quantidade"><input class="input num" data-p="${i}" value="${moneyVal(x.price_cents || 0)}" inputmode="decimal" aria-label="Preço unitário"><button type="button" class="icon-btn" data-rm="${i}" aria-label="Retirar">${icon('trash')}</button></span></div>`).join('')}</div>
-      <p style="margin:8px 0 0;text-align:right">Total do pedido: <b class="num">${brl(total)}</b></p>` : '<p class="hint" style="margin:0">Nenhum item ainda. Busque acima: o preço vem do cadastro de serviços e do estoque.</p>';
+` : `<p class="hint" style="margin:0">${ktab === 'service' ? 'Nenhum serviço ainda. Busque acima: o preço vem do cadastro de serviços.' : 'Nenhuma peça ainda. Busque acima pelo nome, código ou equivalente: o preço vem do estoque.'}</p>`) + (items.length ? `<p style="margin:8px 0 0;text-align:right"><span class="hint">Serviços ${brl(sum('service'))} · Peças ${brl(sum('product'))} ·</span> Total do pedido: <b class="num">${brl(sum())}</b></p>` : '');
     $$('[data-q]', box).forEach(el => el.onchange = () => { const q = parseQty(el.value); if (Number.isNaN(q) || !q) { toast('Quantidade inválida', { tone: 'error' }); return drawItems(); } items[el.dataset.q].qty_m = q; drawItems(); });
     $$('[data-p]', box).forEach(el => el.onchange = () => { const p = parseMoney(el.value); if (p === null || Number.isNaN(p)) { toast('Preço inválido', { tone: 'error' }); return drawItems(); } items[el.dataset.p].price_cents = p; items[el.dataset.p].found = true; drawItems(); });
     $$('[data-rm]', box).forEach(el => el.onclick = () => { items.splice(Number(el.dataset.rm), 1); drawItems(); });
   };
-  catalogPicker($('#osPk', d.el), { onPick: x => { items.push({ ...x, qty_m: 1000 }); drawItems(); }, onFree: async q => { const it = await freeItem(S, q); if (it) { items.push(it); drawItems(); } } });
-  drawItems();
+  const mountPick = () => catalogPicker($('#osPk', d.el), { kind: ktab, onPick: x => { items.push({ ...x, qty_m: 1000 }); drawItems(); }, onFree: async q => { const it = await freeItem(S, q, ktab); if (it) { items.push(it); if (it.kind !== ktab) { ktab = it.kind; mountPick(); } drawItems(); } } });
+  mountPick(); drawItems();
   const pv = $('#osPv', d.el);
   const drawPhotos = () => { pv.innerHTML = photos.map((p, i) => `<figure><span class="os-th"><img src="${p.url}" alt="Foto ${i + 1}"></span><button type="button" class="btn secondary sm" data-prm="${i}" style="margin-top:4px">Tirar</button></figure>`).join('');
     $$('[data-prm]', pv).forEach(b => b.onclick = () => { photos.splice(Number(b.dataset.prm), 1); drawPhotos(); }); };
@@ -181,22 +189,37 @@ export async function openNewOrder(app, onSaved, pre = {}) {
 export async function voiceOrder(app, onSaved) {
   let S; try { S = await setup(); } catch (e) { return toastError(e); }
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-  const m = modal({ title: 'Falar o pedido', body: `<p class="muted" style="margin-top:0">Fale, por exemplo: “Abra uma OS para o cliente João, placa ABC1D23, veículo Gol 2015, problema barulho na roda, peças pastilha de freio, serviço troca de pastilha”.</p>
-      ${SR ? `<div class="os-mic"><button type="button" class="btn primary" id="vMic">${icon('mic')}<span>Toque e fale</span></button><span class="hint" id="vSt"></span></div>` : `<div class="callout" style="margin-bottom:12px">${icon('info')}<div>Este navegador não reconhece voz. Use o microfone do teclado do celular para ditar no campo abaixo.</div></div>`}
+  const m = modal({ title: 'Falar o pedido', body: `<p class="muted" style="margin-top:0">Fale do seu jeito, por exemplo: “OS pro João, placa ABC1D23, Gol 2015, barulho na roda. Troca de vela 120 reais, preciso da vela NGK do Gol”. A fala inteira vai para o relato da OS e o pedido já vem montado, com os preços ditos.</p>
+      ${SR ? `<div class="os-mic"><button type="button" class="btn primary" id="vMic">${icon('mic')}<span>Toque e fale</span></button><span class="hint" id="vSt"></span></div>` : `<div class="callout" style="margin-bottom:12px">${icon('info')}<div>Este navegador não reconhece voz. No celular, use o microfone do teclado; no computador, use o Google Chrome ou, no Windows, clique no campo abaixo e aperte Windows + H.</div></div>`}
       <label class="field"><span>O que foi dito (dá para corrigir)</span><textarea class="textarea" id="vTx" maxlength="2000" rows="4"></textarea></label>
-      <p class="hint" style="margin:8px 0 0">${S.ai ? 'A BOUT IA organiza os campos (1 crédito por pedido).' : 'O pedido é montado pelas palavras ditas: cliente, placa, veículo, problema, peças e serviço.'} Nada é salvo antes de você conferir.</p>`,
+      <p class="hint" style="margin:8px 0 0">${S.ai ? 'A BOUT IA organiza os campos (1 crédito por pedido).' : 'O pedido é montado pelo que você fala: cliente, placa, veículo, o que trocar, colocar ou fazer e os preços.'} Nada é salvo antes de você conferir.</p>`,
     actions: `<button class="btn secondary" data-close>Cancelar</button><button class="btn primary" data-ok>${icon('check')}Montar a OS</button>` });
   const tx = $('#vTx', m.el); let rec = null, base = '';
   const mic = $('#vMic', m.el), stt = $('#vSt', m.el);
   const stop = () => { if (rec) { try { rec.stop(); } catch (_) {} } };
-  if (mic) mic.onclick = () => {
+  // No computador o reconhecimento costuma falhar calado (microfone bloqueado, sem microfone ou navegador sem o serviço
+  // de voz): pede o microfone antes e mostra o motivo exato. No Windows, Windows + H dita em qualquer campo.
+  const desk = !/Android|iPhone|iPad|iPod/i.test(navigator.userAgent), win = /Windows/i.test(navigator.userAgent);
+  const tip = win ? ' Ou clique no campo abaixo e aperte Windows + H para ditar.' : '';
+  const MSG = { 'not-allowed': 'O microfone está bloqueado para este site. Clique no cadeado ao lado do endereço, permita o Microfone e tente de novo.', 'service-not-allowed': 'Este navegador não liberou o serviço de voz. No computador, use o Google Chrome.',
+    'audio-capture': 'Nenhum microfone encontrado. Confira se o microfone está ligado e escolhido no computador.', network: 'O serviço de voz do navegador não respondeu. No computador, use o Google Chrome (Edge, Brave e Opera costumam falhar).',
+    'no-speech': 'Não ouvi nada. Confira o microfone escolhido no computador e fale de novo.', 'language-not-supported': 'Este navegador não reconhece português. Use o Google Chrome.' };
+  const fail = t => { stt.textContent = t + tip; };
+  if (mic) mic.onclick = async () => {
     if (rec) return stop();
+    stt.textContent = 'Pedindo o microfone…';
+    if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
+      try { const s = await navigator.mediaDevices.getUserMedia({ audio: true }); s.getTracks().forEach(t => t.stop()); }
+      catch (x) { return fail(x && x.name === 'NotFoundError' ? MSG['audio-capture'] : x && (x.name === 'NotAllowedError' || x.name === 'SecurityError') ? MSG['not-allowed'] : 'Não foi possível abrir o microfone.'); }
+    }
+    let heard = false, err = false;
     rec = new SR(); rec.lang = 'pt-BR'; rec.interimResults = true; rec.continuous = true; base = tx.value.trim();
-    rec.onresult = ev => { let fin = '', tmp = ''; for (const r of ev.results) (r.isFinal ? (fin += r[0].transcript + ' ') : (tmp += r[0].transcript)); tx.value = [base, fin.trim(), tmp].filter(Boolean).join(' '); };
-    rec.onerror = ev => { stt.textContent = ev.error === 'not-allowed' || ev.error === 'service-not-allowed' ? 'Permita o uso do microfone para este site.' : ev.error === 'no-speech' ? 'Não ouvi nada. Toque e fale de novo.' : 'O reconhecimento de voz parou. Toque e fale de novo.'; };
-    rec.onend = () => { rec = null; mic.classList.remove('rec'); mic.querySelector('span').textContent = 'Toque e fale'; if (!stt.textContent || stt.textContent === 'Ouvindo…') stt.textContent = tx.value.trim() ? 'Pronto. Confira o texto e toque em Montar a OS.' : ''; };
-    try { rec.start(); mic.classList.add('rec'); mic.querySelector('span').textContent = 'Parar'; stt.textContent = 'Ouvindo…'; } catch (_) { rec = null; stt.textContent = 'Não foi possível usar o microfone.'; }
+    rec.onresult = ev => { heard = true; let fin = '', tmp = ''; for (const r of ev.results) (r.isFinal ? (fin += r[0].transcript + ' ') : (tmp += r[0].transcript)); tx.value = [base, fin.trim(), tmp].filter(Boolean).join(' '); };
+    rec.onerror = ev => { if (ev.error === 'aborted') return; err = true; fail(MSG[ev.error] || `O reconhecimento de voz parou (${ev.error}). Toque e fale de novo.`); };
+    rec.onend = () => { rec = null; mic.classList.remove('rec'); mic.querySelector('span').textContent = 'Toque e fale'; if (!err) stt.textContent = heard || tx.value.trim() ? 'Pronto. Confira o texto e toque em Montar a OS.' : 'Não ouvi nada.' + tip; };
+    try { rec.start(); mic.classList.add('rec'); mic.querySelector('span').textContent = 'Parar'; stt.textContent = 'Ouvindo… fale o pedido e toque em Parar.'; } catch (_) { rec = null; fail('Não foi possível usar o microfone.'); }
   };
+  if (!SR && desk && win) tx.placeholder = 'Clique aqui e aperte Windows + H para ditar';
   m.el.addEventListener('close', stop);
   $('[data-ok]', m.el).onclick = async e => {
     stop(); const text = tx.value.trim(); if (!text) return toast('Fale ou escreva o pedido', { tone: 'error' });
@@ -207,7 +230,7 @@ export async function voiceOrder(app, onSaved) {
       openNewOrder(app, onSaved, { note: `${r.source === 'ai' ? 'Montado pela BOUT IA' : 'Montado pelas palavras ditas'}. Confira tudo antes de abrir a OS.${r.note ? ' ' + r.note : ''}`,
         customer: M.customer, candidates: M.candidates, new_customer: !M.customer && F.customer ? { name: F.customer, phone: F.phone } : null,
         vehicle: { plate: F.plate || Vh.plate || '', model: F.model || Vh.model || '', year: F.year || Vh.year || '', color: F.color || Vh.color || '', km: F.km }, plate_heard: F.plate ? null : F.plate_heard,
-        reported: F.problem || '', items: M.items });
+        reported: text, title: (F.problem || (M.items[0] && M.items[0].description) || '').slice(0, 80), items: M.items });
     } catch (x) { toastError(x); } finally { if (btn.isConnected) busy(btn, false); }
   };
 }
@@ -216,7 +239,7 @@ export async function voiceOrder(app, onSaved) {
 export async function openOrder(app, id, onChange) {
   let S; try { S = await setup(true); } catch (e) { return toastError(e); }
   const d = drawer({ title: 'Ordem de serviço', body: skeleton(6) });
-  let otab = 'pedido';
+  let otab = 'pedido', ptab = 'service';
   const body = $('.drawer-b', d.el), title = $('.drawer-h h2', d.el);
   const refresh = () => { changed(); onChange && onChange(); return load(); };
   const act = async (fn, okMsg, btn) => { if (btn) busy(btn, true); try { const r = await fn(); if (okMsg) toast(okMsg); await refresh(); return r; } catch (x) { toastError(x); } finally { if (btn && btn.isConnected) busy(btn, false); } };
@@ -236,7 +259,7 @@ export async function openOrder(app, id, onChange) {
     const exec = M && ['approved', 'in_progress'].includes(o.status), team = new Map(S.team.map(u => [u.id, u.name]));
     const apTag = i => (i.approval === 'approved' ? ' ' + badge('Autorizado', 'success') : i.approval === 'declined' ? ' ' + badge('Não autorizado', 'muted') : '');
     const exTag = i => (i.executed_at ? `<div class="hint">Executado${i.technician_id && team.get(i.technician_id) ? ' por ' + esc(team.get(i.technician_id)) : ''}${i.hours_m ? ` · ${(i.hours_m / 1000).toLocaleString('pt-BR')} h` : ''} · ${fmtDateTime(i.executed_at)}</div>` : '');
-    const itemRows = o.items.map(i => `<tr><td>${badge(i.kind === 'service' ? 'Serviço' : 'Produto', i.kind === 'service' ? 'accent' : 'neutral')} ${esc(i.description)}${apTag(i)}${i.product_id ? `<div class="hint">${esc([i.sku, i.location ? 'prateleira ' + i.location : ''].filter(Boolean).join(' · '))}${!o.stock_applied_at && editable ? ` · ${fq(i.available_m)} em estoque` : ''}</div>${!o.stock_applied_at && editable && i.available_m < i.qty_m ? badge(i.available_m > 0 ? 'Estoque menor que a quantidade' : 'Sem estoque', 'warning') : ''}` : ''}${exTag(i)}
+    const itemRows = o.items.filter(i => i.kind === ptab).map(i => `<tr><td>${badge(i.kind === 'service' ? 'Serviço' : 'Produto', i.kind === 'service' ? 'accent' : 'neutral')} ${esc(i.description)}${apTag(i)}${i.product_id ? `<div class="hint">${esc([i.sku, i.location ? 'prateleira ' + i.location : ''].filter(Boolean).join(' · '))}${!o.stock_applied_at && editable ? ` · ${fq(i.available_m)} em estoque` : ''}</div>${!o.stock_applied_at && editable && i.available_m < i.qty_m ? badge(i.available_m > 0 ? 'Estoque menor que a quantidade' : 'Sem estoque', 'warning') : ''}` : ''}${exTag(i)}
         ${exec && i.approval === 'approved' ? `<div style="margin-top:6px">${i.executed_at ? `<button class="btn secondary sm" data-ux="${i.id}">Desfazer execução</button>` : `<button class="btn primary sm" data-x="${i.id}">${icon('wrench')}Executar</button>`}</div>` : ''}</td><td class="r num">${fq(i.qty_m)}</td><td class="r num">${brl(i.price_cents)}</td><td class="r num">${brl(Math.round(i.qty_m * i.price_cents / 1000))}</td>
       ${M && editable ? `<td class="r" style="white-space:nowrap"><button class="icon-btn" data-ei="${i.id}" aria-label="Alterar">${icon('edit')}</button><button class="icon-btn" data-ri="${i.id}" aria-label="Retirar">${icon('trash')}</button></td>` : ''}</tr>`).join('');
     let insp = null; if (o.vehicle_id) { try { insp = await get(`/workshop/orders/${id}/inspection`); } catch (_) { insp = null; } }
@@ -256,7 +279,8 @@ export async function openOrder(app, id, onChange) {
       <div class="seg os-tabs" role="tablist">${OT.map(([k, ic, l]) => `<button type="button" role="tab" data-ot="${k}" class="${otab === k ? 'on' : ''}" aria-selected="${otab === k}">${icon(ic)}${l}</button>`).join('')}</div>
       <div class="stack" data-op="pedido" ${otab === 'pedido' ? '' : 'hidden'}>
       <section class="card"><div class="card-h"><h3>Pedido</h3><span class="hint">serviços e peças</span></div>
-        ${o.items.length ? `<div class="table-wrap"><table class="t"><thead><tr><th>Item</th><th class="r">Qtd.</th><th class="r">Unitário</th><th class="r">Total</th>${M && editable ? '<th></th>' : ''}</tr></thead><tbody>${itemRows}</tbody></table></div>` : '<p class="hint">Nenhum item ainda. Busque abaixo o serviço ou a peça: o preço vem do cadastro.</p>'}
+        <div class="seg os-tabs" role="tablist" style="margin-bottom:12px">${ktabs(ptab, o.items)}</div>
+        ${itemRows ? `<div class="table-wrap"><table class="t"><thead><tr><th>Item</th><th class="r">Qtd.</th><th class="r">Unitário</th><th class="r">Total</th>${M && editable ? '<th></th>' : ''}</tr></thead><tbody>${itemRows}</tbody></table></div>` : `<p class="hint">${ptab === 'service' ? 'Nenhum serviço ainda.' : 'Nenhuma peça ainda.'}${M && editable ? ` Busque abaixo ${ptab === 'service' ? 'o serviço: o preço vem do cadastro de serviços.' : 'a peça pelo nome, código ou equivalente: o preço vem do estoque.'}` : ''}</p>`}
         ${M && editable ? `<div id="oPk" style="margin-top:12px"></div>${['approved', 'in_progress', 'awaiting'].includes(o.status) ? '<p class="hint" style="margin:6px 0 0">Mudar o pedido pede nova aprovação do cliente.</p>' : ''}` : ''}
         <div class="list" style="margin-top:12px">
           <div><span class="t1">Serviços</span><b class="num">${brl(T.services_cents)}</b></div><div><span class="t1">Peças e produtos</span><b class="num">${brl(T.products_cents)}</b></div>
@@ -406,10 +430,11 @@ export async function openOrder(app, id, onChange) {
       act(() => put(base, { customer_id: fD.customer_id.value, title: fD.title.value, equipment: fD.equipment.value, reported: fD.reported.value, diagnosis: fD.diagnosis.value, internal_notes: fD.internal_notes.value,
         assigned_to: fD.assigned_to.value || null, due_date: fD.due_date.value || null, quote_valid_until: fD.quote_valid_until.value || null, discount_cents: disc || 0, unit_id: o.unit_id }), 'Dados salvos', sv);
     };
+    $$('[data-kt]', body).forEach(b => b.onclick = () => { ptab = b.dataset.kt; load(); });
     const pk = $('#oPk', body);
-    if (pk) catalogPicker(pk, {
+    if (pk) catalogPicker(pk, { kind: ptab,
       onPick: x => act(() => post(base + '/items', { kind: x.kind, service_id: x.service_id || null, product_id: x.product_id || null }), `${x.description} incluído`),
-      onFree: async q => { const it = await freeItem(S, q); if (it) act(() => post(base + '/items', it), 'Item incluído'); },
+      onFree: async q => { const it = await freeItem(S, q, ptab); if (it) { ptab = it.kind; act(() => post(base + '/items', it), 'Item incluído'); } },
     });
     // veículo da OS
     const vs = $('#oVs', body);
@@ -565,7 +590,7 @@ export default async function render({ root, query, app, route }) {
   let S; try { S = await setup(true); } catch (e) { root.innerHTML = errorBox(e, false); return; }
   const FILTERS = [['open', 'Em aberto'], ['awaiting', 'Aguardando aprovação'], ['in_progress', 'Em execução'], ['late', 'Atrasadas'], ['done', 'Concluídas'], ['delivered', 'Entregues'], ['canceled', 'Canceladas'], ['all', 'Todas']];
   const W = S.profile === 'oficina', aba = query.get('aba');
-  const TABS = [...(W ? [['hoje', 'calendar', 'Hoje'], ...(S.can.manage ? [['entrada', 'plus', 'Entrada de veículo']] : [])] : []), ['ordens', 'wrench', 'Ordens de serviço'], ['servicos', 'file-text', 'Serviços e preços'], ...(S.can.close ? [['caixa', 'wallet', 'Caixa'], ['relatorio', 'bar-chart', 'Relatório']] : [])];
+  const TABS = [...(W ? [['hoje', 'calendar', 'Hoje'], ...(S.can.manage ? [['entrada', 'plus', 'Entrada de veículo']] : [])] : []), ['ordens', 'wrench', 'Ordens de serviço'], ['servicos', 'file-text', 'Serviços e preços'], ['vendas', 'users', S.can.close ? 'Vendas por mecânico' : 'Minhas vendas'], ...(S.can.close ? [['caixa', 'wallet', 'Caixa'], ['relatorio', 'bar-chart', 'Relatório']] : [])];
   const st = { tab: TABS.some(t => t[0] === aba) ? aba : W && !query.get('status') ? 'hoje' : 'ordens', status: FILTERS.some(f => f[0] === query.get('status')) ? query.get('status') : 'open', q: '', mine: false, page: 1 };
   root.innerHTML = `<div class="ph"><div><h2>${esc(app.label(route))}</h2><p>${W ? 'Entrada do veículo, pedido com serviços e peças, fotos, aprovação, execução, pagamento e entrega.' : 'Pedido com serviços e produtos, aprovação do cliente, execução, pagamento e entrega com histórico completo.'}</p></div>
     <div class="actions">${S.can.manage ? `<button class="btn secondary" id="vO">${icon('mic')}Falar pedido</button><button class="btn primary" id="nO">${icon('plus')}${W ? 'Entrada de veículo' : 'Nova OS'}</button>` : ''}</div></div>
@@ -579,9 +604,9 @@ export default async function render({ root, query, app, route }) {
   kpis(S.summary);
   async function show() {
     $$('[data-tab]', root).forEach(b => b.classList.toggle('on', b.dataset.tab === st.tab));
-    $('#osK', root).hidden = ['hoje', 'entrada', 'servicos', 'caixa'].includes(st.tab);
+    $('#osK', root).hidden = ['hoje', 'entrada', 'servicos', 'caixa', 'vendas'].includes(st.tab);
     history.replaceState(null, '', `#/${route.path}?${st.tab === 'ordens' ? 'status=' + st.status : 'aba=' + st.tab}`);
-    try { if (st.tab === 'relatorio') await report(); else if (st.tab === 'hoje') await todayPanel(); else if (st.tab === 'entrada') await entry(); else if (st.tab === 'servicos') await services(); else if (st.tab === 'caixa') await cashPanel(); else await orders(); }
+    try { if (st.tab === 'relatorio') await report(); else if (st.tab === 'hoje') await todayPanel(); else if (st.tab === 'entrada') await entry(); else if (st.tab === 'servicos') await services(); else if (st.tab === 'caixa') await cashPanel(); else if (st.tab === 'vendas') await salesPanel(); else await orders(); }
     catch (e) { box.innerHTML = errorBox(e); const r = $('[data-retry]', box); if (r) r.onclick = show; }
   }
   let LV = null;
@@ -641,6 +666,20 @@ export default async function render({ root, query, app, route }) {
     });
     el.addEventListener('keydown', e => { const tr = e.target.closest('tr[data-id]'); if (tr && e.key === 'Enter' && !e.target.closest('.lv-ck')) openOrder(app, tr.dataset.id, reload); });
     await LV.reload();
+  }
+  /* ----- Vendas por mecânico (cada um com o próprio login vê as suas) ----- */
+  async function salesPanel() {
+    const t = localToday(), from = st.from || t.slice(0, 8) + '01', to = st.to || t;
+    const r = await get(`/operations/sales?from=${from}&to=${to}`), all = r.scope === 'all';
+    box.innerHTML = `<div class="toolbar"><label class="field"><span>De</span><input class="input" type="date" id="sf" value="${from}"></label><label class="field"><span>Até</span><input class="input" type="date" id="sT" value="${to}"></label></div>
+      <section class="card"><div class="card-h"><h3>${all ? 'Vendas por mecânico' : 'Minhas vendas'}</h3><span class="hint">OS entregues no período</span></div>
+        ${r.rows.length ? `<div class="table-wrap"><table class="t"><thead><tr><th>${all ? 'Mecânico' : 'Você'}</th><th class="r">OS entregues</th><th class="r">Serviços</th><th class="r">Peças</th><th class="r">Total vendido</th><th class="r">Em aberto</th></tr></thead><tbody>
+          ${r.rows.map(x => `<tr><td>${esc(x.name)}</td><td class="r num">${x.delivered}</td><td class="r num">${brl(x.services_cents)}</td><td class="r num">${brl(x.products_cents)}</td><td class="r num"><b>${brl(x.revenue_cents)}</b></td><td class="r num">${x.open_orders ? `${brl(x.open_cents)} <span class="hint">(${x.open_orders} OS)</span>` : '—'}</td></tr>`).join('')}</tbody></table></div>
+          ${all ? `<p style="margin:8px 0 0;text-align:right">Total vendido no período: <b class="num">${brl(r.total_cents)}</b></p>` : ''}`
+          : '<p class="hint">Nenhuma OS entregue ou em aberto no período.</p>'}
+        <p class="hint" style="margin:10px 0 0">Conta pelo Responsável da OS: quem abre a OS já fica como responsável (dá para trocar na aba Cliente e veículo). Total vendido já tem o desconto. Em aberto são as OS aprovadas, em execução ou prontas, ainda não entregues.</p></section>
+      ${all ? `<section class="card" style="margin-top:16px"><div class="card-h"><h3>Login de cada mecânico</h3></div><p class="hint" style="margin-top:0">Cada mecânico entra com o próprio e-mail e senha e vê só as vendas dele, em "Minhas vendas". Convide pela Equipe com o papel Profissional: ele abre e executa OS, mas não entrega, não cobra e não vê as vendas dos outros.</p>${S.team_manage ? `<a class="btn secondary sm" href="#/equipe">${icon('users')}Convidar mecânico na Equipe</a>` : ''}</section>` : ''}`;
+    $('#sf', box).onchange = e => { st.from = e.target.value; salesPanel(); }; $('#sT', box).onchange = e => { st.to = e.target.value; salesPanel(); };
   }
   async function report() {
     const t = localToday(), from = st.from || t.slice(0, 8) + '01', to = st.to || t;

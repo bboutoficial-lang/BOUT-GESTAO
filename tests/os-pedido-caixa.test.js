@@ -121,6 +121,39 @@ test('pedido falado sem IA: palavras-chave montam a OS e ligam ao cadastro', asy
   assert.equal((await other.post('/operations/voice', { text: 'placa ABC1D23 cliente Cliente Novo' })).data.match.vehicle, null, 'outra empresa não acha o veículo');
 });
 
+test('pedido falado interpreta: verbo, preço dito, quantidade e relato, sem dizer "peça" ou "serviço"', async () => {
+  const r = await own.post('/operations/voice', { text: 'OS pro Cliente Novo placa ABC1D23 gol 2015, troca de óleo 120 reais, preciso de 2 óleos sintéticos, o carro está com barulho na roda' });
+  assert.equal(r.status, 200, JSON.stringify(r.data));
+  const sv = r.data.match.items.find(i => i.kind === 'service'); assert.equal(sv.service_id, SV); assert.equal(sv.price_cents, 12000, 'preço falado vale'); assert.equal(sv.price_said, true);
+  const pr = r.data.match.items.find(i => i.kind === 'product'); assert.equal(pr.product_id, P1); assert.equal(pr.qty_m, 2000); assert.equal(pr.price_cents, 4500, 'sem preço dito, vem do estoque');
+  assert.match(r.data.fields.problem, /barulho na roda/); assert.equal(r.data.fields.year, 2015); assert.equal(r.data.fields.model, 'gol');
+  const r2 = (await own.post('/operations/voice', { text: 'trocar a correia dentada cento e cinquenta reais e colocar 4 pneus por 1.200 no total' })).data.match.items;
+  assert.deepEqual(r2.map(i => [i.kind, i.description, i.qty_m, i.price_cents, i.found]), [['service', 'Troca de correia dentada', 1000, 15000, false], ['product', 'Pneus', 4000, 30000, false]]);
+  const r3 = (await own.post('/operations/voice', { text: 'troca de vela R$ 120, preciso da vela NGK pro Gol' })).data.match.items;
+  assert.deepEqual(r3.map(i => [i.kind, i.description, i.price_cents]), [['service', 'Troca de vela', 12000], ['product', 'Vela NGK pro Gol', null]], 'o detalhe do carro fica para quem pede a peça');
+});
+
+test('pedido em abas: a busca separa serviços de peças e acha pelo nome em qualquer ordem', async () => {
+  const p = (await own.get('/operations/catalog?q=' + encodeURIComponent('oleo sintetico') + '&kind=product')).data;
+  assert.equal(p.services.length, 0); assert.ok(p.products.some(x => x.id === P1));
+  const sv = (await own.get('/operations/catalog?q=oleo&kind=service')).data;
+  assert.equal(sv.products.length, 0); assert.ok(sv.services.some(x => x.id === SV));
+  assert.ok((await own.get('/operations/catalog?q=' + encodeURIComponent('troca oleo'))).data.services.some(x => x.id === SV), 'palavras fora de ordem/sem "de"');
+});
+
+test('vendas por mecânico: o caixa vê todos; o mecânico, com o próprio login, só as dele', async () => {
+  const me = (await tech.get('/operations/setup')).data.me;
+  const id = (await own.post('/operations/orders', { new_customer: { name: 'Venda do mecânico (fictício)' }, title: 'Alinhamento', assigned_to: me, items: [{ kind: 'service', service_id: SV, qty_m: 1000, price_cents: 9000 }] })).data.id;
+  await own.post(`/operations/orders/${id}/approve`, { how: 'Balcão' }); await own.post(`/operations/orders/${id}/status`, { status: 'done' });
+  let t = (await tech.get('/operations/sales')).data; assert.equal(t.scope, 'mine'); assert.deepEqual(t.rows.map(x => x.user_id), [me]);
+  assert.equal(t.rows[0].open_orders, 1); assert.equal(t.rows[0].open_cents, 9000);
+  assert.equal((await own.post(`/operations/orders/${id}/status`, { status: 'delivered', pay: { method: 'pix' } })).status, 200);
+  t = (await tech.get('/operations/sales')).data; assert.equal(t.rows[0].delivered, 1); assert.equal(t.rows[0].revenue_cents, 9000); assert.equal(t.rows[0].services_cents, 9000);
+  const all = (await own.get('/operations/sales')).data; assert.equal(all.scope, 'all');
+  assert.ok(all.rows.length > 1, 'o caixa vê os outros responsáveis'); assert.equal(all.rows.find(x => x.user_id === me).revenue_cents, 9000);
+  assert.equal((await other.get('/operations/sales')).data.rows.some(x => x.user_id === me), false, 'outra empresa não vê');
+});
+
 test('autopeças: "Pôr na OS" só existe com o módulo de OS ligado', async () => {
   assert.equal((await own.get('/parts/setup')).data.can.os, true);
   const id = (await own.post('/operations/orders', { new_customer: { name: 'Balcão (fictício)' }, title: 'Peça do balcão' })).data.id;

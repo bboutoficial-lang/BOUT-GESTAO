@@ -187,51 +187,175 @@ function report(ctx, from, to) {
     by_assignee: [...by.values()].sort((a, b) => b.revenue_cents - a.revenue_cents) };
 }
 
+// Vendas por mecânico: OS entregues no período, pelo Responsável da OS (quem abre já fica como responsável).
+// Quem cuida do caixa (operations.close) vê todos; o mecânico, com o próprio login, vê só as dele.
+function sales(ctx, from, to, mine) {
+  const cid = ctx.company.id, by = new Map(), me = ctx.user.id;
+  const row = (uid, name) => { const k = uid || ''; if (!by.has(k)) by.set(k, { user_id: uid || null, name: name || 'Sem responsável', delivered: 0, services_cents: 0, products_cents: 0, revenue_cents: 0, open_orders: 0, open_cents: 0 }); return by.get(k); };
+  if (mine) row(me, (D.get('SELECT name FROM users WHERE id=?', me) || {}).name);
+  const who = mine ? ' AND o.assigned_to=?' : '', wa = mine ? [me] : [];
+  for (const r of D.all(`SELECT o.id, o.discount_cents, o.assigned_to, u.name FROM ops_orders o LEFT JOIN users u ON u.id=o.assigned_to WHERE o.company_id=? AND o.status='delivered' AND date(o.delivered_at,'-3 hours') BETWEEN ? AND ?${who}`, cid, from, to, ...wa)) {
+    const t = totals(r.id, r.discount_cents), x = row(r.assigned_to, r.name); x.delivered++; x.services_cents += t.services_cents; x.products_cents += t.products_cents; x.revenue_cents += t.total_cents;
+  }
+  for (const r of D.all(`SELECT o.id, o.discount_cents, o.assigned_to, u.name FROM ops_orders o LEFT JOIN users u ON u.id=o.assigned_to WHERE o.company_id=? AND o.archived_at IS NULL AND o.status IN ('approved','in_progress','done')${who}`, cid, ...wa)) {
+    const t = totals(r.id, r.discount_cents), x = row(r.assigned_to, r.name); x.open_orders++; x.open_cents += t.approved_cents === null ? t.total_cents : t.approved_cents;
+  }
+  const rows = [...by.values()].sort((a, b) => b.revenue_cents - a.revenue_cents || b.open_cents - a.open_cents || a.name.localeCompare(b.name));
+  return { from, to, scope: mine ? 'mine' : 'all', rows, total_cents: rows.reduce((a, x) => a + x.revenue_cents, 0) };
+}
+
 /* ---------- pedido falado ---------- */
+// A fala vira OS: cliente, veículo, problema e o pedido (serviços e peças) com quantidade e preço quando ditos.
+// Quem fala não precisa dizer "peça" ou "serviço": "trocar o óleo e colocar filtro 40 reais" já vira dois itens.
 const VOICE_TOOL = { name: 'abrir_ordem_de_servico', description: 'Registra os dados da ordem de serviço ditada.', input_schema: { type: 'object', properties: {
   cliente: { type: 'string', description: 'Nome do cliente, como foi dito' }, telefone: { type: 'string' },
   placa: { type: 'string', description: 'Placa do veículo, só letras e números (ex.: ABC1D23)' }, veiculo: { type: 'string', description: 'Marca e modelo (ex.: Gol 1.0)' },
   ano: { type: 'integer' }, cor: { type: 'string' }, km: { type: 'integer', description: 'Quilometragem' },
-  problema: { type: 'string', description: 'Problema ou pedido do cliente, em uma ou duas frases' },
-  itens: { type: 'array', items: { type: 'object', properties: { tipo: { type: 'string', enum: ['servico', 'peca'] }, descricao: { type: 'string' }, quantidade: { type: 'number' } }, required: ['tipo', 'descricao'] } } } } };
+  problema: { type: 'string', description: 'Só a reclamação ou o defeito relatado (ex.: barulho na roda). Não repita aqui os itens do pedido.' },
+  itens: { type: 'array', description: 'Tudo o que foi pedido para trocar, colocar, fazer, vender ou cobrar, mesmo sem dizer "peça" ou "serviço"', items: { type: 'object', properties: {
+    tipo: { type: 'string', enum: ['servico', 'peca'], description: 'servico = mão de obra (troca, alinhamento, revisão); peca = produto (filtro, pastilha, óleo)' },
+    descricao: { type: 'string', description: 'Nome do item. Se estiver na lista de serviços cadastrados, use o nome da lista' },
+    quantidade: { type: 'number' },
+    preco_unitario: { type: 'number', description: 'Preço em reais de UMA unidade, só se foi dito (ex.: "150 reais" = 150; "4 pneus por 1200 no total" = 300)' } }, required: ['tipo', 'descricao'] } } } } };
 const cut = (v, n) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, n) : null);
 const plateNorm = v => { const p = String(v || '').toUpperCase().replace(/[^A-Z0-9]/g, ''); return /^[A-Z]{3}[0-9][A-Z0-9][0-9]{2}$/.test(p) ? p : null; };
 const intIn = (v, a, b) => { const n = Number(v); return Number.isInteger(n) && n >= a && n <= b ? n : null; };
 function fromAi(i) {
-  const items = (Array.isArray(i.itens) ? i.itens : []).slice(0, 30).map(x => ({ kind: x && x.tipo === 'peca' ? 'product' : 'service', description: cut(x && x.descricao, 200), qty: Number(x && x.quantidade) > 0 && Number(x.quantidade) <= 10000 ? Number(x.quantidade) : 1 })).filter(x => x.description);
+  const items = (Array.isArray(i.itens) ? i.itens : []).slice(0, 30).map(x => { const pr = Number(x && x.preco_unitario);
+    return { kind: x && x.tipo === 'peca' ? 'product' : 'service', description: cut(x && x.descricao, 200), heard: cut(x && x.descricao, 200), noun: '', guess: false,
+      qty: Number(x && x.quantidade) > 0 && Number(x.quantidade) <= 10000 ? Number(x.quantidade) : 1, price_cents: pr > 0 && pr < 1e7 ? Math.round(pr * 100) : null }; }).filter(x => x.description);
   return { customer: cut(i.cliente, 120), phone: cut(i.telefone, 30), plate: plateNorm(i.placa), plate_heard: cut(i.placa, 20), model: cut(i.veiculo, 120), year: intIn(i.ano, 1900, 2100), color: cut(i.cor, 40), km: intIn(i.km, 0, 5e6), problem: cut(i.problema, 4000), items };
 }
+// Palavras que não identificam um item (artigos, preposições, muletas da fala) e verbos do pedido
+const STOPW = new Set('a o as os um uma uns umas de do da dos das no na nos nas em com para pra pro por pelo pela e ou que ele ela isso esse essa este esta tambem ai entao tipo ja bom ok favor la aqui'.split(' '));
+const FILLW = new Set('abre abra abrir cria criar crie monta montar nova novo os ordem servico pedido cliente oi ola precisa preciso precisando tem vai vamos pode quero quer'.split(' '));
+const VERBW = new Set('trocar troca troque trocou substituir substitua substitui colocar coloca coloque colocou botar bote bota instalar instale instala fazer faca vender usar cobrar cobra cobre'.split(' '));
+const sing = w => (w.length > 3 && /[^s]s$/.test(w) ? w.slice(0, -1) : w);
+const wordsOf = d => (D.fold(d || '').match(/[a-z0-9]+/g) || []).filter(w => !STOPW.has(w) && !/^\d+$/.test(w)).map(sing);
+const sig = d => wordsOf(d).some(w => !VERBW.has(w) && !FILLW.has(w));
 const NUMS = { um: 1, uma: 1, dois: 2, duas: 2, tres: 3, quatro: 4, cinco: 5, seis: 6, sete: 7, oito: 8, nove: 9, dez: 10 };
-const KEYS = [['customer', 'para o cliente|pro cliente|para a cliente|pra cliente|do cliente|da cliente|cliente'], ['phone', 'telefone|celular|whatsapp|zap'], ['plate', 'placa'],
+const NW = { zero: 0, um: 1, uma: 1, dois: 2, duas: 2, tres: 3, quatro: 4, cinco: 5, seis: 6, sete: 7, oito: 8, nove: 9, dez: 10, onze: 11, doze: 12, treze: 13, quatorze: 14, catorze: 14, quinze: 15,
+  dezesseis: 16, dezessete: 17, dezoito: 18, dezenove: 19, vinte: 20, trinta: 30, quarenta: 40, cinquenta: 50, sessenta: 60, setenta: 70, oitenta: 80, noventa: 90, cem: 100, cento: 100,
+  duzentos: 200, duzentas: 200, trezentos: 300, trezentas: 300, quatrocentos: 400, quatrocentas: 400, quinhentos: 500, quinhentas: 500, seiscentos: 600, seiscentas: 600,
+  setecentos: 700, setecentas: 700, oitocentos: 800, oitocentas: 800, novecentos: 900, novecentas: 900 };
+const NWA = Object.keys(NW).concat('mil').sort((a, b) => b.length - a.length).join('|');
+const WNUM = `(?:${NWA})(?:\\s+(?:e\\s+)?(?:${NWA}))*`, DNUM = '\\d{1,3}(?:\\.\\d{3})+(?:,\\d{1,2})?|\\d+(?:[.,]\\d{1,2})?';
+// "R$ 150", "150 reais", "cento e vinte reais", "por 80", "valor 1.200,00", "... e 50 centavos" (busca no texto sem acento)
+const PRICE = new RegExp(`(?:r\\$\\s*(${DNUM})(?:\\s*(?:reais|real)(?![a-z]))?|(?<![a-z0-9])(${DNUM}|${WNUM})\\s*(?:reais|real|contos?|pilas?)(?![a-z])`
+  + `|(?<![a-z0-9])(?:por|valor(?: de)?|preco(?: de)?|custa(?:ndo)?|cobra(?:r|ndo)?|sai por|fica por|fica em|no valor de)\\s+(${DNUM})(?:\\s*(?:reais|real)(?![a-z]))?(?![\\d.,]|\\s*(?:x|vez|vezes|unidades?|litros?|km|mil|metros?|anos?)(?![a-z])))`
+  + `(?:\\s+e\\s+(\\d{1,2}|${WNUM})\\s+centavos?)?`, 'g');
+function wordsNum(s) {
+  let total = 0, cur = 0, any = false;
+  for (const w of s.split(/\s+/)) { if (!w || w === 'e') continue; if (w === 'mil') { total += (cur || 1) * 1000; cur = 0; any = true; } else if (Object.hasOwn(NW, w)) { cur += NW[w]; any = true; } else return null; }
+  return any ? total + cur : null;
+}
+function toCents(n) {
+  if (!n) return null;
+  if (/\d/.test(n)) { let s = n; if (/^\d{1,3}(?:\.\d{3})+/.test(s)) s = s.replace(/\./g, ''); const v = Number(s.replace(',', '.')); return Number.isFinite(v) && v > 0 && v < 1e7 ? Math.round(v * 100) : null; }
+  const w = wordsNum(n); return w ? w * 100 : null;
+}
+const srcOf = (t, f) => (f.length === t.length ? t : f); // a busca é feita sem acento; o texto devolvido é o original
+function takePrice(part) {
+  const f = D.fold(part), src = srcOf(part, f); PRICE.lastIndex = 0; const m = PRICE.exec(f);
+  if (!m) return { rest: part, cents: null };
+  let c = toCents(m[1] || m[2] || m[3]); if (c === null) return { rest: part, cents: null };
+  if (m[4]) { const cc = /\d/.test(m[4]) ? Number(m[4]) : wordsNum(m[4]); if (cc !== null && cc < 100) c += cc; }
+  const rest = (src.slice(0, m.index) + ' ' + src.slice(m.index + m[0].length))
+    .replace(/(?<![\p{L}\d])(?:cada(?: um| uma)?|a unidade|no total|o total|ao todo|total)(?![\p{L}\d])/giu, ' ')
+    .replace(/^\s*(?:cobra|cobrar|cobre|cobrando|valor|pre[cç]o)(?![\p{L}\d])/iu, ' ')
+    .replace(/\s+(?:por|pelo|pela|de|a|no valor de|valor de|valor|pre[cç]o|custa|custando|cobra|cobrar|cobrando|fica|sai)\s*$/i, ' ');
+  return { rest, cents: c, total: /(?<![a-z])(?:total|ao todo|tudo|todos|todas)(?![a-z])/.test(f), each: /(?<![a-z])cada(?![a-z])/.test(f) };
+}
+// Corta depois de cada preço: "pastilha 150 reais filtro 40 reais" são dois itens
+function splitPrices(part) {
+  const f = D.fold(part), src = srcOf(part, f), out = []; let last = 0, m; PRICE.lastIndex = 0;
+  while ((m = PRICE.exec(f))) { out.push(src.slice(last, m.index + m[0].length)); last = m.index + m[0].length; if (!m[0]) PRICE.lastIndex++; }
+  const tail = src.slice(last);
+  if (out.length && /^\s*(?:cada(?: um| uma)?|a unidade|unidade|no total|o total|total|ao todo|tudo)?[\s.,;]*$/.test(D.fold(tail))) out[out.length - 1] += tail; else out.push(tail);
+  return out.filter(s => s.trim());
+}
+const pieces = v => String(v).split(/[,;]|\.\s/).flatMap(splitPrices).filter(s => s.trim());
+// Verbos que abrem um item: o grupo diz como nomear o item fora do cadastro e se costuma ser serviço ou peça
+const ACTS = [['trocar|troca|troque|substituir|substitua', 'Troca de ', 'service'], ['instalar|instale', 'Instalação de ', 'service'], ['fazer|faca', '', 'service'],
+  ['colocar|coloca|coloque|botar|bote|vender|usar|preciso d[aeo]s?|precisa d[aeo]s?|precisando d[aeo]s?', '', 'product']];
+const ACT_RE = new RegExp(`^(?:(?:precisa|tem que|vai|vamos|pode|quero|quer)(?: de)?\\s+)?(${ACTS.map(a => a[0]).join('|')})(?![a-z])`);
+const KEYS = [['skip', 'ordem de servico|ordem servico'],
+  ['customer', 'para o cliente|pro cliente|para a cliente|pra cliente|do cliente|da cliente|cliente|(?:os|ordem de servico|pedido) (?:para o|para a|para|pra|pro)'],
+  ['phone', 'telefone|celular|whatsapp|zap'], ['plate', 'placa'],
   ['model', 'veiculo|carro|moto|modelo|caminhonete|caminhao'], ['year', 'ano'], ['color', 'cor'], ['km', 'quilometragem|quilometros|km'],
-  ['problem', 'problema|defeito|reclamacao|queixa|reclamando de'], ['product', 'pecas|peca|produtos|produto'], ['service', 'servicos|servico|mao de obra']];
-const tidy = s => { let v = String(s || ''), prev; do { prev = v; v = v.replace(/^[\s,:;.-]+|[\s,:;.-]+$/g, '').replace(/^(?:e|é|com|de|do|da|o|a|os|as|um|uma|tal|que|é a|é o)\s+/i, '').replace(/\s+(?:com|e|de|do|da|o|a|os|as|no|na|tal|um|uma|que|ele|ela)$/i, ''); } while (v !== prev); return v.trim(); };
-// Sem IA: separa o texto pelas palavras-chave ditas (a busca ignora acentos; o valor é copiado do texto original)
+  ['problem', 'problema|defeito|reclamacao|queixa|reclamando de'], ['product', 'pecas|peca|produtos|produto'], ['service', 'servicos|servico|mao de obra'],
+  ['act', ACTS.map(a => a[0]).join('|')]];
+const SHORT = new Set(['customer', 'phone', 'plate', 'model', 'year', 'color', 'km']);
+const tidy = s => { let v = String(s || ''), prev; do { prev = v; v = v.replace(/^[\s,:;.-]+|[\s,:;.-]+$/g, '').replace(/^(?:e|é|com|de|do|da|o|a|os|as|um|uma|tal|que|é a|é o|também|tambem|aí|ai|então|entao)\s+/i, '').replace(/\s+(?:com|e|de|do|da|o|a|os|as|no|na|tal|um|uma|que|ele|ela|precisa|preciso|tem que|vai|vamos|pode|quero|quer|também|tambem|aí|ai|então|entao|pro|pra|para)$/i, ''); } while (v !== prev); return v.trim(); };
+// "placa ABC1D23 gol 2015 barulho na roda" (sem vírgulas): separa a placa, o modelo com ano e o resto
+function splitPlate(v) {
+  const toks = String(v).trim().split(/\s+/); let acc = '';
+  for (let i = 0; i < toks.length && i < 9; i++) { acc += toks[i].replace(/[^A-Za-z0-9]/g, ''); const p = plateNorm(acc); if (p) return { plate: p, rest: toks.slice(i + 1).join(' ') }; if (acc.length >= 7) break; }
+  return null;
+}
+const NOT_MODEL = /^(?:esta|ta|estava|com|faz|fazendo|nao|ficou|fica|tem|deu|apresenta\w*|parou|quebrou|precisa|preciso|vai|veio|chegou|que|ele|e|esquentando|batendo|falhando|morrendo|puxando|vazando)(?![a-z])/;
+function mkItem(text, heardPre, kind, prefer, noun, P, guess) {
+  text = String(text).replace(/\s+/g, ' '); heardPre = String(heardPre || '').replace(/\s+/g, ' ');
+  let part = tidy(text), qty = 1;
+  const m = part.match(/^(\d+)\s*x?\s+(.+)$/i) || (() => { const w = part.split(' '), n = NUMS[D.fold(w[0])]; return n && w.length > 1 ? [null, String(n), w.slice(1).join(' ')] : null; })();
+  if (m) { qty = Number(m[1]); part = tidy(m[2]); }
+  part = tidy(part.replace(/^(?:litros?|unidades?)\s+de\s+/i, ''));
+  let cents = P ? P.cents : null; if (cents !== null && P.total && !P.each && qty > 1) cents = Math.round(cents / qty);
+  return { kind, prefer, noun: noun || '', description: part.slice(0, 200), heard: tidy((heardPre ? heardPre + ' ' : '') + text).replace(/\s+/g, ' ').slice(0, 200),
+    qty: qty > 0 && qty <= 10000 ? qty : 1, price_cents: cents, guess: !!guess };
+}
+// Sem IA: separa o texto pelas palavras-chave e pelos verbos ditos (a busca ignora acentos; o valor é copiado do texto original)
 function parseSpoken(text) {
   const T = ' ' + String(text).replace(/\s+/g, ' ').trim() + ' ', F = D.fold(T), hits = [];
   for (const [k, alt] of KEYS) for (const m of F.matchAll(new RegExp(`(?<![a-z0-9])(?:${alt})(?![a-z0-9])`, 'g'))) hits.push({ k, s: m.index, e: m.index + m[0].length });
   hits.sort((a, b) => a.s - b.s || b.e - a.e);
-  const clean = []; for (const h of hits) { if (clean.length && h.s < clean[clean.length - 1].e) continue; clean.push(h); }
-  const seg = {}; clean.forEach((h, i) => { const v = tidy(T.slice(h.e, i + 1 < clean.length ? clean[i + 1].s : T.length)); if (v && !seg[h.k]) seg[h.k] = v; });
-  const anyPlate = (T.toUpperCase().match(/\b[A-Z]{3}[\s-]?\d[A-Z0-9][\s-]?\d{2}\b/) || [])[0];
-  const plate = plateNorm(seg.plate && seg.plate.replace(/\s/g, '').slice(0, 10)) || plateNorm(anyPlate);
-  let model = seg.model || null, year = seg.year ? intIn((seg.year.match(/\d{4}/) || [])[0], 1900, 2100) : null;
-  if (model) { const y = model.match(/\b(19|20)\d{2}\b/); if (y && !year) year = Number(y[0]); if (y) model = tidy(model.replace(y[0], '')); }
-  let km = null; if (seg.km) { const m = D.fold(seg.km).match(/(\d[\d.]*)\s*(mil)?/); if (m) km = intIn(Number(m[1].replace(/\./g, '')) * (m[2] ? 1000 : 1), 0, 5e6); }
-  const items = [];
-  for (const [k, kind] of [['product', 'product'], ['service', 'service']]) {
-    if (!seg[k]) continue;
-    for (let part of seg[k].split(/,|;|\s+e\s+|\s+mais\s+/i)) {
-      part = tidy(part); if (!part) continue;
-      let qty = 1; const m = part.match(/^(\d+)\s+(.+)$/) || (() => { const w = part.split(' '), n = NUMS[D.fold(w[0])]; return n && w.length > 1 ? [null, String(n), w.slice(1).join(' ')] : null; })();
-      if (m) { qty = Number(m[1]); part = tidy(m[2]); }
-      if (part) items.push({ kind, description: part.slice(0, 200), qty: qty > 0 && qty <= 10000 ? qty : 1 });
+  // "para o cliente Cliente Novo": o segundo "cliente" já é parte do nome
+  const clean = []; for (const h of hits) { const L = clean[clean.length - 1]; if (L && (h.s < L.e || (h.k === 'customer' && L.k === 'customer' && /^\s*(?:(?:o|a|do|da) )?(?:cliente)?\s*$/.test(F.slice(L.e, h.s))))) continue; clean.push(h); }
+  const segs = [{ k: 'free', v: T.slice(0, clean.length ? clean[0].s : T.length) }];
+  clean.forEach((h, i) => segs.push({ k: h.k, kw: T.slice(h.s, h.e), v: T.slice(h.k === 'act' ? h.s : h.e, i + 1 < clean.length ? clean[i + 1].s : T.length) }));
+  const one = {}, items = [], prob = [];
+  const push = it => {
+    if (!it) return;
+    if (!sig(it.description)) { if (it.price_cents !== null) { const prev = [...items].reverse().find(x => x.price_cents === null && !x.guess); if (prev) prev.price_cents = it.price_cents; } return; }
+    items.push(it);
+  };
+  const addAct = piece => {
+    const P = takePrice(piece), rest = tidy(P.rest), m = D.fold(rest).match(ACT_RE);
+    if (!m) return push(mkItem(rest, '', null, 'service', '', P, false));
+    const g = ACTS.find(a => new RegExp(`^(?:${a[0]})$`).test(m[1])), verb = rest.slice(0, m[0].length), subs = rest.slice(m[0].length).split(/\s+e\s+|\s+mais\s+/i);
+    subs.forEach((s, j) => push(mkItem(s, j ? '' : verb, null, g[2], g[1], j === subs.length - 1 ? P : null, false)));
+  };
+  const freeText = v => { for (const p of pieces(v)) {
+    const P = takePrice(p), t = tidy(P.rest);
+    if (ACT_RE.test(D.fold(t))) addAct(p);
+    else if (P.cents !== null) push(mkItem(t, '', null, 'service', '', P, false));
+    else if (sig(t)) { prob.push(t.replace(/\s+/g, ' ')); push(mkItem(t, '', null, null, '', null, true)); }
+  } };
+  for (const sg of segs) {
+    if (SHORT.has(sg.k)) {
+      const [head, ...rest] = sg.v.split(/[,;]|\.\s/); let v = tidy(head);
+      if (sg.k === 'plate') { const sp = splitPlate(v); if (sp) { v = sp.plate; const my = sp.rest.match(/^\s*(.{2,40}?)\s+((?:19|20)\d{2})(?!\d)(.*)$/);
+        if (my && !NOT_MODEL.test(D.fold(tidy(my[1])))) { if (!one.model) one.model = tidy(my[1]); if (!one.year) one.year = my[2]; if (my[3].trim()) freeText(my[3]); } else if (sp.rest.trim()) freeText(sp.rest); } }
+      // "o carro está com barulho": é o relato, não o modelo
+      if (sg.k === 'model' && v && (NOT_MODEL.test(D.fold(v)) || v.split(' ').length > 5)) { freeText(sg.kw + ' ' + head); v = ''; }
+      if (sg.k === 'customer') { const c = v.replace(/^(?:(?:o|a) )?cliente\s+/i, ''); if (c.trim()) v = tidy(c); }
+      if (v && !one[sg.k]) one[sg.k] = v; if (rest.length) freeText(rest.join(', ')); continue;
     }
+    if (sg.k === 'product' || sg.k === 'service') { for (const p of pieces(sg.v)) { const P = takePrice(p); for (const [j, s, all] of tidy(P.rest).split(/\s+e\s+|\s+mais\s+/i).map((s, j, a) => [j, s, a])) push(mkItem(s, '', sg.k, sg.k, '', j === all.length - 1 ? P : null, false)); } continue; }
+    if (sg.k === 'act') { const [first, ...rest] = sg.v.split(/[,;]|\.\s/); for (const p of splitPrices(first)) (ACT_RE.test(D.fold(tidy(p))) ? addAct(p) : freeText(p)); if (rest.length) freeText(rest.join(', ')); continue; }
+    freeText(sg.v); // problema, abertura ("abre uma OS") e o que sobrou
   }
-  return { customer: cut(seg.customer, 120), phone: seg.phone ? cut(seg.phone.replace(/[^\d()+\s-]/g, '').trim(), 30) : null, plate, plate_heard: plate ? null : cut(seg.plate, 20), model: cut(model, 120), year,
-    color: cut(seg.color && seg.color.split(' ')[0], 40), km, problem: cut(seg.problem, 4000), items };
+  const anyPlate = (T.toUpperCase().match(/\b[A-Z]{3}[\s-]?\d[A-Z0-9][\s-]?\d{2}\b/) || [])[0];
+  const plate = plateNorm(one.plate && one.plate.replace(/\s/g, '').slice(0, 10)) || plateNorm(anyPlate);
+  let model = one.model || null, year = one.year ? intIn((one.year.match(/\d{4}/) || [])[0], 1900, 2100) : null;
+  if (model) { const y = model.match(/\b(19|20)\d{2}\b/); if (y && !year) year = Number(y[0]); if (y) model = tidy(model.replace(y[0], '')); }
+  let km = null; if (one.km) { const m = D.fold(one.km).match(/(\d[\d.]*)\s*(mil)?/); if (m) km = intIn(Number(m[1].replace(/\./g, '')) * (m[2] ? 1000 : 1), 0, 5e6); }
+  return { customer: cut(one.customer, 120), phone: one.phone ? cut(one.phone.replace(/[^\d()+\s-]/g, '').trim(), 30) : null, plate, plate_heard: plate ? null : cut(one.plate, 20), model: cut(model, 120), year,
+    color: cut(one.color && one.color.split(' ')[0], 40), km, problem: cut(prob.join(', '), 4000), items: items.slice(0, 30) };
 }
-// Liga o que foi dito ao cadastro: veículo pela placa (e seu dono), cliente pelo nome, serviços e peças pelo catálogo
+const likeAll = (col, ws) => ws.map(() => `bout_fold(${col}) LIKE ?`).join(' AND ');
+const cap = s => (s ? s.charAt(0).toUpperCase() + s.slice(1) : s);
+// Liga o que foi dito ao cadastro: veículo pela placa (e seu dono), cliente pelo nome, serviços e peças pelas palavras do nome
 function matchSpoken(ctx, f) {
   const cid = ctx.company.id, out = { vehicle: null, customer: null, candidates: [], items: [] };
   if (f.plate) { const v = D.get('SELECT v.id, v.plate, v.model, v.year, v.color, v.last_km, v.customer_id, c.name AS customer FROM ops_vehicles v JOIN customers c ON c.id=v.customer_id WHERE v.company_id=? AND v.plate=?', cid, f.plate); if (v) { out.vehicle = v; out.customer = { id: v.customer_id, name: v.customer }; } }
@@ -240,16 +364,26 @@ function matchSpoken(ctx, f) {
     const exact = rows.find(r => D.fold(r.name) === n); out.customer = exact || (rows.length === 1 ? rows[0] : null); out.candidates = rows;
   }
   const stock = ctx.modules.active.has('stock');
-  // "pastilhas de freio" também acha "Pastilha de freio"
-  const forms = d => { const a = D.fold(d), b = a.split(' ').map(w => (w.length > 3 ? w.replace(/s$/, '') : w)).join(' '); return a === b ? [a] : [a, b]; };
-  const first = (d, fn) => { for (const x of forms(d)) { const r = fn(x); if (r) return r; } return null; };
-  const svc0 = x => D.get('SELECT id, name, price_cents FROM ops_services WHERE company_id=? AND archived_at IS NULL AND bout_fold(name) LIKE ? ORDER BY length(name) LIMIT 1', cid, `%${x}%`), svc = d => first(d, svc0);
-  const prod0 = x => D.get('SELECT p.id, p.name, p.sku, p.price_cents, p.location, (SELECT COALESCE(sum(b.qty_m - b.reserved_m),0) FROM stk_balances b WHERE b.product_id=p.id) AS available_m FROM stk_products p WHERE p.company_id=? AND p.archived_at IS NULL AND (bout_fold(p.name) LIKE ? OR bout_fold(p.sku)=?) ORDER BY length(p.name) LIMIT 1', cid, `%${x}%`, x), prod = d => (stock ? first(d, prod0) : null);
+  // "pastilhas freio" acha "Pastilha de freio": todas as palavras precisam estar no nome
+  const svc = ws => (ws.length ? D.get(`SELECT id, name, price_cents FROM ops_services WHERE company_id=? AND archived_at IS NULL AND ${likeAll('name', ws)} ORDER BY length(name) LIMIT 1`, cid, ...ws.map(w => `%${w}%`)) : null);
+  const prod = ws => (stock && ws.length ? D.get(`SELECT p.id, p.name, p.sku, p.price_cents, p.location, (SELECT COALESCE(sum(b.qty_m - b.reserved_m),0) FROM stk_balances b WHERE b.product_id=p.id) AS available_m
+      FROM stk_products p WHERE p.company_id=? AND p.archived_at IS NULL AND ((${likeAll('p.name', ws)})${ws.length === 1 ? ' OR bout_fold(p.sku)=?' : ''}) ORDER BY length(p.name) LIMIT 1`,
+    cid, ...ws.map(w => `%${w}%`), ...(ws.length === 1 ? [ws[0]] : [])) : null);
   for (const it of f.items || []) {
-    const s = it.kind === 'service' ? svc(it.description) : null, p = !s ? prod(it.description) : null, s2 = !s && !p && it.kind === 'product' ? svc(it.description) : null, S = s || s2;
-    out.items.push(S ? { kind: 'service', service_id: S.id, description: S.name, heard: it.description, qty_m: Math.round(it.qty * 1000), price_cents: S.price_cents, found: true }
-      : p ? { kind: 'product', product_id: p.id, description: p.name, sku: p.sku, location: p.location, available_m: p.available_m, heard: it.description, qty_m: Math.round(it.qty * 1000), price_cents: p.price_cents || 0, found: true }
-      : { kind: it.kind, description: it.description, heard: it.description, qty_m: Math.round(it.qty * 1000), price_cents: null, found: false });
+    const w2 = wordsOf(it.description).filter(w => !VERBW.has(w) && !FILLW.has(w)), w1 = wordsOf((it.noun || '') + ' ' + it.description).filter(w => !FILLW.has(w));
+    if (!w2.length) continue;
+    let tries;
+    if (it.guess) { if (!w2.some(w => w.length >= 4)) continue; tries = [[svc, w1], [prod, w1]]; }
+    else if (it.kind === 'product') tries = [[prod, w1], [prod, w2], [svc, w1]];
+    else if (it.kind === 'service') tries = [[svc, w1], [svc, w2], [prod, w1]];
+    else if (it.prefer === 'product') tries = [[prod, w1], [prod, w2], [svc, w1], [svc, w2]];
+    else tries = [[svc, w1], [svc, w2], [prod, w2]];
+    let hit = null, type = null; for (const [fn, ws] of tries) { const r = fn(ws); if (r) { hit = r; type = fn === svc ? 'service' : 'product'; break; } }
+    if (!hit && it.guess) continue;
+    const said = it.price_cents !== null && it.price_cents !== undefined, qty_m = Math.round(it.qty * 1000), heard = it.heard || it.description;
+    out.items.push(type === 'service' ? { kind: 'service', service_id: hit.id, description: hit.name, heard, qty_m, price_cents: said ? it.price_cents : hit.price_cents, price_said: said, found: true }
+      : type === 'product' ? { kind: 'product', product_id: hit.id, description: hit.name, sku: hit.sku, location: hit.location, available_m: hit.available_m, heard, qty_m, price_cents: said ? it.price_cents : hit.price_cents || 0, price_said: said, found: true }
+      : { kind: it.kind || it.prefer || 'service', description: cap((it.noun || '') + it.description).slice(0, 200), heard, qty_m, price_cents: said ? it.price_cents : null, price_said: said, found: false });
   }
   return out;
 }
@@ -262,7 +396,7 @@ function register(on) {
       team: D.all("SELECT u.id, u.name FROM memberships m JOIN users u ON u.id=m.user_id WHERE m.company_id=? AND m.status='active' ORDER BY u.name COLLATE NOCASE", cid),
       units: D.all('SELECT id, name FROM units WHERE company_id=? AND archived_at IS NULL ORDER BY is_primary DESC, name', cid),
       accounts: ctx.modules.active.has('finance') && can(ctx, 'operations.close') ? D.all('SELECT id, name FROM fin_accounts WHERE company_id=? AND archived_at IS NULL ORDER BY name', cid) : [],
-      methods: METHODS, ai: require('./ai').configured(), services: D.get('SELECT count(*) n FROM ops_services WHERE company_id=? AND archived_at IS NULL', cid).n,
+      methods: METHODS, me: ctx.user.id, team_manage: can(ctx, 'team.manage'), ai: require('./ai').configured(), services: D.get('SELECT count(*) n FROM ops_services WHERE company_id=? AND archived_at IS NULL', cid).n,
       can: { manage: can(ctx, 'operations.manage'), close: can(ctx, 'operations.close'), stock: ctx.modules.active.has('stock'), finance: ctx.modules.active.has('finance') && can(ctx, 'operations.close') } };
   });
   on('GET', '/operations/orders', (ctx, req) => {
@@ -274,6 +408,11 @@ function register(on) {
     need(ctx, 'operations.close');
     const q = qs(req), to = V.date(q.get('to'), 'Até') || today(), from = V.date(q.get('from'), 'De') || to.slice(0, 8) + '01';
     return report(ctx, from <= to ? from : to, from <= to ? to : from);
+  });
+  on('GET', '/operations/sales', (ctx, req) => {
+    need(ctx, 'operations.view');
+    const q = qs(req), to = V.date(q.get('to'), 'Até') || today(), from = V.date(q.get('from'), 'De') || to.slice(0, 8) + '01';
+    return sales(ctx, from <= to ? from : to, from <= to ? to : from, !can(ctx, 'operations.close'));
   });
   on('GET', '/operations/orders/:id', (ctx, req, P) => { need(ctx, 'operations.view'); return detail(ctx, getOrder(ctx, P.id)); });
 
@@ -568,18 +707,21 @@ function register(on) {
   // código equivalente da autopeças), com saldo e prateleira. Custo só para quem vê o estoque.
   on('GET', '/operations/catalog', (ctx, req) => {
     need(ctx, 'operations.view');
-    const cid = ctx.company.id, raw = (qs(req).get('q') || '').trim().slice(0, 80), f = D.fold(raw);
+    const cid = ctx.company.id, Q = qs(req), raw = (Q.get('q') || '').trim().slice(0, 80), f = D.fold(raw), kind = Q.get('kind');
     if (f.length < 2) return { services: [], products: [] };
-    const services = D.all('SELECT id, name, price_cents, cost_cents, minutes FROM ops_services WHERE company_id=? AND archived_at IS NULL AND bout_fold(name) LIKE ? ORDER BY bout_fold(name) LIKE ? DESC, name COLLATE NOCASE LIMIT 12', cid, `%${f}%`, f + '%');
+    // "pastilha freio" também acha "Pastilha de freio" (todas as palavras no nome)
+    const ws = wordsOf(raw), multi = ws.length > 1;
+    const services = kind === 'product' ? [] : D.all(`SELECT id, name, price_cents, cost_cents, minutes FROM ops_services WHERE company_id=? AND archived_at IS NULL AND (bout_fold(name) LIKE ?${multi ? ` OR (${likeAll('name', ws)})` : ''}) ORDER BY bout_fold(name) LIKE ? DESC, name COLLATE NOCASE LIMIT 12`,
+      cid, `%${f}%`, ...(multi ? ws.map(w => `%${w}%`) : []), f + '%');
     let products = [];
-    if (ctx.modules.active.has('stock')) {
+    if (kind !== 'service' && ctx.modules.active.has('stock')) {
       const code = raw.toUpperCase().replace(/[^A-Z0-9]/g, ''), seeCost = can(ctx, 'stock.view');
       products = D.all(`SELECT p.id, p.name, p.sku, p.unit, p.price_cents, p.avg_cost_cents, p.location, p.manufacturer,
           (SELECT COALESCE(sum(b.qty_m - b.reserved_m),0) FROM stk_balances b WHERE b.product_id=p.id) AS available_m,
           (SELECT r.code FROM ap_cross_refs r WHERE r.product_id=p.id AND r.archived_at IS NULL AND length(?) >= 3 AND r.code_norm LIKE ? LIMIT 1) AS ref_hit
         FROM stk_products p WHERE p.company_id=? AND p.archived_at IS NULL AND (bout_fold(p.name) LIKE ? OR bout_fold(p.sku) LIKE ? OR p.barcode=?
-          OR (length(?) >= 3 AND EXISTS (SELECT 1 FROM ap_cross_refs r WHERE r.product_id=p.id AND r.archived_at IS NULL AND r.code_norm LIKE ?)))
-        ORDER BY bout_fold(p.name) LIKE ? DESC, p.name COLLATE NOCASE LIMIT 15`, code, code + '%', cid, `%${f}%`, f + '%', raw, code, code + '%', f + '%')
+          OR (length(?) >= 3 AND EXISTS (SELECT 1 FROM ap_cross_refs r WHERE r.product_id=p.id AND r.archived_at IS NULL AND r.code_norm LIKE ?))${multi ? ` OR (${likeAll('p.name', ws)})` : ''})
+        ORDER BY bout_fold(p.name) LIKE ? DESC, p.name COLLATE NOCASE LIMIT 15`, code, code + '%', cid, `%${f}%`, f + '%', raw, code, code + '%', ...(multi ? ws.map(w => `%${w}%`) : []), f + '%')
         .map(p => (seeCost ? p : { ...p, avg_cost_cents: undefined }));
     }
     return { services, products };
@@ -658,9 +800,11 @@ function register(on) {
     const b = await readJson(req), text = V.str(b.text, { name: 'Pedido falado', required: true, max: 2000 }), cid = ctx.company.id, AI = require('./ai');
     let fields = null, source = 'rules', note = null, credits = null;
     if (AI.configured() && AI.credits(cid).left > 0) {
+      const names = D.all('SELECT name FROM ops_services WHERE company_id=? AND archived_at IS NULL ORDER BY name COLLATE NOCASE LIMIT 120', cid).map(r => r.name.replace(/[;\n]/g, ' '));
       try {
-        const res = await AI.anthropic({ max_tokens: 700, tools: [VOICE_TOOL], tool_choice: { type: 'tool', name: VOICE_TOOL.name },
-          system: 'Você organiza pedidos ditados por mecânicos e técnicos brasileiros numa ordem de serviço. Copie só o que foi dito: não invente cliente, placa, peça, serviço nem preço; deixe vazio o que não foi dito. Serviços são mão de obra (ex.: troca de óleo, alinhamento, revisão); peças são produtos (ex.: filtro de óleo, pastilha de freio). Placa só com letras e números.',
+        const res = await AI.anthropic({ max_tokens: 900, tools: [VOICE_TOOL], tool_choice: { type: 'tool', name: VOICE_TOOL.name },
+          system: 'Você organiza pedidos ditados por mecânicos e técnicos brasileiros numa ordem de serviço. Interprete a fala como um atendente experiente: tudo o que foi pedido para trocar, colocar, fazer, vender ou cobrar vira item do pedido, mesmo sem as palavras "peça" ou "serviço" (ex.: "troca de vela 120 reais, precisa da vela NGK do Gol" = serviço Troca de vela a R$ 120 e peça Vela NGK). Preço e quantidade ditos vão no item a que se referem. Não invente cliente, placa, item nem preço que não foi dito; deixe vazio o que não foi dito. Problema é só a reclamação do cliente. Placa só com letras e números.'
+            + (names.length ? ' Serviços cadastrados: ' + names.join('; ') + '.' : ''),
           messages: [{ role: 'user', content: text }] });
         const i = AI.toolInput(res);
         if (i) { fields = fromAi(i); AI.spendCredit(ctx, 'os_voice', res); source = 'ai'; credits = AI.credits(cid); }
