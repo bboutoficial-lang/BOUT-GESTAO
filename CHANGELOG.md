@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.75.4] · 04/12/2026 · Configurações e Central de ajuda no perfil
+### Alterado
+- **Configurações** e **Central de ajuda** saíram do menu lateral e ficam no menu do perfil (avatar no topo, no computador e no celular), junto de Senha e segurança, Aparência e identidade e Sair.
+
 ## [0.75.3] · 04/12/2026 · Equipe no onboarding
 ### Corrigido
 - **Onboarding › Você trabalha**: tocar em "Só eu" ou "Com equipe" redesenhava a página, que voltava ao topo, e o número de colaboradores escolhido se perdia. Agora a troca acontece no lugar, o campo aparece ou some sem pular a tela e o número escolhido volta ao voltar para "Com equipe".

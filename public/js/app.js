@@ -166,7 +166,7 @@ export function renderShell() {
         <div class="sb-sec">Menu</div>${nav.map(r => item(r)).join('') || '<p class="hint" style="padding:0 10px">Nenhum módulo liberado para você.</p>'}
       </nav>
       <div class="sb-foot">
-        ${['modulos', 'universo', 'configuracoes', 'ajuda', 'marca', 'minha-agenda', 'parceiros-pro', 'live-bout', 'admin'].map(routeBy).filter(routeOk).map(r => item(r, { fav: false })).join('')}
+        ${['modulos', 'universo', 'marca', 'minha-agenda', 'parceiros-pro', 'live-bout', 'admin'].map(routeBy).filter(routeOk).map(r => item(r, { fav: false })).join('')}
         ${S.boot.whiteLabel && S.boot.whiteLabel.hide_bout ? '' : `<div class="pw">${BOUT_MARK}<span>Powered by BOUT</span></div>`}
       </div>
     </aside>
@@ -380,6 +380,7 @@ function newCompanyDialog() {
 function openMe(anchor) {
   const u = S.boot.user;
   popover(anchor, `<div class="pop-item" style="pointer-events:none"><span class="avatar">${esc(initials(u.name))}</span><span class="grow"><b>${esc(u.name)}</b><small>${esc(u.email)}</small></span></div><div class="pop-sep"></div>
+    <a class="pop-item" href="#/configuracoes">${icon('settings')}Configurações</a>
     <a class="pop-item" href="#/configuracoes/seguranca">${icon('shield')}Senha e segurança</a>
     ${can('settings.appearance') ? `<a class="pop-item" href="#/configuracoes/aparencia">${icon('palette')}Aparência e identidade</a>` : ''}
     <a class="pop-item" href="#/ajuda">${icon('help-circle')}Central de ajuda</a><div class="pop-sep"></div>
