@@ -375,7 +375,8 @@ const PROFILE_Q = {
 };
 
 // Monte seu app: partes de cada módulo que a empresa pode ligar e desligar (as abas da página do módulo).
-// [chave, nome, ícone, perfil?]. Com perfil, a parte só existe para empresas daquela profissão (ex.: Balcão de autopeças).
+// [chave, nome, ícone, perfil?]. Com perfil, a parte só existe para empresas daquela profissão (ex.: Balcão de autopeças);
+// "!perfil" = para todas menos aquela (ex.: o nome da aba muda no veterinário). Abas de configuração não são partes.
 // Pelo menos uma parte fica ligada. Esconder uma parte não apaga dados. "Configurar" não é parte: fica sempre.
 const MODULE_SECTIONS = {
   finance: [['resumo', 'Resumo', 'pie-chart'], ['caixas', 'Caixas e bancos', 'wallet'], ['pagar', 'Contas a pagar', 'arrow-up-right'], ['receber', 'Contas a receber', 'arrow-down-right'],
@@ -384,6 +385,25 @@ const MODULE_SECTIONS = {
   stock: [['hoje', 'Hoje', 'calendar', 'autopecas'], ['balcao', 'Balcão', 'handshake', 'autopecas'], ['aplicacoes', 'Aplicações', 'search', 'autopecas'], ['grade', 'Grade de produtos', 'layers', 'vestuario'],
     ['produtos', 'Produtos', 'package'], ['movimentos', 'Movimentações', 'history'], ['compras', 'Compras', 'shopping-bag'], ['inventario', 'Inventário', 'check-square'], ['relatorios', 'Relatórios', 'bar-chart'], ['cadastros', 'Fornecedores e categorias', 'layers']],
   crm: [['funil', 'Funil', 'kanban'], ['lista', 'Lista', 'file-text'], ['followups', 'Follow-ups', 'clock'], ['relatorios', 'Relatórios', 'bar-chart']],
+  inbox: [['conversas', 'Conversas', 'inbox'], ['ia', 'Funcionário IA', 'sparkles'], ['indicadores', 'Indicadores', 'bar-chart']],
+  barber: [['fila', 'Fila de hoje', 'scissors'], ['comandas', 'Comandas', 'file-text'], ['clube', 'Clube', 'star'], ['retorno', 'Clientes sumidos', 'history'], ['comissoes', 'Comissões', 'dollar-sign'], ['indicadores', 'Indicadores', 'bar-chart'], ['barbeiros', 'Barbeiros', 'id-card']],
+  documents: [['documentos', 'Documentos', 'file-text'], ['arquivos', 'Arquivo', 'folder'], ['modelos', 'Modelos', 'copy']],
+  aesthetics: [['hoje', 'Hoje', 'layout-dashboard'], ['avaliacoes', 'Avaliações', 'file-text'], ['pacotes', 'Pacotes', 'package'], ['salas', 'Agenda de salas', 'calendar'], ['importacao', 'Importação', 'upload'], ['indicadores', 'Indicadores', 'bar-chart']],
+  marketing: [['calendario', 'Calendário', 'calendar'], ['ideias', 'Ideias com IA', 'sparkles'], ['campanhas', 'Campanhas', 'megaphone'], ['planejamento', 'Planejamento', 'target'], ['instagram', 'Instagram', 'instagram'], ['relatorios', 'Relatórios', 'bar-chart']],
+  operations: [['hoje', 'Hoje', 'calendar', 'oficina'], ['entrada', 'Entrada de veículo', 'plus', 'oficina'], ['ordens', 'Ordens de serviço', 'wrench'], ['relatorio', 'Relatório', 'bar-chart']],
+  pdv: [['hoje', 'Hoje', 'calendar', 'vestuario'], ['vender', 'Vender', 'scan-barcode'], ['grade', 'Grade de produtos', 'layers', 'vestuario'], ['trocas', 'Trocas', 'rotate-ccw', 'vestuario'], ['vendas', 'Vendas', 'file-text'], ['caixas', 'Caixas', 'wallet'], ['relatorios', 'Relatórios', 'bar-chart']],
+  fitness: [['hoje', 'Hoje', 'layout-dashboard'], ['alunos', 'Alunos', 'users'], ['execucoes', 'Execuções', 'activity'], ['indicadores', 'Indicadores', 'bar-chart']],
+  people: [['equipe', 'Colaboradores', 'users'], ['organograma', 'Organograma', 'layers'], ['metas', 'Metas', 'target'], ['comissoes', 'Comissões e repasses', 'dollar-sign'], ['cargos', 'Cargos', 'id-card']],
+  projects: [['projetos', 'Projetos', 'folder-kanban'], ['calendario', 'Calendário', 'calendar']],
+  restaurant: [['salao', 'Salão', 'grid'], ['cozinha', 'Cozinha', 'clock'], ['cardapio', 'Cardápio e mesas', 'utensils'], ['caixa', 'Fechamentos', 'dollar-sign']],
+  pet: [['hoje', 'Hoje', 'sun', 'veterinaria'], ['hoje', 'Atendimentos', 'calendar', '!veterinaria'], ['atend', 'Atendimentos', 'calendar', 'veterinaria'], ['pets', 'Tutores e pets', 'paw-print', 'veterinaria'], ['pets', 'Pets', 'paw-print', '!veterinaria'],
+    ['prontuario', 'Prontuário animal', 'file-text', 'veterinaria'], ['lembretes', 'Vacinas e lembretes', 'bell'], ['servicos', 'Serviços', 'sliders'], ['online', 'Agendamento online', 'globe']],
+  health: [['hoje', 'Hoje', 'sun'], ['odonto', 'Odontograma', 'grid', 'odontologia'], ['planos', 'Planos de tratamento', 'file-text', 'odontologia'], ['recepcao', 'Recepção', 'users', 'clinica'], ['atendimentos', 'Atendimentos', 'activity', 'clinica'],
+    ['avaliacoes', 'Avaliações', 'activity', 'nutricao'], ['planos-alim', 'Planos alimentares', 'file-text', 'nutricao'], ['registrar', 'Consultas', 'check-square', 'nutricao'], ['registrar', 'A registrar', 'check-square', '!nutricao'],
+    ['pacientes', 'Pacientes', 'users'], ['retornos', 'Retornos', 'rotate-ccw'], ['honorarios', 'Honorários', 'dollar-sign'], ['repasses', 'Repasses', 'dollar-sign'], ['indicadores', 'Indicadores', 'bar-chart'], ['profissionais', 'Profissionais', 'id-card'], ['anamnese', 'Anamnese', 'file-text']],
+  commerce: [['pedidos', 'Pedidos', 'shopping-bag'], ['anuncios', 'Anúncios', 'layers'], ['preco', 'Precificação', 'calculator'], ['relatorios', 'Relatórios', 'bar-chart']],
+  website: [['conteudo', 'Conteúdo', 'file-text'], ['contatos', 'Contatos recebidos', 'inbox']],
+  automations: [['regras', 'Automações', 'workflow'], ['hist', 'Histórico', 'history']],
 };
 
 module.exports = { MODULES, PERMISSIONS, PLANS, planModules, ROLE_TEMPLATES, SEGMENTS, PROFILES, GOALS, AREAS, SEGMENT_HINTS, PROFILE_Q, MODULE_SECTIONS };

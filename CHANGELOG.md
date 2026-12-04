@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.80.0] · 04/12/2026 · Partes e modo foco em todas as áreas
+### Adicionado
+- **Modo foco em todas as áreas com abas do menu:** Atendimento, Barbearia, Clínica, Documentos, Estética, Marketing, Meu Dia, Ordens de serviço, PDV, Personal, Pessoas, Pet, Projetos, Restaurante, Vendas online e Página da empresa, além de Financeiro, Agenda, Estoque e CRM. O botão "Focar em …" aparece no topo da área, e a lateral mostra exatamente as abas que a pessoa vê.
+- **Monte seu app:** todas essas áreas deixam ligar só as partes que você usa (Configurar e Integrações ficam sempre). Ao desligar a parte aberta, a área abre na primeira parte ligada.
+- O nome das partes segue a profissão (ex.: no Pet, "Atendimentos" para petshop e "Hoje" para veterinário; partes de oficina, dentista, nutricionista e loja de roupas só aparecem para essas profissões).
+### Técnico
+- O modo foco e as partes passaram a ler as abas que cada página mostra; um teste confere que toda parte do catálogo existe na página da área.
+
 ## [0.79.0] · 04/12/2026 · Partes e modo foco também em Agenda, Estoque e CRM
 ### Adicionado
 - **Monte seu app:** Agenda (Agenda, Lista de espera), Estoque (Produtos, Movimentações, Compras, Inventário, Relatórios, Fornecedores e categorias) e CRM (Funil, Lista, Follow-ups, Relatórios) também deixam ligar só as partes que você usa. "Configurar" fica sempre para quem pode configurar.

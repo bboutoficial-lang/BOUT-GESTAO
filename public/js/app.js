@@ -222,7 +222,11 @@ export function renderShell() {
     if (e.target.closest('#focusOff')) { e.preventDefault(); setFocus(''); return; }
     // parte da área no modo foco: troca a aba sem recarregar a página
     const sub = e.target.closest('[data-sub]');
-    if (sub && parseHash().path === sub.dataset.area) { e.preventDefault(); window.dispatchEvent(new CustomEvent('bout:area-tab', { detail: sub.dataset.sub })); return; }
+    if (sub && parseHash().path === sub.dataset.area) {
+      // aba-botão: aperta a aba da página (sem recarregar); aba-link ou página ainda abrindo: segue o link
+      const bar = areaBar(), t = bar && [...bar.children].find(b => b.dataset.tab === sub.dataset.sub);
+      if (t) { e.preventDefault(); t.click(); return; }
+    }
     const f = e.target.closest('[data-fav]');
     if (f) { e.preventDefault(); e.stopPropagation(); const np = navPrefs(); const k = f.dataset.fav; np.favorites = np.favorites.includes(k) ? np.favorites.filter(x => x !== k) : [...np.favorites, k]; saveNav(np).then(() => { renderShell(); markActive(); }); return; }
     const m = e.target.closest('[data-mv]');
@@ -248,20 +252,23 @@ function menuNavHtml() {
 /* ---------- modo foco ---------- */
 // Dentro de uma área (Financeiro), o menu desliza para o lado e as partes da área (Contas a pagar, DRE...) entram na
 // lateral, com "Voltar ao menu". Fica ligado (neste aparelho) até a pessoa voltar ao menu; vale só enquanto está na área.
-const FOCUS_AREAS = { financeiro: 'finance', agenda: 'schedule', estoque: 'stock', crm: 'crm' };
-let focusShown = '';
+// Vale para toda área do menu que tem abas (Financeiro, Agenda, Clínica, Barbearia, PDV...): a lateral mostra as abas
+// que a página mostrou; antes de ela abrir, as do catálogo (Monte seu app).
+let focusShown = '', areaSig = '';
+const areaModule = path => (routeBy(path) || {}).module;
 const focusKey = () => { try { return localStorage.getItem('bout.focus') || ''; } catch (_) { return ''; } };
-const catalogParts = path => { const m = FOCUS_AREAS[path], hid = ((S.boot.hiddenSections || {})[m]) || []; return ((S.boot.sections || {})[m] || []).filter(s => !hid.includes(s[0])).map(([k, t, ic]) => [k, t, icon(ic)]); };
-const focusParts = path => {
-  const page = $('#page');
-  if (page && page.dataset.area === path) { const L = $$('.fin-tabs [data-tab]', page); if (L.length) return L.map(b => [b.dataset.tab, b.textContent.trim(), (b.querySelector('svg') || {}).outerHTML || '']); }
-  return catalogParts(path);
-};
-function focusWanted() { const { path } = parseHash(); const r = routeBy(path); return FOCUS_AREAS[path] && focusKey() === path && r && routeOk(r) && focusParts(path).length > 1 ? path : ''; }
+const hiddenOf = m => ((S.boot.hiddenSections || {})[m]) || [];
+const catalogParts = path => { const m = areaModule(path), hid = hiddenOf(m); return ((S.boot.sections || {})[m] || []).filter(s => !hid.includes(s[0])).map(([k, t, ic]) => [k, t, icon(ic)]); };
+const areaBar = () => $('#page .fin-tabs');
+// abas visíveis da página: [chave, nome, ícone, link (só nas abas que são links)]
+const domParts = () => { const bar = areaBar(); if (!bar || bar.hidden) return []; return [...bar.children].filter(b => (b.matches('[data-tab]') || b.matches('a[href]')) && !b.hidden).map(b => [b.dataset.tab || b.getAttribute('href'), b.textContent.trim(), (b.querySelector('svg') || {}).outerHTML || '', b.dataset.tab ? null : b.getAttribute('href')]); };
+const focusParts = path => { const page = $('#page'); if (page && page.dataset.area === path) { const L = domParts(); if (L.length) return L; } return catalogParts(path); };
+const areaOk = path => { const r = routeBy(path); return !!(r && r.module && MAIN_NAV.includes(path) && routeOk(r)); };
+function focusWanted() { const { path } = parseHash(); return areaOk(path) && focusKey() === path && focusParts(path).length > 1 ? path : ''; }
 function focusHtml(path) {
   const r = routeBy(path);
   return `<button class="nav-item sb-back" type="button" id="focusOff" title="Voltar ao menu">${icon('chevron-left')}<span class="nl">Voltar ao menu</span></button>
-    <div class="sb-sec">${esc(label(r))}</div>${focusParts(path).map(([k, t, svg]) => `<a class="nav-item" href="#/${path}?aba=${k}" data-sub="${k}" data-area="${path}" title="${esc(t)}">${svg}<span class="nl">${esc(t)}</span></a>`).join('')}`;
+    <div class="sb-sec">${esc(label(r))}</div>${focusParts(path).map(([k, t, svg, href]) => `<a class="nav-item" href="${esc(href || `#/${path}?aba=${k}`)}" data-sub="${esc(k)}" data-area="${path}" title="${esc(t)}">${svg}<span class="nl">${esc(t)}</span></a>`).join('')}`;
 }
 function syncFocus(anim, rebuild) {
   const nav = $('.sb-nav'), shell = $('#shell'); if (!nav || !shell) return;
@@ -278,11 +285,51 @@ function setFocus(path) { try { if (path) localStorage.setItem('bout.focus', pat
 // parte aberta agora (aba da página) fica marcada na lateral
 function markSub() {
   const { path, query } = parseHash();
-  const on = $('#page .fin-tabs [data-tab].on'), cur = (on && on.dataset.tab) || query.get('aba');
+  const bar = areaBar(), on = bar && [...bar.children].find(b => b.classList.contains('on'));
+  const cur = on ? (on.dataset.tab || on.getAttribute('href')) : query.get('aba');
   $$('.sb-nav [data-sub]').forEach(a => { const y = a.dataset.area === path && a.dataset.sub === cur; a.classList.toggle('on', y); if (y) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
 }
 window.addEventListener('bout:subnav', markSub);
-const focus = { on: p => focusWanted() === p, can: p => !!FOCUS_AREAS[p] && catalogParts(p).length > 1, set: setFocus };
+const focus = { on: p => focusWanted() === p, can: p => areaOk(p) && (catalogParts(p).length > 1 || domParts().length > 1), set: setFocus };
+const focusLabel = (y, r) => y ? 'Sair do foco' : 'Focar em ' + label(r);
+// Observa a página aberta: esconde as partes desligadas no Monte seu app, põe o botão de foco e mantém a lateral igual às abas
+let areaObs = null, areaRaf = 0;
+function areaTick() {
+  areaRaf = 0;
+  const { path } = parseHash(), page = $('#page'); if (!page || page.dataset.area !== path || !areaOk(path)) return;
+  const bar = areaBar();
+  if (bar) {
+    const hid = hiddenOf(areaModule(path)), tabs = [...bar.children].filter(b => b.matches('[data-tab]'));
+    if (hid.length && tabs.some(b => !hid.includes(b.dataset.tab))) {
+      tabs.forEach(b => { const h = hid.includes(b.dataset.tab); if (b.hidden !== h) b.hidden = h; });
+      const on = tabs.find(b => b.classList.contains('on'));
+      if (on && on.hidden && !bar.dataset.moved) { bar.dataset.moved = '1'; const first = tabs.find(b => !b.hidden); first && first.click(); }
+    }
+  }
+  // botão de foco (as páginas que já têm o próprio botão ficam como estão)
+  const parts = domParts();
+  if (parts.length > 1 && !page.querySelector('[data-focus-btn], #fcs, [data-focus-gen]')) {
+    const ph = page.querySelector('.ph');
+    if (ph) {
+      let act = ph.querySelector(':scope > .actions'); if (!act) { act = document.createElement('div'); act.className = 'actions'; ph.append(act); }
+      const y = focus.on(path), b = document.createElement('button');
+      b.type = 'button'; b.className = 'btn ghost'; b.dataset.focusGen = '1'; b.setAttribute('aria-pressed', y); b.innerHTML = `${icon('target')}<span>${esc(focusLabel(y, routeBy(path)))}</span>`;
+      b.onclick = () => setFocus(focus.on(path) ? '' : path);
+      act.prepend(b);
+    }
+  }
+  const sig = path + parts.map(p => p[0] + p[1]).join('|');
+  if (focusShown === path && sig !== areaSig) { areaSig = sig; syncFocus(false, true); } else { areaSig = sig; markSub(); }
+}
+function watchArea() {
+  if (areaObs) areaObs.disconnect();
+  areaSig = '';
+  const page = $('#page'); if (!page) return;
+  areaObs = new MutationObserver(() => { if (!areaRaf) areaRaf = requestAnimationFrame(areaTick); });
+  areaObs.observe(page, { childList: true, subtree: true, attributes: true, attributeFilter: ['class'] });
+  areaTick();
+}
+window.addEventListener('bout:focus', () => { const { path } = parseHash(); $$('#page [data-focus-gen]').forEach(b => { const y = focus.on(path); b.setAttribute('aria-pressed', y); b.lastElementChild.textContent = focusLabel(y, routeBy(path)); }); });
 // Para as páginas com abas (Agenda, Estoque, CRM): abas que a empresa deixou ligadas, o botão de foco e a troca de aba pela lateral
 const area = {
   visible: (m, tabs) => { const hid = ((S.boot.hiddenSections || {})[m]) || []; const v = tabs.filter(t => !hid.includes(t[0])); return v.length ? v : tabs; },
@@ -348,7 +395,7 @@ export async function route() {
       ? `<div class="page"><nav class="seg" style="margin-bottom:18px" aria-label="${esc(label(hubR))}">${hubR.tabs.map(routeBy).filter(routeOk).map(t => `<a href="#/${t.path}" class="${t.path === r.path ? 'on' : ''}"${t.path === r.path ? ' aria-current="page"' : ''}>${icon(t.icon)}${esc(label(t))}</a>`).join('')}</nav><div></div></div>`
       : '<div class="page"></div>';
     cleanup = await mod.default({ root: hubR ? page.firstElementChild.lastElementChild : page.firstElementChild, rest, query, app: API, route: r });
-    if (seq === renderSeq) { page.dataset.area = r.path; syncFocus(false, true); }   // modo foco: lateral com as abas que a página mostrou
+    if (seq === renderSeq) { page.dataset.area = r.path; syncFocus(false, true); watchArea(); }   // modo foco e partes: lê as abas que a página mostrou
     areaReports(r.path, seq);
     if (seq === renderSeq && document.activeElement === document.body) page.focus({ preventScroll: true });
   } catch (e) {

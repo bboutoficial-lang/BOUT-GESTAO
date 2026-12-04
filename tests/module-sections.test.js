@@ -52,6 +52,29 @@ test('Agenda, Estoque e CRM têm partes; as de uma profissão só aparecem para 
   assert.deepEqual((await own.get('/bootstrap')).data.hiddenSections.crm, ['relatorios']);
 });
 
+test('todas as áreas com abas têm partes, e o nome segue a profissão', async () => {
+  const mods = (await own.get('/modules')).data, secs = k => mods.find(m => m.key === k).sections;
+  for (const k of ['inbox', 'barber', 'documents', 'aesthetics', 'marketing', 'operations', 'pdv', 'fitness', 'people', 'projects', 'restaurant', 'health', 'pet', 'commerce', 'website', 'automations'])
+    assert.ok(secs(k).length >= 2, k + ' tem partes');
+  const pet = secs('pet');   // autopeças não é veterinário: "hoje" aparece uma vez, com o nome Atendimentos
+  assert.deepEqual(pet.filter(s => s.key === 'hoje').map(s => s.name), ['Atendimentos']);
+  assert.ok(!pet.some(s => s.key === 'prontuario'));
+  assert.ok(!secs('health').some(s => s.key === 'odonto') && secs('health').find(s => s.key === 'registrar').name === 'A registrar');
+  assert.ok(!secs('operations').some(s => s.key === 'entrada'), 'Entrada de veículo é só da oficina');
+});
+
+test('cada parte do catálogo existe na página da área', () => {
+  const fs = require('node:fs'), path = require('node:path');
+  const { MODULE_SECTIONS } = require('../server/catalog');
+  const PAGE = { finance: 'financeiro', schedule: 'agenda', stock: 'estoque', crm: 'crm', inbox: 'atendimento', barber: 'barbearia', documents: 'documentos', aesthetics: 'estetica', marketing: 'marketing', operations: 'os',
+    pdv: 'pdv', fitness: 'personal', people: 'pessoas', projects: 'projetos', restaurant: 'restaurante', health: 'saude', pet: 'pet', commerce: 'vendas-online', website: 'website', automations: 'automacoes' };
+  for (const [m, L] of Object.entries(MODULE_SECTIONS)) {
+    assert.ok(PAGE[m], 'página de ' + m);
+    const src = fs.readFileSync(path.join(__dirname, '..', 'public', 'js', 'pages', PAGE[m] + '.js'), 'utf8');
+    for (const [k] of L) assert.ok(src.includes(`'${k}'`) || src.includes(`"${k}"`), `${m}: aba ${k} não existe em ${PAGE[m]}.js`);
+  }
+});
+
 test('validação, permissão e isolamento', async () => {
   assert.equal((await own.put('/modules/finance/sections/nada', { enabled: false })).status, 404);
   assert.equal((await own.put('/modules/crm/sections/resumo', { enabled: false })).status, 404, 'módulo sem partes');

@@ -49,7 +49,8 @@ function overdueNotifications(ctx) {
 function sectionsFor(cid) {
   const keys = new Set(), cp = D.get('SELECT profile_key FROM company_profiles WHERE company_id=?', cid); if (cp) keys.add(cp.profile_key);
   const ans = D.get('SELECT answers_json FROM onboarding_answers WHERE company_id=?', cid); try { const s2 = ans && JSON.parse(ans.answers_json).segment2; if (s2) keys.add(s2); } catch (_) {}
-  return Object.fromEntries(Object.entries(C.MODULE_SECTIONS).map(([m, L]) => [m, L.filter(s => !s[3] || keys.has(s[3])).map(s => s.slice(0, 3))]));
+  const ok = c => !c || (c[0] === '!' ? !keys.has(c.slice(1)) : keys.has(c));
+  return Object.fromEntries(Object.entries(C.MODULE_SECTIONS).map(([m, L]) => [m, L.filter(s => ok(s[3])).map(s => s.slice(0, 3))]));
 }
 // Partes de módulo escondidas pela empresa (Monte seu app): { finance: ['dre', ...] }
 function hiddenSections(cid) {
