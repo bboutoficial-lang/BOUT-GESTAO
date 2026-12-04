@@ -374,4 +374,11 @@ const PROFILE_Q = {
     ['equipe', 'Equipe desorganizada', ['gerir_equipe']], ['manual', 'Muito trabalho manual e repetido', ['automatizar']]],
 };
 
-module.exports = { MODULES, PERMISSIONS, PLANS, planModules, ROLE_TEMPLATES, SEGMENTS, PROFILES, GOALS, AREAS, SEGMENT_HINTS, PROFILE_Q };
+// Monte seu app: partes de cada módulo que a empresa pode ligar e desligar (as abas da página do módulo).
+// [chave, nome, ícone]. Pelo menos uma parte fica ligada. Esconder uma parte não apaga dados.
+const MODULE_SECTIONS = {
+  finance: [['resumo', 'Resumo', 'pie-chart'], ['caixas', 'Caixas e bancos', 'wallet'], ['pagar', 'Contas a pagar', 'arrow-up-right'], ['receber', 'Contas a receber', 'arrow-down-right'],
+    ['fluxo', 'Fluxo de caixa', 'activity'], ['dre', 'DRE', 'bar-chart'], ['contas', 'Contas e categorias', 'wallet']],
+};
+
+module.exports = { MODULES, PERMISSIONS, PLANS, planModules, ROLE_TEMPLATES, SEGMENTS, PROFILES, GOALS, AREAS, SEGMENT_HINTS, PROFILE_Q, MODULE_SECTIONS };

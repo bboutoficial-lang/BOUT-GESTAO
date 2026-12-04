@@ -45,6 +45,13 @@ function overdueNotifications(ctx) {
 
 // Pacote da profissão da empresa (principal + segunda profissão): módulos na ordem do perfil e o painel próprio.
 // O menu de cada pessoa nasce nessa ordem (ex.: Barbearia → Início, Barbearia, Agenda, Financeiro, Estoque, Clientes).
+// Partes de módulo escondidas pela empresa (Monte seu app): { finance: ['dre', ...] }
+function hiddenSections(cid) {
+  const out = {};
+  for (const r of D.all('SELECT module_key, section_key FROM company_module_sections WHERE company_id=? AND enabled=0', cid))
+    if ((C.MODULE_SECTIONS[r.module_key] || []).some(s => s[0] === r.section_key)) (out[r.module_key] = out[r.module_key] || []).push(r.section_key);
+  return out;
+}
 function professionPackage(cid) {
   const cp = D.get('SELECT profile_key FROM company_profiles WHERE company_id=?', cid); if (!cp) return null;
   const reg = profiles.registry(), p = reg.find(x => x.key === cp.profile_key); if (!p) return null;
@@ -80,6 +87,8 @@ on('GET', '/bootstrap', ctx => {
     units: D.all('SELECT id, name, is_primary FROM units WHERE company_id=? AND archived_at IS NULL ORDER BY is_primary DESC, name', c.id),
     work: { owner: require('./earnings').isOwner(ctx), professional: require('./earnings').myResources(ctx).length > 0 },
     pkg: professionPackage(c.id),
+    hiddenSections: hiddenSections(c.id),
+    sections: C.MODULE_SECTIONS,
     mail: mail.configured(),
   };
 });
@@ -246,8 +255,9 @@ on('GET', '/modules', ctx => {
   const features = D.all('SELECT module_key, feature FROM module_features ORDER BY sort');
   const deps = D.all('SELECT module_key, depends_on FROM module_dependencies');
   const plans = D.all('SELECT pm.module_key, p.name, p.sort FROM plan_modules pm JOIN plans p ON p.id=pm.plan_id ORDER BY p.sort');
-  const labels = labelsOf(ctx.company.id);
+  const labels = labelsOf(ctx.company.id), hid = hiddenSections(ctx.company.id);
   return D.all('SELECT * FROM modules ORDER BY sort').map(m => ({
+    sections: (C.MODULE_SECTIONS[m.key] || []).map(([key, name, icon]) => ({ key, name, icon, enabled: !(hid[m.key] || []).includes(key) })),
     key: m.key, name: m.name, label: labels[m.key] || null, description: m.description, icon: m.icon, category: m.category, status: m.status,
     core: !!m.is_core, alwaysOn: !!m.always_on, inPlan: ctx.modules.inPlan.has(m.key), active: ctx.modules.active.has(m.key),
     features: features.filter(f => f.module_key === m.key).map(f => f.feature),
@@ -287,6 +297,22 @@ on('POST', '/modules/:key/toggle', async (ctx, req, P) => {
     LOG(ctx, req, enable ? 'enable' : 'disable', 'module', m.key, { modules: changes });
   });
   return { ok: true, changed: changes }; // dados do módulo são sempre preservados
+});
+
+// Monte seu app: ligar/desligar uma parte do módulo (ex.: só Contas a pagar no Financeiro). Pelo menos uma parte fica ligada.
+on('PUT', '/modules/:key/sections/:section', async (ctx, req, P) => {
+  need(ctx, 'modules.manage');
+  const list = C.MODULE_SECTIONS[P.key]; if (!list) fail(404, 'Este módulo não tem partes para escolher');
+  const sec = list.find(s => s[0] === P.section); if (!sec) fail(404, 'Parte não encontrada');
+  const b = await readJson(req), enabled = V.bool(b.enabled); if (enabled === null) fail(400, 'Informe se a parte fica ligada');
+  const hid = hiddenSections(ctx.company.id)[P.key] || [];
+  if (!enabled && list.every(s => s[0] === P.section || hid.includes(s[0]))) fail(409, 'Deixe pelo menos uma parte ligada. Para não usar o módulo, desligue o módulo inteiro.');
+  D.tx(() => {
+    D.run(`INSERT INTO company_module_sections (company_id, module_key, section_key, enabled, changed_at, changed_by) VALUES (?,?,?,?,?,?)
+      ON CONFLICT(company_id, module_key, section_key) DO UPDATE SET enabled=excluded.enabled, changed_at=excluded.changed_at, changed_by=excluded.changed_by`, ctx.company.id, P.key, P.section, enabled, D.now(), ctx.user.id);
+    LOG(ctx, req, enabled ? 'enable' : 'disable', 'module_section', `${P.key}.${P.section}`, { module: P.key, section: P.section, enabled: !!enabled });
+  });
+  return { ok: true, hidden: hiddenSections(ctx.company.id)[P.key] || [] };
 });
 
 // Efeito de desligar: registros em aberto do módulo (continuam guardados, mas somem do menu, avisos e lembretes até reativar)

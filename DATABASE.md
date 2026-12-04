@@ -504,3 +504,8 @@ Usa as mesmas tabelas: `cm_channels` (`ext_user_id` = selling_partner_id), `cm_o
 ## Relatórios dentro de cada área (v0.75.0, migration 071)
 - Sem tabelas novas. O módulo `reports` passa a ser do núcleo (`is_core=1`, `always_on=1`) e entra em `plan_modules` de todos os planos.
 - Acesso a cada relatório = módulo da área ativo + permissão da área (ex.: `finance.view`, `schedule.view_all`); `reports.manage` continua só para salvar relatórios personalizados.
+
+## Monte seu app: partes de um módulo (v0.78.0, migration 072)
+- `company_module_sections` (empresa): `company_id`, `module_key`, `section_key`, `enabled`, `changed_at`, `changed_by`; chave (empresa, módulo, parte). Sem linha = parte ligada.
+- As partes possíveis ficam em `MODULE_SECTIONS` (`server/catalog.js`); hoje só o Financeiro. Esconder uma parte não apaga nem bloqueia dados: só tira a aba da tela e do modo foco.
+- Rota: `PUT /modules/:key/sections/:section` (`modules.manage`, auditada). O `/bootstrap` devolve `hiddenSections` e `sections`.

@@ -225,10 +225,12 @@ export default async function render({ root, query, app, route }) {
   const { can } = app;
   const M = can('finance.manage');
   const qa = query.get('aba') === 'lancamentos' ? (query.get('tipo') === 'income' ? 'receber' : 'pagar') : query.get('aba');
-  let tab = TABS.some(t => t[0] === qa) ? qa : 'resumo';
+  // Monte seu app: abas que a empresa escondeu não aparecem (os dados continuam guardados)
+  const hid = ((app.S.boot.hiddenSections || {}).finance) || [], ON = TABS.filter(t => !hid.includes(t[0])), on = k => !hid.includes(k);
+  let tab = ON.some(t => t[0] === qa) ? qa : (ON[0] || TABS[0])[0];
   root.innerHTML = `<div class="ph"><div><h2>${esc(app.label(route))}</h2><p>Caixas e bancos, contas a pagar e a receber, fluxo de caixa e resultado da empresa.</p></div>
-    <div class="actions">${M ? `<button class="btn secondary" id="nCx">${icon('wallet')}Lançamento no caixa</button><button class="btn secondary" id="nIn">${icon('arrow-down-right')}Conta a receber</button><button class="btn primary" id="nOut">${icon('arrow-up-right')}Conta a pagar</button>` : ''}</div></div>
-    <div class="seg fin-tabs" role="tablist" style="margin-bottom:18px">${TABS.map(([k, t, ic]) => `<button role="tab" data-tab="${k}" class="${k === tab ? 'on' : ''}">${icon(ic)}${t}</button>`).join('')}</div>
+    <div class="actions">${app.focus && app.focus.can(route.path) ? `<button class="btn ghost" type="button" id="fcs" aria-pressed="${app.focus.on(route.path)}">${icon('target')}<span>${app.focus.on(route.path) ? 'Sair do foco' : 'Focar no Financeiro'}</span></button>` : ''}${M ? `${on('caixas') ? `<button class="btn secondary" id="nCx">${icon('wallet')}Lançamento no caixa</button>` : ''}${on('receber') ? `<button class="btn ${on('pagar') ? 'secondary' : 'primary'}" id="nIn">${icon('arrow-down-right')}Conta a receber</button>` : ''}${on('pagar') ? `<button class="btn primary" id="nOut">${icon('arrow-up-right')}Conta a pagar</button>` : ''}` : ''}</div></div>
+    <div class="seg fin-tabs" role="tablist" style="margin-bottom:18px" ${ON.length < 2 ? 'hidden' : ''}>${ON.map(([k, t, ic]) => `<button role="tab" data-tab="${k}" class="${k === tab ? 'on' : ''}">${icon(ic)}${t}</button>`).join('')}</div>
     <div id="fin">${skeleton(5)}</div>`;
   const box = $('#fin', root);
   let cleanupTab = null;
@@ -239,6 +241,7 @@ export default async function render({ root, query, app, route }) {
   async function show() {
     $$('[data-tab]', root).forEach(b => b.classList.toggle('on', b.dataset.tab === tab));
     history.replaceState(null, '', `#/${route.path}?aba=${tab}`);
+    window.dispatchEvent(new CustomEvent('bout:subnav'));
     box.innerHTML = skeleton(5); if (LV) { LV.destroy(); LV = null; }
     try { await ({ resumo, caixas, pagar, receber, fluxo, dre, contas })[tab](); }
     catch (e) { box.innerHTML = errorBox(e); const r = $('[data-retry]', box); if (r) r.onclick = show; }
@@ -586,6 +589,7 @@ export default async function render({ root, query, app, route }) {
 
   root.addEventListener('click', async e => {
     const tb = e.target.closest('[data-tab]'); if (tb) { tab = tb.dataset.tab; return show(); }
+    if (e.target.closest('#fcs')) return app.focus.set(app.focus.on(route.path) ? '' : route.path);
     if (e.target.closest('#nCx')) return openCashForm(app, { accountId: state.cxAcc });
     if (e.target.closest('#nIn')) return openEntryForm(app, { kind: 'income' });
     if (e.target.closest('#nOut')) return openEntryForm(app, { kind: 'expense' });
@@ -615,9 +619,13 @@ export default async function render({ root, query, app, route }) {
   root.addEventListener('keydown', e => { const tr = e.target.closest('tr[data-id]'); if (tr && e.key === 'Enter') openEntryForm(app, { id: tr.dataset.id }); });
   const onData = () => { if (tab === 'pagar' || tab === 'receber') list(); else show(); };
   window.addEventListener('bout:data', onData);
+  // modo foco: a lateral troca a aba sem recarregar; o botão do topo acompanha se o foco está ligado
+  const onArea = e => { if (TABS.some(t => t[0] === e.detail)) { tab = e.detail; show(); } };
+  const onFocus = () => { const f = $('#fcs', root); if (f) { const y = app.focus.on(route.path); f.setAttribute('aria-pressed', y); f.lastElementChild.textContent = y ? 'Sair do foco' : 'Focar no Financeiro'; } };
+  window.addEventListener('bout:area-tab', onArea); window.addEventListener('bout:focus', onFocus);
   await show();
   if (M && query.get('novo')) openEntryForm(app, { kind: query.get('novo') === 'receita' ? 'income' : 'expense' });
-  return () => { window.removeEventListener('bout:data', onData); cleanupTab && cleanupTab(); };
+  return () => { window.removeEventListener('bout:data', onData); window.removeEventListener('bout:area-tab', onArea); window.removeEventListener('bout:focus', onFocus); cleanupTab && cleanupTab(); };
 }
 
 /* ---------- leitura de CSV (aceita ; ou , e aspas) ---------- */

@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.78.0] · 04/12/2026 · Monte seu app e modo foco no Financeiro
+### Adicionado
+- **Monte seu app** (no lugar de Módulos e Profissões): página simples com uma linha por recurso e um botão de ligar. Primeiro vem o pacote da sua profissão; depois o resto, por assunto, e "De outras profissões" para pegar o que servir. O que está fora do plano e o que ainda está em desenvolvimento fica recolhido no fim. Os nomes são os do menu (Agenda, Financeiro), não os nomes técnicos.
+- **Ligar só partes de um módulo:** no Financeiro dá para usar, por exemplo, só Contas a pagar. As partes desligadas somem das abas e dos botões do topo; nada é apagado. Pelo menos uma parte fica ligada. Cada troca fica no Registro de alterações.
+- Ligar algo que precisa de outro recurso liga os dois juntos e avisa. Desligar continua mostrando o que está em aberto antes.
+- **Modo foco no Financeiro:** o botão "Focar no Financeiro" faz o menu deslizar para o lado e as partes do Financeiro (Resumo, Caixas e bancos, Contas a pagar, Contas a receber, Fluxo de caixa, DRE, Contas e categorias) entram na lateral, com "Voltar ao menu" no topo. Ao sair do Financeiro o menu volta sozinho; ao voltar, o foco continua até você sair dele.
+### Alterado
+- Profissões virou parte do Monte seu app (o link antigo abre a página nova). Planos ficam no botão "Planos" da mesma página.
+
 ## [0.77.0] · 04/12/2026 · Pesquisa que acha tudo e app pré-montado pela profissão
 ### Adicionado
 - **Pesquisa que acha tudo:** além de clientes e tarefas, a busca do topo agora acha produtos (pelo nome, código ou código de barras), fornecedores, contas a pagar e a receber, negociações do CRM, ordens de serviço, projetos, documentos e pessoas da equipe. Cada pessoa só vê o que a função dela permite, e só da própria empresa.

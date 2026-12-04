@@ -33,9 +33,9 @@ export const ROUTES = [
   // Serviços BOUT: abrem pelo Universo BOUT (sem item próprio no menu; o menu marca o Universo BOUT)
   { path: 'consultoria', title: 'BOUT Consulting', icon: 'handshake', module: 'consulting', perm: 'consulting.view', hub: 'universo', load: () => import('./pages/consultoria.js') },
   { path: 'ia', title: 'BOUT IA', icon: 'sparkles', module: 'intelligence', perm: 'ai.use', load: () => import('./pages/ia.js') },
-  { path: 'modulos', title: 'Módulos', icon: 'grid', fixed: true, load: () => import('./pages/modulos.js') },
+  { path: 'modulos', title: 'Monte seu app', icon: 'grid', fixed: true, load: () => import('./pages/modulos.js') },
   { path: 'universo', title: 'Universo BOUT', icon: 'orbit', fixed: true, load: () => import('./pages/universo.js') },
-  { path: 'profissoes', title: 'Profissões', icon: 'layers', fixed: true, load: () => import('./pages/profissoes.js') },
+  { path: 'profissoes', title: 'Monte seu app', icon: 'layers', fixed: true, load: () => import('./pages/modulos.js') },
   { path: 'configuracoes', title: 'Configurações', icon: 'settings', fixed: true, load: () => import('./pages/configuracoes.js') },
   { path: 'ajuda', title: 'Central de ajuda', icon: 'help-circle', fixed: true, load: () => import('./pages/ajuda.js') },
   { path: 'conheca-a-bout', title: 'Conheça a BOUT', icon: 'info', fixed: true, load: () => import('./pages/conheca.js') },
@@ -158,10 +158,6 @@ export function renderShell() {
   const p = navPrefs(), br = b.branding || {};
   const name = br.displayName || b.company.name;
   const logo = br.logo ? `<img src="${esc(br.logo)}" alt="">` : br.icon ? `<img src="${esc(br.icon)}" alt="">` : BOUT_MARK;
-  const nav = orderedNav(), favs = p.favorites.map(routeBy).filter(r => r && routeOk(r));
-  const item = (r, opts = {}) => `<a class="nav-item" href="#/${r.path}" data-path="${r.path}" title="${esc(label(r))}">${icon(r.icon)}<span class="nl">${esc(label(r))}</span>${r.path === 'universo' && b.liveNow ? '<span class="live-dot" title="Live acontecendo agora" aria-label="Live acontecendo agora" style="margin-left:auto"></span>' : ''}${opts.fav !== false
-    ? `<button class="fav ${p.favorites.includes(r.path) ? 'on' : ''}" data-fav="${r.path}" aria-label="${p.favorites.includes(r.path) ? 'Remover dos favoritos' : 'Adicionar aos favoritos'}">${icon('star')}</button>
-       <span class="mv"><button data-mv="${r.path}|-1" aria-label="Mover para cima">${icon('chevron-up')}</button><button data-mv="${r.path}|1" aria-label="Mover para baixo">${icon('chevron-down')}</button></span>` : ''}</a>`;
   const showMfaBanner = b.company.requireMfaAdmins && ['owner', 'admin'].includes(b.role.key) && !b.user.mfa;
   const showVerify = !b.user.emailVerified && b.mail;
   const keepPage = $('#page'); // preserva a página aberta ao redesenhar menu e topo
@@ -169,10 +165,7 @@ export function renderShell() {
   root.innerHTML = `<div class="shell ${p.collapsed ? 'collapsed' : ''}" id="shell">
     <aside class="sb" id="sb" aria-label="Menu principal">
       <div class="sb-top"><button class="co-btn" id="coBtn" aria-haspopup="menu"><span class="co-logo">${logo}</span><span class="co-txt"><b>${esc(name)}</b><small>${esc(b.role.name)}${b.plan ? ' · ' + esc(b.plan.name) : ''}</small></span>${icon('chevrons-up-down')}</button></div>
-      <nav class="sb-nav">
-        ${favs.length ? `<div class="sb-sec">Favoritos</div>${favs.map(r => item(r, { fav: false })).join('')}` : ''}
-        <div class="sb-sec">Menu</div>${nav.map(r => item(r)).join('') || '<p class="hint" style="padding:0 10px">Nenhum módulo liberado para você.</p>'}
-      </nav>
+      <nav class="sb-nav">${(focusShown = focusWanted()) ? focusHtml(focusShown) : menuNavHtml()}</nav>
       <div class="sb-foot">
         <a class="nav-item" href="#/configuracoes/menu" data-path="organizar-menu" title="Organizar menu">${icon('sliders')}<span class="nl">Organizar menu</span></a>
         ${S.boot.whiteLabel && S.boot.whiteLabel.hide_bout ? '' : `<div class="pw">${BOUT_MARK}<span>Powered by BOUT</span></div>`}
@@ -211,6 +204,7 @@ export function renderShell() {
   $('#avBtn').onclick = () => openAreaVideo(parseHash().path);
   areaBtn(parseHash().path);
   const shell = $('#shell');
+  shell.classList.toggle('focus', !!focusShown);
   const closeMenu = () => shell.classList.remove('menu-open');
   $('#menuBtn').onclick = $('#menuTab').onclick = () => shell.classList.add('menu-open');
   $('#sbScrim').onclick = closeMenu;
@@ -225,6 +219,10 @@ export function renderShell() {
   const qt = $('#qaTab'); if (qt) qt.onclick = e => openQuick(e.currentTarget, true);
   const rv = $('#resendV'); if (rv) rv.onclick = async () => { try { await post('/api/auth/verify/resend'); toast('Link reenviado. Confira seu e-mail.', { tone: 'success' }); } catch (x) { toastError(x); } };
   $('#sb').addEventListener('click', e => {
+    if (e.target.closest('#focusOff')) { e.preventDefault(); setFocus(''); return; }
+    // parte da área no modo foco: troca a aba sem recarregar a página
+    const sub = e.target.closest('[data-sub]');
+    if (sub && parseHash().path === sub.dataset.area) { e.preventDefault(); window.dispatchEvent(new CustomEvent('bout:area-tab', { detail: sub.dataset.sub })); return; }
     const f = e.target.closest('[data-fav]');
     if (f) { e.preventDefault(); e.stopPropagation(); const np = navPrefs(); const k = f.dataset.fav; np.favorites = np.favorites.includes(k) ? np.favorites.filter(x => x !== k) : [...np.favorites, k]; saveNav(np).then(() => { renderShell(); markActive(); }); return; }
     const m = e.target.closest('[data-mv]');
@@ -237,6 +235,49 @@ export function renderShell() {
     }
   });
 }
+// Conteúdo normal do menu lateral: favoritos + Menu (módulos)
+function menuNavHtml() {
+  const b = S.boot, p = navPrefs(), nav = orderedNav(), favs = p.favorites.map(routeBy).filter(r => r && routeOk(r));
+  const item = (r, opts = {}) => `<a class="nav-item" href="#/${r.path}" data-path="${r.path}" title="${esc(label(r))}">${icon(r.icon)}<span class="nl">${esc(label(r))}</span>${r.path === 'universo' && b.liveNow ? '<span class="live-dot" title="Live acontecendo agora" aria-label="Live acontecendo agora" style="margin-left:auto"></span>' : ''}${opts.fav !== false
+    ? `<button class="fav ${p.favorites.includes(r.path) ? 'on' : ''}" data-fav="${r.path}" aria-label="${p.favorites.includes(r.path) ? 'Remover dos favoritos' : 'Adicionar aos favoritos'}">${icon('star')}</button>
+       <span class="mv"><button data-mv="${r.path}|-1" aria-label="Mover para cima">${icon('chevron-up')}</button><button data-mv="${r.path}|1" aria-label="Mover para baixo">${icon('chevron-down')}</button></span>` : ''}</a>`;
+  return `${favs.length ? `<div class="sb-sec">Favoritos</div>${favs.map(r => item(r, { fav: false })).join('')}` : ''}
+        <div class="sb-sec">Menu</div>${nav.map(r => item(r)).join('') || '<p class="hint" style="padding:0 10px">Nenhum módulo liberado para você.</p>'}`;
+}
+
+/* ---------- modo foco ---------- */
+// Dentro de uma área (Financeiro), o menu desliza para o lado e as partes da área (Contas a pagar, DRE...) entram na
+// lateral, com "Voltar ao menu". Fica ligado (neste aparelho) até a pessoa voltar ao menu; vale só enquanto está na área.
+const FOCUS_AREAS = { financeiro: 'finance' };
+let focusShown = '';
+const focusKey = () => { try { return localStorage.getItem('bout.focus') || ''; } catch (_) { return ''; } };
+const focusParts = path => { const m = FOCUS_AREAS[path], hid = ((S.boot.hiddenSections || {})[m]) || []; return ((S.boot.sections || {})[m] || []).filter(s => !hid.includes(s[0])); };
+function focusWanted() { const { path } = parseHash(); const r = routeBy(path); return FOCUS_AREAS[path] && focusKey() === path && r && routeOk(r) && focusParts(path).length > 1 ? path : ''; }
+function focusHtml(path) {
+  const r = routeBy(path);
+  return `<button class="nav-item sb-back" type="button" id="focusOff" title="Voltar ao menu">${icon('chevron-left')}<span class="nl">Voltar ao menu</span></button>
+    <div class="sb-sec">${esc(label(r))}</div>${focusParts(path).map(([k, t, ic]) => `<a class="nav-item" href="#/${path}?aba=${k}" data-sub="${k}" data-area="${path}" title="${esc(t)}">${icon(ic)}<span class="nl">${esc(t)}</span></a>`).join('')}`;
+}
+function syncFocus(anim) {
+  const nav = $('.sb-nav'), shell = $('#shell'); if (!nav || !shell) return;
+  const want = focusWanted();
+  shell.classList.toggle('focus', !!want);
+  if (want !== focusShown) {
+    focusShown = want; nav.innerHTML = want ? focusHtml(want) : menuNavHtml();
+    if (anim) { nav.classList.remove('sb-in', 'sb-out'); void nav.offsetWidth; nav.classList.add(want ? 'sb-in' : 'sb-out'); }
+  }
+  markActive();
+}
+function setFocus(path) { try { if (path) localStorage.setItem('bout.focus', path); else localStorage.removeItem('bout.focus'); } catch (_) {} syncFocus(true); window.dispatchEvent(new CustomEvent('bout:focus')); }
+// parte aberta agora (aba da página) fica marcada na lateral
+function markSub() {
+  const { path, query } = parseHash();
+  const on = $('#page .fin-tabs [data-tab].on'), cur = (on && on.dataset.tab) || query.get('aba');
+  $$('.sb-nav [data-sub]').forEach(a => { const y = a.dataset.area === path && a.dataset.sub === cur; a.classList.toggle('on', y); if (y) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
+}
+window.addEventListener('bout:subnav', markSub);
+const focus = { on: p => focusWanted() === p, can: p => !!FOCUS_AREAS[p] && focusParts(p).length > 1, set: setFocus };
+
 const initials = n => String(n || '?').split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0]).join('').toUpperCase();
 
 function markActive() {
@@ -245,6 +286,7 @@ function markActive() {
   $$('.nav-item').forEach(a => a.classList.toggle('on', a.dataset.path === path || (!!hub && a.dataset.path === hub)));
   $$('.tabbar [data-tab]').forEach(a => a.classList.toggle('on', a.dataset.tab === path));
   $$('.top [data-top]').forEach(a => { if (a.dataset.top === path || (!!hub && a.dataset.top === hub)) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
+  markSub();
 }
 
 /* ---------- roteador ---------- */
@@ -277,6 +319,7 @@ export async function route() {
   }
   const hubR = r.hub && routeBy(r.hub) && routeBy(r.hub).tabs ? routeBy(r.hub) : null;
   $('#pageTitle').textContent = hubR ? label(hubR) : label(r); areaBtn(path);
+  syncFocus(true);
   document.title = `${label(r)} · ${(S.boot.branding && S.boot.branding.displayName) || S.boot.company.name}`;
   markActive();
   page.innerHTML = `<div class="page">${skeleton(5)}</div>`;
@@ -594,4 +637,6 @@ async function areaReports(path, seq) {
 
 // Organizar menu (Configurações › Menu): ordem e favoritos de cada pessoa
 const nav = { list: () => orderedNav().map(r => ({ path: r.path, title: label(r), icon: r.icon })), prefs: () => navPrefs(), pkg: () => S.boot.pkg, save: async np => { await saveNav(np); renderShell(); markActive(); } };
-export const API = { S, can, moduleActive, navigate, refresh, route, label, logout, api, get, post, put, nav };
+// Nome do módulo como aparece no menu (ex.: finance → "Financeiro"), respeitando o nome que a empresa escolheu
+const menuName = k => { const r = ROUTES.find(x => x.module === k && !x.hub) || ROUTES.find(x => x.module === k); return r ? label(r) : null; };
+export const API = { S, can, moduleActive, navigate, refresh, route, label, menuName, logout, api, get, post, put, nav, focus };
