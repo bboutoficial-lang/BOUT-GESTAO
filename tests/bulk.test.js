@@ -121,9 +121,9 @@ test('estoque: filtros e ações em massa nos produtos', async () => {
 test('ordens de serviço: responsável e prazo em massa', async () => {
   for (const c of [own, other]) assert.equal((await c.post('/modules/operations/toggle', { enabled: true, withDependencies: true })).status, 200);
   const cu = (await own.post('/customers', { name: 'Cliente OS (fictício)' })).data.id, ocu = (await other.post('/customers', { name: 'Cliente da outra' })).data.id;
-  const a = (await own.post('/operations/orders', { customer_id: cu, title: 'Revisão (fictícia)' })).data.id;
-  const b = (await own.post('/operations/orders', { customer_id: cu, title: 'Troca de óleo (fictícia)' })).data.id;
-  const o = (await other.post('/operations/orders', { customer_id: ocu, title: 'Da outra' })).data.id;
+  const a = (await own.post('/operations/orders', { customer_id: cu, title: 'Revisão (fictícia)', assigned_to: null })).data.id;
+  const b = (await own.post('/operations/orders', { customer_id: cu, title: 'Troca de óleo (fictícia)', assigned_to: null })).data.id;
+  const o = (await other.post('/operations/orders', { customer_id: ocu, title: 'Da outra', assigned_to: null })).data.id;
   assert.equal((await own.post('/operations/orders/bulk', { ids: [a], action: 'assign', assigned_to: 'ninguem' })).status, 400);
   assert.equal((await vend.post('/operations/orders/bulk', { ids: [a], action: 'due', due_date: '2099-01-01' })).status, 403, 'estoquista não mexe em OS');
   const r = (await own.post('/operations/orders/bulk', { ids: [a, b, o], action: 'assign', assigned_to: OWNER })).data;

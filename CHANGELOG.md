@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.82.1] · 04/12/2026 · OS: autopeças monta o pedido com o próprio login; fluxo da oficina testado de ponta a ponta
+### Adicionado
+- **Permissão "Montar o pedido das OS"** (`operations.parts`, migration 075). O papel **Estoquista** (autopeças) passa a ver as OS e a incluir, alterar e retirar peças e serviços, além de marcar "Pedido montado". Não abre OS, não executa, não entrega e não cobra. Gestor, Financeiro, Proprietário e Administrador também têm. Na autopeças, "Pôr na ordem de serviço" aparece para quem monta o pedido.
+- Teste do fluxo da oficina na ordem do dono, com 3 logins: chegada do carro, anotação pelo áudio, autopeças monta, mecânico executa, caixa recebe, vendas do mecânico.
+### Corrigido
+- Quem abre a OS fica como Responsável também quando a OS é aberta sem o formulário. Antes a venda podia ficar sem mecânico.
+- Nova OS: as fotos de entrada vêm logo depois do cliente e do veículo, antes do pedido (na chegada o pedido fica vazio).
+- OS aberta direto: sem "Autorizado pelo cliente" nos itens, no total e no pagamento.
+- A aba Vendas só aparece para quem vende ou cuida do caixa.
+
 ## [0.82.0] · 04/12/2026 · OS: entrada direta do veículo e anotação do mecânico pelo áudio
 ### Adicionado
 - **Entrada direta:** na nova OS, a opção "Já entra em execução, sem aprovação do cliente". O mecânico põe nome, telefone, placa, cor e fotos e salva. A OS vai direto para Em execução, mesmo sem peça. Em oficina a opção já vem marcada, e a última escolha fica lembrada no aparelho. Sem a opção, nada muda para quem usa aprovação do cliente.

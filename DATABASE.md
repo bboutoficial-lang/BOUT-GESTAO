@@ -522,3 +522,6 @@ Usa as mesmas tabelas: `cm_channels` (`ext_user_id` = selling_partner_id), `cm_o
 ## OS: entrada direta e anotação do mecânico (migration 074)
 - `ops_orders.no_approval` (0/1): OS aberta direto em execução, sem aprovação do cliente; itens incluídos depois já entram autorizados e a OS não volta para orçamento.
 - `ops_orders.note_pending_at`: anotação do mecânico (pedido falado) esperando alguém montar o pedido; limpa em "Pedido montado". Índice `idx_ops_orders_note (company_id, note_pending_at)`.
+
+## OS: montar o pedido (migration 075)
+- Permissão `operations.parts` (módulo operations): incluir, alterar e retirar itens da OS e marcar "Pedido montado". Dada ao papel de sistema Estoquista (com `operations.view`) e a Proprietário, Administrador, Gestor e Financeiro.

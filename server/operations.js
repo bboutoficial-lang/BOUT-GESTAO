@@ -92,6 +92,8 @@ function setStatus(ctx, o, to, extra = {}, text) {
   event(ctx, o.id, 'status', text || `${STATUS[o.status]} → ${STATUS[to]}`);
 }
 // Alterar itens/desconto depois da aprovação exige nova aprovação do cliente
+// Incluir, alterar e retirar itens: quem cria e executa a OS ou quem monta o pedido (autopeças)
+const needItems = ctx => { if (!can(ctx, 'operations.parts')) need(ctx, 'operations.manage'); };
 function invalidateApproval(ctx, o) {
   // OS aberta direto (sem aprovação do cliente): o que entra no pedido já vale e a OS não volta para orçamento
   if (o.no_approval) { D.run("UPDATE ops_items SET approval='approved', decided_at=? WHERE order_id=? AND approval='pending' AND archived_at IS NULL", D.now(), o.id); return; }
@@ -400,7 +402,7 @@ function register(on) {
       units: D.all('SELECT id, name FROM units WHERE company_id=? AND archived_at IS NULL ORDER BY is_primary DESC, name', cid),
       accounts: ctx.modules.active.has('finance') && can(ctx, 'operations.close') ? D.all('SELECT id, name FROM fin_accounts WHERE company_id=? AND archived_at IS NULL ORDER BY name', cid) : [],
       methods: METHODS, me: ctx.user.id, team_manage: can(ctx, 'team.manage'), ai: require('./ai').configured(), services: D.get('SELECT count(*) n FROM ops_services WHERE company_id=? AND archived_at IS NULL', cid).n,
-      can: { manage: can(ctx, 'operations.manage'), close: can(ctx, 'operations.close'), stock: ctx.modules.active.has('stock'), finance: ctx.modules.active.has('finance') && can(ctx, 'operations.close') } };
+      can: { manage: can(ctx, 'operations.manage'), close: can(ctx, 'operations.close'), parts: can(ctx, 'operations.parts'), stock: ctx.modules.active.has('stock'), finance: ctx.modules.active.has('finance') && can(ctx, 'operations.close') } };
   });
   on('GET', '/operations/orders', (ctx, req) => {
     need(ctx, 'operations.view');
@@ -422,6 +424,8 @@ function register(on) {
   on('POST', '/operations/orders', async (ctx, req) => {
     need(ctx, 'operations.manage');
     const b = await readJson(req), cid = ctx.company.id, id = D.uuid(), t = D.now(), W = require('./workshop');
+    // quem abre a OS fica como responsável (é por ele que as vendas contam), a não ser que escolham outro ou "—"
+    if (b.assigned_to === undefined) b.assigned_to = ctx.user.id;
     const veh = b.vehicle && typeof b.vehicle === 'object' && String(b.vehicle.plate || '').trim() ? b.vehicle : null;
     // cliente: escolhido na lista, dono do veículo já cadastrado (pela placa) ou cliente novo digitado na hora
     if (!b.customer_id && veh) { const v = W.vehicleByPlate(cid, veh.plate); if (v) b.customer_id = v.customer_id; }
@@ -491,7 +495,7 @@ function register(on) {
 
   /* ----- itens do orçamento ----- */
   on('POST', '/operations/orders/:id/items', async (ctx, req, P) => {
-    need(ctx, 'operations.manage');
+    needItems(ctx);
     const o = getOrder(ctx, P.id); if (!EDITABLE.includes(o.status)) fail(409, 'Não é possível alterar itens de uma OS concluída, entregue ou cancelada');
     const i = readItem(ctx, await readJson(req)), id = D.uuid();
     D.tx(() => {
@@ -501,7 +505,7 @@ function register(on) {
     LOG(ctx, req, 'item_add', o.id, { item: [null, i.description] }); return { id };
   });
   on('PUT', '/operations/orders/:id/items/:item', async (ctx, req, P) => {
-    need(ctx, 'operations.manage');
+    needItems(ctx);
     const o = getOrder(ctx, P.id); if (!EDITABLE.includes(o.status)) fail(409, 'Não é possível alterar itens desta OS');
     const old = D.get('SELECT * FROM ops_items WHERE id=? AND order_id=? AND archived_at IS NULL', P.item, o.id); if (!old) fail(404, 'Item não encontrado');
     const b = await readJson(req), i = readItem(ctx, { kind: old.kind, product_id: old.product_id, ...b });
@@ -512,7 +516,7 @@ function register(on) {
     LOG(ctx, req, 'item_update', o.id, audit.diff(old, i)); return { ok: true };
   });
   on('POST', '/operations/orders/:id/items/:item/archive', (ctx, req, P) => {
-    need(ctx, 'operations.manage');
+    needItems(ctx);
     const o = getOrder(ctx, P.id); if (!EDITABLE.includes(o.status)) fail(409, 'Não é possível alterar itens desta OS');
     const it = D.get('SELECT * FROM ops_items WHERE id=? AND order_id=? AND archived_at IS NULL', P.item, o.id); if (!it) fail(404, 'Item não encontrado');
     D.tx(() => { D.run('UPDATE ops_items SET archived_at=? WHERE id=?', D.now(), it.id); invalidateApproval(ctx, o); event(ctx, o.id, 'item', `Item retirado do orçamento: ${it.description}`); touch(o.id); });
@@ -605,7 +609,7 @@ function register(on) {
     LOG(ctx, req, 'voice_note', o.id, { anotacao: [null, text.slice(0, 200)], itens: [null, items.length] }); return { ok: true, number: o.number };
   });
   on('POST', '/operations/orders/:id/note-done', async (ctx, req, P) => {
-    if (!can(ctx, 'operations.close')) need(ctx, 'operations.manage');
+    if (!can(ctx, 'operations.close')) needItems(ctx);
     const o = getOrder(ctx, P.id); if (!o.note_pending_at) return { ok: true };
     D.tx(() => { D.run('UPDATE ops_orders SET note_pending_at=NULL, updated_at=? WHERE id=?', D.now(), o.id); event(ctx, o.id, 'note', 'Pedido montado a partir da anotação do mecânico'); });
     LOG(ctx, req, 'note_done', o.id, { note_pending_at: [o.note_pending_at, null] }); return { ok: true };
