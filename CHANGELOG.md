@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.46.4] · 03/12/2026 · Aparência sempre salva
+### Corrigido
+- **Configurações › Aparência e identidade**: quando a combinação de cores deixava o texto difícil de ler (no modo claro ou no escuro, inclusive no modo que não estava na tela), o botão **Salvar e aplicar** ficava apagado sem explicar. Agora o botão sempre funciona: um aviso embaixo da prévia diz o que ficaria ilegível e, ao salvar, o app pergunta e ajusta só a cor dos textos (preto ou branco, o que ficar legível). As outras cores ficam como foram escolhidas.
 ## [0.46.3] · 03/12/2026 · Tema claro e escuro sem pular
 ### Corrigido
 - **Configurações › Aparência e identidade**: ao trocar entre Claro, Escuro e Automático, qualquer outro clique na tela (como em "Modo escuro" nas Cores, num rótulo ou num texto) fazia o tema voltar sozinho para o modo em que o app estava. Os botões de modo usavam o mesmo marcador que o app põe na página para indicar o modo atual. Agora o modo escolhido só muda pelos botões Claro, Escuro e Automático.

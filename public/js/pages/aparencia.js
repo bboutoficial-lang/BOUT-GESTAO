@@ -1,7 +1,7 @@
 // BOUT Studio — Aparência e identidade (por empresa, com prévia em tempo real e validação de contraste).
 import { get, post, put, del } from '../api.js';
 import { $, esc, icon, BOUT_MARK, toast, toastError, busy, confirmDialog } from '../ui.js';
-import { BASE_KEYS, BASE_LABELS, deriveTokens, checkContrast, isHex, hexToRgb, rgbToHex } from '../theme-core.js';
+import { BASE_KEYS, BASE_LABELS, deriveTokens, checkContrast, isHex, hexToRgb, rgbToHex, contrast, onColor } from '../theme-core.js';
 import { applyTokens, applyBranding, resolveMode } from '../theme.js';
 
 const clone = o => JSON.parse(JSON.stringify(o));
@@ -47,9 +47,24 @@ export default async function render({ box, app }) {
       <div class="pv-b"><span style="background:var(--primary);color:var(--primary-foreground)">Principal</span><span style="background:var(--secondary);color:var(--secondary-foreground)">Secundário</span><span style="background:var(--accent-soft);color:var(--foreground)">Destaque</span></div>
       <div class="pv-b"><span style="background:color-mix(in srgb,var(--success) 14%,transparent);color:var(--success)">Confirmado</span><span style="background:color-mix(in srgb,var(--warning) 14%,transparent);color:var(--warning)">Atenção</span><span style="background:color-mix(in srgb,var(--destructive) 12%,transparent);color:var(--destructive)">Erro</span></div>
       <p style="font-size:10.5px;color:var(--muted-foreground)">Valores ilustrativos da prévia</p></div></div>`;
-    $('#save', box).disabled = !dirty() || checkContrast(draft.light).some(c => c.block && !c.ok) || checkContrast(draft.dark).some(c => c.block && !c.ok);
+    // Salvar nunca fica travado sem explicação: se algum texto ficaria ilegível, avisa e ajusta ao salvar
+    const bad = unreadable();
+    $('#save', box).disabled = !dirty();
     $('#cancel', box).disabled = !dirty();
     $('#dirty', box).hidden = !dirty();
+    const why = $('#why', box);
+    why.hidden = !(dirty() && bad.length);
+    why.innerHTML = bad.length ? `${icon('alert-triangle')}<span>${bad.map(x => `${esc(x.label)} no modo ${x.mode === 'dark' ? 'escuro' : 'claro'} (${x.ratio}:1)`).join('; ')} ficaria difícil de ler. Ao salvar, ajustamos a cor dos textos.</span>` : '';
+  }
+  // Pontos que impedem salvar (texto sobre fundo e sobre cards abaixo de 4,5:1), nos dois modos
+  const unreadable = () => ['light', 'dark'].flatMap(m => checkContrast(draft[m]).filter(c => c.block && !c.ok).map(c => ({ ...c, mode: m })));
+  // Ajuste automático: textos em preto ou branco (o que funcionar no fundo e nos cards); se nenhum servir, cards = fundo
+  function fixReadable(base) {
+    const ok = fg => contrast(fg, base.background) >= 4.5 && contrast(fg, base.card) >= 4.5;
+    if (ok(base.foreground)) return;
+    const fg = ['#101010', '#FFFFFF'].find(ok);
+    if (fg) { base.foreground = fg; return; }
+    base.card = base.background; base.foreground = onColor(base.background);
   }
   const redraw = () => { drawThemes(); drawColors(); drawPreview(); box.querySelectorAll('[data-cm]').forEach(b => b.classList.toggle('on', b.dataset.cm === draft.colorMode)); box.querySelectorAll('[data-em]').forEach(b => b.classList.toggle('on', b.dataset.em === editMode)); box.querySelectorAll('[data-pm]').forEach(b => b.classList.toggle('on', b.dataset.pm === pvMode)); $('#delT', box).hidden = !(draft.custom && !draft.isNew && draft.themeId !== saved.themeId); };
 
@@ -109,6 +124,7 @@ export default async function render({ box, app }) {
     </div>
     <div class="preview" aria-label="Prévia em tempo real"><div class="row" style="padding:10px 12px;border-bottom:1px solid var(--border);background:var(--card)"><b style="font-size:13px">Prévia</b><span class="badge accent" id="dirty" hidden>Alterações não salvas</span><div class="seg" style="margin-left:auto">${[['light', 'Claro'], ['dark', 'Escuro']].map(([k, t]) => `<button data-pm="${k}">${t}</button>`).join('')}</div></div>
       <div id="pv"></div>
+      <div class="callout" id="why" hidden style="margin:0;border-radius:0;border-left:0;border-right:0"></div>
       <div class="row" style="padding:12px;border-top:1px solid var(--border);background:var(--card)"><button class="btn secondary" id="cancel">Cancelar</button><button class="btn primary" id="save" style="margin-left:auto">Salvar e aplicar</button></div></div>
     </div></div>`;
 
@@ -122,7 +138,7 @@ export default async function render({ box, app }) {
 
   // Cor: o seletor avisa enquanto arrasta ("input") em alguns navegadores e só ao fechar ("change") em outros
   // (janela de cores do Windows, iPhone/Safari). Os dois avisos aplicam a cor; repetir a mesma cor não muda nada.
-  const onColor = e => {
+  const onColorEdit = e => {
     const t = e.target;
     if (t.dataset.c) setColor(t.dataset.c, t.value.toUpperCase());
     if (t.dataset.hex) { let v = t.value.trim(); if (!v.startsWith('#')) v = '#' + v; if (isHex(v)) setColor(t.dataset.hex, v.toUpperCase()); }
@@ -130,11 +146,11 @@ export default async function render({ box, app }) {
   };
   box.addEventListener('input', e => {
     const t = e.target;
-    onColor(e);
+    onColorEdit(e);
     if (t.id === 'dn') { draft.displayName = t.value; drawPreview(); }
     if (t.id === 'tn') { draft.name = t.value; drawThemes(); drawPreview(); }
   });
-  box.addEventListener('change', onColor);
+  box.addEventListener('change', onColorEdit);
   box.addEventListener('click', async e => {
     const pk = e.target.closest('[data-pk]');
     if (pk) { openPal = openPal === pk.dataset.pk ? null : pk.dataset.pk; return drawColors(); }
@@ -174,7 +190,13 @@ export default async function render({ box, app }) {
     catch (x) { toastError(x); }
   };
   $('#save', box).onclick = async () => {
-    const btn = $('#save', box); busy(btn, true);
+    const btn = $('#save', box);
+    const bad = unreadable();
+    if (bad.length) {
+      if (!await confirmDialog({ title: 'Ajustar a cor dos textos?', message: `Com essas cores, ${bad.map(x => `<b>${esc(x.label.toLowerCase())}</b> no modo ${x.mode === 'dark' ? 'escuro' : 'claro'}`).join(' e ')} ficaria difícil de ler.<br><br>Ajustamos a cor dos textos (preto ou branco, o que ficar legível) e salvamos. As outras cores ficam como você escolheu.`, confirm: 'Ajustar e salvar' })) return;
+      ensureEditable(); fixReadable(draft.light); fixReadable(draft.dark); drawColors(); drawPreview();
+    }
+    busy(btn, true);
     try {
       let themeId = draft.themeId;
       if (draft.isNew) { const t = await post('/themes', { name: draft.name || 'Tema personalizado', light: draft.light, dark: draft.dark }); themes.push(t); themeId = t.id; }
