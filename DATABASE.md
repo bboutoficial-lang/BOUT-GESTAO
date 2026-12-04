@@ -518,3 +518,7 @@ Usa as mesmas tabelas: `cm_channels` (`ext_user_id` = selling_partner_id), `cm_o
 - `ops_attachments.stage`: `entry` para as fotos de entrada (`service` e `delivery` ficam reservados).
 - `ai_usage.feature` aceita `os_voice` (pedido falado montado pela BOUT IA).
 - Função SQL `bout_fold(texto)`, registrada em `server/db.js`: minúsculas e sem acento, para as buscas.
+
+## OS: entrada direta e anotação do mecânico (migration 074)
+- `ops_orders.no_approval` (0/1): OS aberta direto em execução, sem aprovação do cliente; itens incluídos depois já entram autorizados e a OS não volta para orçamento.
+- `ops_orders.note_pending_at`: anotação do mecânico (pedido falado) esperando alguém montar o pedido; limpa em "Pedido montado". Índice `idx_ops_orders_note (company_id, note_pending_at)`.

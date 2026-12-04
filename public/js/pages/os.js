@@ -19,7 +19,10 @@ function parseQty(v) {
 const moneyVal = c => (c === null || c === undefined ? '' : (c / 100).toLocaleString('pt-BR', { minimumFractionDigits: 2 }));
 const fq = q => (q / 1000).toLocaleString('pt-BR', { maximumFractionDigits: 3 });
 const TONE = { quote: 'neutral', awaiting: 'warning', approved: 'accent', rejected: 'destructive', in_progress: 'accent', done: 'success', delivered: 'success', canceled: 'muted' };
-const stBadge = o => badge(o.status_label, TONE[o.status]) + (o.late ? ' ' + badge('Atrasada', 'destructive') : '');
+const stBadge = o => badge(o.status_label, TONE[o.status]) + (o.late ? ' ' + badge('Atrasada', 'destructive') : '') + (o.note_pending_at ? ' ' + badge('Montar pedido', 'warning') : '');
+const lastNote = r => String(r || '').split('\n\n').pop();
+// Entrada direta (sem aprovação do cliente): oficina já começa marcada; a última escolha fica lembrada neste aparelho
+const DIRECT = 'bout.os.direct';
 const changed = () => window.dispatchEvent(new CustomEvent('bout:data'));
 let SET = null;
 async function setup(force) { if (!SET || force) SET = await get('/operations/setup'); return SET; }
@@ -120,6 +123,7 @@ export async function openNewOrder(app, onSaved, pre = {}) {
       <h4 class="full os-sec">Fotos de entrada</h4>
       <div class="full"><div class="toolbar"><label class="btn secondary sm os-file">${icon('camera')}Tirar foto<input type="file" accept="image/*" capture="environment" multiple data-ph></label><label class="btn secondary sm os-file">${icon('upload')}Escolher fotos<input type="file" accept="image/*" multiple data-ph></label></div>
         <div class="os-ph" id="osPv" style="margin-top:10px"></div><p class="hint" style="margin:6px 0 0">Como o veículo ou equipamento chegou: amassados, riscos, painel com a km. Ficam na OS com data, hora e quem tirou.</p></div>
+      <label class="check full"><input type="checkbox" name="direct" ${(localStorage.getItem(DIRECT) || (W ? '1' : '0')) === '1' ? 'checked' : ''}> Já entra em execução, sem aprovação do cliente (peças e serviços podem ser anotados depois)</label>
       <details class="full os-det"><summary>${icon('settings')} Mais opções: título, responsável, prazo e checklist</summary>
         <div class="form-grid" style="margin-top:8px">
           <label class="field full"><span>Título</span><input class="input" name="title" maxlength="160" placeholder="Se ficar vazio, usamos o problema relatado" value="${esc(pre.title || '')}"></label>
@@ -171,12 +175,13 @@ export async function openNewOrder(app, onSaved, pre = {}) {
     const b = { ...(f.customer_id.value ? { customer_id: f.customer_id.value } : { new_customer: { name, phone: f.phone.value } }), title: f.title.value, equipment: f.equipment ? f.equipment.value : '', reported: f.reported.value,
       assigned_to: f.assigned_to.value || null, due_date: f.due_date.value || null, unit_id: f.unit_id ? f.unit_id.value : null, checklist: f.checklist.value.split('\n').map(s => s.trim()).filter(Boolean),
       items: items.map(x => ({ kind: x.kind, service_id: x.service_id || null, product_id: x.product_id || null, description: x.description, qty_m: x.qty_m, price_cents: x.price_cents || 0, ...(x.service_id || x.product_id ? {} : { cost_cents: x.cost_cents || 0 }) })),
-      ...(plate ? { vehicle: { plate, model: f.model.value, year: f.year.value || null, color: f.color.value, km: f.km.value } } : {}), force };
+      ...(plate ? { vehicle: { plate, model: f.model.value, year: f.year.value || null, color: f.color.value, km: f.km.value } } : {}), force, no_approval: f.direct.checked };
+    localStorage.setItem(DIRECT, f.direct.checked ? '1' : '0');
     busy(btn, true);
     try {
       const r = await post('/operations/orders', b); let sent = 0;
       for (const p of photos) { try { await post(`/operations/orders/${r.id}/attachments`, { name: p.name.slice(0, 160), mime: p.mime, data: p.data, stage: 'entry' }); sent++; } catch (x) { toastError(x); } }
-      toast(`OS nº ${r.number} aberta${sent ? ` · ${sent} foto${sent > 1 ? 's' : ''} de entrada` : ''}`); d.close(); changed(); onSaved && onSaved(); openOrder(app, r.id, onSaved);
+      toast(`OS nº ${r.number} aberta${b.no_approval ? ' em execução' : ''}${sent ? ` · ${sent} foto${sent > 1 ? 's' : ''} de entrada` : ''}`); d.close(); changed(); onSaved && onSaved(); openOrder(app, r.id, onSaved);
     } catch (x) {
       if (x.data && x.data.km_lower && !force && await confirmDialog({ title: 'Quilometragem menor', message: x.message, confirm: 'Abrir assim mesmo' })) return send(btn, true);
       toastError(x);
@@ -227,11 +232,33 @@ export async function voiceOrder(app, onSaved) {
     try {
       const r = await post('/operations/voice', { text }), F = r.fields, M = r.match, Vh = M.vehicle || {};
       m.close();
-      openNewOrder(app, onSaved, { note: `${r.source === 'ai' ? 'Montado pela BOUT IA' : 'Montado pelas palavras ditas'}. Confira tudo antes de abrir a OS.${r.note ? ' ' + r.note : ''}`,
+      const fresh = () => openNewOrder(app, onSaved, { note: `${r.source === 'ai' ? 'Montado pela BOUT IA' : 'Montado pelas palavras ditas'}. Confira tudo antes de abrir a OS.${r.note ? ' ' + r.note : ''}`,
         customer: M.customer, candidates: M.candidates, new_customer: !M.customer && F.customer ? { name: F.customer, phone: F.phone } : null,
         vehicle: { plate: F.plate || Vh.plate || '', model: F.model || Vh.model || '', year: F.year || Vh.year || '', color: F.color || Vh.color || '', km: F.km }, plate_heard: F.plate ? null : F.plate_heard,
         reported: text, title: (F.problem || (M.items[0] && M.items[0].description) || '').slice(0, 80), items: M.items });
+      if (r.open_orders && r.open_orders.length) attachNote(app, onSaved, text, r, fresh); else fresh();
     } catch (x) { toastError(x); } finally { if (btn.isConnected) busy(btn, false); }
+  };
+}
+
+// Já existe OS aberta deste cliente ou placa: o mecânico só anota o que precisa. A anotação entra no relato com data,
+// hora e nome, e a OS fica "para montar o pedido" para quem cuida da autopeças/caixa incluir as peças e serviços.
+function attachNote(app, onSaved, text, r, fresh) {
+  const items = r.match.items, O = r.open_orders;
+  const m = modal({ title: 'Anotar na OS já aberta', body: `<p class="muted" style="margin-top:0">Este cliente ou veículo já tem OS aberta. A anotação entra no relato com data, hora e seu nome, e a OS fica marcada para montar o pedido.</p>
+      <label class="field"><span>Ordem de serviço</span><select class="select" id="aoS">${opts(O.map(o => [o.id, `nº ${o.number} · ${o.customer}${o.plate ? ' · ' + o.plate : ''} · ${o.status_label}`]), O[0].id)}</select></label>
+      <label class="field" style="margin-top:10px"><span>Anotação</span><textarea class="textarea" id="aoT" maxlength="2000" rows="4">${esc(text)}</textarea></label>
+      ${items.length ? `<p class="os-sec">Também incluir no pedido</p><div class="list">${items.map((x, i) => `<div><label class="check t1" style="white-space:normal"><input type="checkbox" data-ai="${i}" ${x.found || x.price_said ? 'checked' : ''}> ${badge(x.kind === 'service' ? 'Serviço' : 'Peça', x.kind === 'service' ? 'accent' : 'neutral')} ${esc(x.description)} <span class="hint">· ${fq(x.qty_m)} × ${x.price_cents === null || x.price_cents === undefined ? 'sem preço' : brl(x.price_cents)}${x.found ? '' : ' · fora do cadastro'}</span></label></div>`).join('')}</div>
+        <p class="hint" style="margin:6px 0 0">O que ficar desmarcado fica só na anotação, para quem monta o pedido escolher a peça certa.</p>` : ''}`,
+    actions: `<button class="btn secondary" data-new>Abrir nova OS</button><button class="btn primary" data-ok>${icon('check')}Salvar anotação</button>` });
+  $('[data-new]', m.el).onclick = () => { m.close(); fresh(); };
+  $('[data-ok]', m.el).onclick = async e => {
+    const btn = e.currentTarget, t = $('#aoT', m.el).value.trim(), id = $('#aoS', m.el).value; if (!t) return toast('Escreva a anotação', { tone: 'error' });
+    const sel = items.filter((x, i) => { const c = $(`[data-ai="${i}"]`, m.el); return c && c.checked; })
+      .map(x => ({ kind: x.kind, service_id: x.service_id || null, product_id: x.product_id || null, description: x.description, qty_m: x.qty_m, price_cents: x.price_cents || 0 }));
+    busy(btn, true);
+    try { const res = await post(`/operations/orders/${id}/voice-note`, { text: t, items: sel }); toast(`Anotado na OS nº ${res.number}`); m.close(); changed(); onSaved && onSaved(); openOrder(app, id, onSaved); }
+    catch (x) { toastError(x); } finally { if (btn.isConnected) busy(btn, false); }
   };
 }
 
@@ -272,7 +299,9 @@ export async function openOrder(app, id, onChange) {
       <div class="row" style="flex-wrap:wrap;gap:8px;align-items:center">${stBadge(o)}${payTag}<span class="hint">${esc(o.customer.name || '')}${o.customer.phone ? ' · ' + esc(o.customer.phone) : ''}</span></div>
       ${V ? `<div class="row" style="flex-wrap:wrap;gap:8px;align-items:center">${badge(V.plate, 'accent')}<span class="hint">${esc([V.model, V.year, V.color].filter(Boolean).join(' · '))}${o.km !== null && o.km !== undefined ? ` · ${o.km.toLocaleString('pt-BR')} km na entrada` : ''}</span></div>` : ''}
       ${o.status === 'awaiting' ? `<div class="callout">${icon('info')}<div>Orçamento enviado em ${fmtDateTime(o.approval_sent_at)}. O cliente responde pelo link; se aprovar por telefone, use "Registrar aprovação".</div></div>` : ''}
-      ${o.approved_at ? `<div class="callout">${icon('badge-check')}<div>Aprovado em ${fmtDateTime(o.approved_at)} ${o.approved_via === 'link' ? `pelo cliente no link (${esc(o.approved_name)})` : `pela equipe (${esc(o.approved_name)})`} · ${brl(o.approved_total_cents)}</div></div>` : ''}
+      ${o.note_pending_at ? `<div class="callout">${icon('alert-triangle')}<div style="flex:1"><b>Anotação do mecânico para montar o pedido</b><div style="white-space:pre-wrap;margin:4px 0 8px">${esc(lastNote(o.reported))}</div>${M || S.can.close ? `<button class="btn primary sm" id="oNd">${icon('check')}Pedido montado</button>` : ''}</div></div>` : ''}
+      ${o.no_approval ? `<div class="callout">${icon('wrench')}<div>Aberta direto em execução, sem aprovação do cliente. O que entra no pedido já vale.</div></div>` : ''}
+      ${o.approved_at && !o.no_approval ? `<div class="callout">${icon('badge-check')}<div>Aprovado em ${fmtDateTime(o.approved_at)} ${o.approved_via === 'link' ? `pelo cliente no link (${esc(o.approved_name)})` : `pela equipe (${esc(o.approved_name)})`} · ${brl(o.approved_total_cents)}</div></div>` : ''}
       ${o.status === 'rejected' ? `<div class="callout">${icon('alert-triangle')}<div>Recusado pelo cliente${o.reject_reason ? ': ' + esc(o.reject_reason) : ''}. Ajuste o orçamento e envie de novo.</div></div>` : ''}
       ${o.status === 'canceled' ? `<div class="callout">${icon('alert-triangle')}<div>Cancelada: ${esc(o.cancel_reason || '')}${C.paid_cents ? ` · há ${brl(C.paid_cents)} recebidos: se devolver ao cliente, estorne na aba Pagamento.` : ''}</div></div>` : ''}
       <div class="chips">${actions.join('')}</div>
@@ -281,7 +310,7 @@ export async function openOrder(app, id, onChange) {
       <section class="card"><div class="card-h"><h3>Pedido</h3><span class="hint">serviços e peças</span></div>
         <div class="seg os-tabs" role="tablist" style="margin-bottom:12px">${ktabs(ptab, o.items)}</div>
         ${itemRows ? `<div class="table-wrap"><table class="t"><thead><tr><th>Item</th><th class="r">Qtd.</th><th class="r">Unitário</th><th class="r">Total</th>${M && editable ? '<th></th>' : ''}</tr></thead><tbody>${itemRows}</tbody></table></div>` : `<p class="hint">${ptab === 'service' ? 'Nenhum serviço ainda.' : 'Nenhuma peça ainda.'}${M && editable ? ` Busque abaixo ${ptab === 'service' ? 'o serviço: o preço vem do cadastro de serviços.' : 'a peça pelo nome, código ou equivalente: o preço vem do estoque.'}` : ''}</p>`}
-        ${M && editable ? `<div id="oPk" style="margin-top:12px"></div>${['approved', 'in_progress', 'awaiting'].includes(o.status) ? '<p class="hint" style="margin:6px 0 0">Mudar o pedido pede nova aprovação do cliente.</p>' : ''}` : ''}
+        ${M && editable ? `<div id="oPk" style="margin-top:12px"></div>${!o.no_approval && ['approved', 'in_progress', 'awaiting'].includes(o.status) ? '<p class="hint" style="margin:6px 0 0">Mudar o pedido pede nova aprovação do cliente.</p>' : ''}` : ''}
         <div class="list" style="margin-top:12px">
           <div><span class="t1">Serviços</span><b class="num">${brl(T.services_cents)}</b></div><div><span class="t1">Peças e produtos</span><b class="num">${brl(T.products_cents)}</b></div>
           ${T.discount_cents ? `<div><span class="t1">Desconto</span><b class="num">− ${brl(T.discount_cents)}</b></div>` : ''}
@@ -354,6 +383,7 @@ export async function openOrder(app, id, onChange) {
         <div class="list">${o.events.map(e => `<div><span class="t1" style="white-space:normal">${esc(e.text)}</span><span class="hint">${esc(e.user || 'Cliente/sistema')} · ${fmtDateTime(e.created_at)}</span></div>`).join('')}</div></section>
       </div>
     </div>`;
+    const nd = $('#oNd', body); if (nd) nd.onclick = () => act(() => post(base + '/note-done', {}), 'Pedido marcado como montado', nd);
     $$('[data-ot]', body).forEach(b => b.onclick = () => { otab = b.dataset.ot; $$('[data-ot]', body).forEach(x => { x.classList.toggle('on', x === b); x.setAttribute('aria-selected', x === b); }); $$('[data-op]', body).forEach(p => { p.hidden = p.dataset.op !== otab; }); });
     // miniaturas das fotos de entrada
     $$('[data-th]', body).forEach(async el => { if (!el.dataset.th) return; try { const a = await get(`/operations/orders/${id}/attachments/${el.dataset.th}`); if (el.isConnected) el.innerHTML = `<img src="data:${a.mime};base64,${a.data}" alt="${esc(a.name)}">`; } catch (_) {} });
@@ -588,7 +618,7 @@ function printOrder(o) {
 /* ---------- página ---------- */
 export default async function render({ root, query, app, route }) {
   let S; try { S = await setup(true); } catch (e) { root.innerHTML = errorBox(e, false); return; }
-  const FILTERS = [['open', 'Em aberto'], ['awaiting', 'Aguardando aprovação'], ['in_progress', 'Em execução'], ['late', 'Atrasadas'], ['done', 'Concluídas'], ['delivered', 'Entregues'], ['canceled', 'Canceladas'], ['all', 'Todas']];
+  const FILTERS = [['open', 'Em aberto'], ['notes', 'Para montar pedido'], ['awaiting', 'Aguardando aprovação'], ['in_progress', 'Em execução'], ['late', 'Atrasadas'], ['done', 'Concluídas'], ['delivered', 'Entregues'], ['canceled', 'Canceladas'], ['all', 'Todas']];
   const W = S.profile === 'oficina', aba = query.get('aba');
   const TABS = [...(W ? [['hoje', 'calendar', 'Hoje'], ...(S.can.manage ? [['entrada', 'plus', 'Entrada de veículo']] : [])] : []), ['ordens', 'wrench', 'Ordens de serviço'], ['servicos', 'file-text', 'Serviços e preços'], ['vendas', 'users', S.can.close ? 'Vendas por mecânico' : 'Minhas vendas'], ...(S.can.close ? [['caixa', 'wallet', 'Caixa'], ['relatorio', 'bar-chart', 'Relatório']] : [])];
   const st = { tab: TABS.some(t => t[0] === aba) ? aba : W && !query.get('status') ? 'hoje' : 'ordens', status: FILTERS.some(f => f[0] === query.get('status')) ? query.get('status') : 'open', q: '', mine: false, page: 1 };

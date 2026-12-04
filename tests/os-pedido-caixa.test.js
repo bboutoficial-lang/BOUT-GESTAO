@@ -154,6 +154,34 @@ test('vendas por mecânico: o caixa vê todos; o mecânico, com o próprio login
   assert.equal((await other.get('/operations/sales')).data.rows.some(x => x.user_id === me), false, 'outra empresa não vê');
 });
 
+test('entrada direta: OS salva já em execução sem aprovação; o áudio anota na OS aberta e a autopeças monta o pedido', async () => {
+  const c = await tech.post('/operations/orders', { new_customer: { name: 'Entrada direta (fictício)', phone: '11 90000-0000' }, vehicle: { plate: 'DIR2A34', model: 'Uno', color: 'Prata' }, no_approval: true });
+  assert.equal(c.status, 200, JSON.stringify(c.data));
+  let o = (await own.get('/operations/orders/' + c.data.id)).data;
+  assert.equal(o.status, 'in_progress', 'sem peça e sem aprovação, já vai para execução'); assert.equal(o.no_approval, 1); assert.equal(o.items.length, 0);
+  // depois, pelo áudio: acha a OS aberta pela placa
+  const v = (await tech.post('/operations/voice', { text: 'placa DIR2A34 preciso de 1 óleo sintético e troca de óleo 90 reais' })).data;
+  assert.deepEqual(v.open_orders.map(x => x.id), [c.data.id]);
+  assert.equal((await tech.post('/operations/voice', { text: 'ordem de serviço número ' + c.data.number + ' preciso de vela' })).data.open_orders[0].id, c.data.id, 'acha pelo número dito');
+  const items = v.match.items.filter(i => i.found).map(i => ({ kind: i.kind, service_id: i.service_id || null, product_id: i.product_id || null, description: i.description, qty_m: i.qty_m, price_cents: i.price_cents }));
+  assert.equal((await tech.post(`/operations/orders/${c.data.id}/voice-note`, { text: '' })).status, 400);
+  assert.equal((await tech.post(`/operations/orders/${c.data.id}/voice-note`, { text: 'preciso de 1 óleo sintético e troca de óleo 90 reais', items })).status, 200);
+  o = (await own.get('/operations/orders/' + c.data.id)).data;
+  assert.equal(o.status, 'in_progress', 'incluir peça não volta para orçamento'); assert.ok(o.items.every(i => i.approval === 'approved'), 'o que entra já vale');
+  assert.match(o.reported, /\] preciso de 1 óleo sintético/); assert.ok(o.note_pending_at);
+  assert.ok((await own.get('/operations/orders?status=notes')).data.rows.some(x => x.id === c.data.id), 'aparece em "Para montar pedido"');
+  assert.equal((await own.get('/operations/setup')).data.summary.notes >= 1, true);
+  // autopeças inclui a peça certa (continua em execução) e marca o pedido como montado
+  assert.equal((await own.post(`/operations/orders/${c.data.id}/items`, { kind: 'product', product_id: P1, qty_m: 1000 })).status, 200);
+  assert.equal((await own.get('/operations/orders/' + c.data.id)).data.status, 'in_progress');
+  assert.equal((await own.post(`/operations/orders/${c.data.id}/note-done`, {})).status, 200);
+  assert.equal((await own.get('/operations/orders/' + c.data.id)).data.note_pending_at, null);
+  assert.equal((await other.post(`/operations/orders/${c.data.id}/voice-note`, { text: 'x' })).status, 404, 'outra empresa não anota');
+  // sem a opção, continua como orçamento (quem usa aprovação do cliente não muda)
+  const q = await own.post('/operations/orders', { new_customer: { name: 'Com aprovação (fictício)' }, title: 'Orçamento' });
+  assert.equal((await own.get('/operations/orders/' + q.data.id)).data.status, 'quote');
+});
+
 test('autopeças: "Pôr na OS" só existe com o módulo de OS ligado', async () => {
   assert.equal((await own.get('/parts/setup')).data.can.os, true);
   const id = (await own.post('/operations/orders', { new_customer: { name: 'Balcão (fictício)' }, title: 'Peça do balcão' })).data.id;

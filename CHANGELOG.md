@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.82.0] · 04/12/2026 · OS: entrada direta do veículo e anotação do mecânico pelo áudio
+### Adicionado
+- **Entrada direta:** na nova OS, a opção "Já entra em execução, sem aprovação do cliente". O mecânico põe nome, telefone, placa, cor e fotos e salva. A OS vai direto para Em execução, mesmo sem peça. Em oficina a opção já vem marcada, e a última escolha fica lembrada no aparelho. Sem a opção, nada muda para quem usa aprovação do cliente.
+- Numa OS aberta direto, o que entra no pedido já vale: incluir peça ou serviço não volta a OS para orçamento.
+- **Anotação pelo áudio na OS já aberta:** o pedido falado acha a OS aberta pela placa, pelo cliente ou pelo número dito ("ordem de serviço número 12"). Aí oferece "Anotar na OS já aberta" em vez de abrir outra. A anotação entra no relato com data, hora e nome do mecânico. As peças e serviços achados no cadastro podem entrar no pedido; o resto fica só na anotação.
+- **Para montar pedido:** a OS anotada ganha a marca "Montar pedido" (lista, filtro e aviso dentro da OS com a anotação). Quem cuida da autopeças ou do caixa inclui as peças e serviços e toca em "Pedido montado".
+- Migration 074: `ops_orders.no_approval` e `ops_orders.note_pending_at`.
+
 ## [0.81.1] · 04/12/2026 · OS: pedido falado que entende, abas de serviços e peças, vendas por mecânico
 ### Alterado
 - **Pedido falado mais esperto:** entende o pedido sem as palavras "peça" ou "serviço". "Troca de vela 120 reais, preciso da vela NGK pro Gol" vira o serviço Troca de vela a R$ 120 e a peça Vela NGK pro Gol. Entende verbos (trocar, colocar, fazer, instalar, preciso de), preços falados ("R$ 120", "150 reais", "cento e vinte reais", "4 pneus por 1.200 no total"), quantidades, placa, modelo e ano sem vírgulas, e que "o carro está falhando" é relato, não modelo.

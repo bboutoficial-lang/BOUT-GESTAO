@@ -93,6 +93,8 @@ function setStatus(ctx, o, to, extra = {}, text) {
 }
 // Alterar itens/desconto depois da aprovação exige nova aprovação do cliente
 function invalidateApproval(ctx, o) {
+  // OS aberta direto (sem aprovação do cliente): o que entra no pedido já vale e a OS não volta para orçamento
+  if (o.no_approval) { D.run("UPDATE ops_items SET approval='approved', decided_at=? WHERE order_id=? AND approval='pending' AND archived_at IS NULL", D.now(), o.id); return; }
   if (['approved', 'in_progress'].includes(o.status) || o.status === 'awaiting') {
     D.run("UPDATE ops_orders SET status='quote', approved_at=NULL, approved_name=NULL, approved_via=NULL, approved_total_cents=NULL, approval_token_hash=NULL, approval_sent_at=NULL, updated_at=? WHERE id=?", D.now(), o.id);
     D.run("UPDATE ops_items SET approval='pending', decided_at=NULL WHERE order_id=? AND executed_at IS NULL", o.id);
@@ -153,6 +155,7 @@ function detail(ctx, o) {
 function listRows(ctx, { status = 'open', q = '', mine = false, customer = null, page = 1, size = 50 } = {}) {
   const cid = ctx.company.id; let where = 'o.company_id=? AND o.archived_at IS NULL'; const a = [cid];
   if (status === 'open') where += " AND o.status IN ('quote','awaiting','approved','rejected','in_progress','done')";
+  else if (status === 'notes') where += " AND o.note_pending_at IS NOT NULL AND o.status IN ('quote','awaiting','approved','rejected','in_progress','done')";
   else if (status === 'late') { where += " AND o.status IN ('approved','in_progress') AND o.due_date < ?"; a.push(today()); }
   else if (STATUS[status]) { where += ' AND o.status=?'; a.push(status); }
   if (mine) { where += ' AND o.assigned_to=?'; a.push(ctx.user.id); }
@@ -160,14 +163,14 @@ function listRows(ctx, { status = 'open', q = '', mine = false, customer = null,
   if (q) { const n = parseInt(q, 10); where += ' AND (c.name LIKE ? OR o.title LIKE ? OR o.equipment LIKE ? OR o.number=?)'; a.push(`%${q}%`, `%${q}%`, `%${q}%`, Number.isFinite(n) ? n : -1); }
   const from = 'FROM ops_orders o JOIN customers c ON c.id=o.customer_id LEFT JOIN users u ON u.id=o.assigned_to';
   const total = D.get(`SELECT count(*) n ${from} WHERE ${where}`, ...a).n;
-  const rows = D.all(`SELECT o.id, o.number, o.title, o.equipment, o.status, o.due_date, o.created_at, o.discount_cents, c.name AS customer, u.name AS assigned ${from} WHERE ${where}
+  const rows = D.all(`SELECT o.id, o.number, o.title, o.equipment, o.status, o.due_date, o.created_at, o.discount_cents, o.note_pending_at, c.name AS customer, u.name AS assigned ${from} WHERE ${where}
     ORDER BY CASE o.status WHEN 'in_progress' THEN 0 WHEN 'approved' THEN 1 WHEN 'awaiting' THEN 2 WHEN 'quote' THEN 3 WHEN 'done' THEN 4 ELSE 5 END, o.due_date IS NULL, o.due_date, o.number DESC LIMIT ? OFFSET ?`, ...a, size, (page - 1) * size)
     .map(r => ({ ...r, status_label: STATUS[r.status], total_cents: totals(r.id, r.discount_cents).total_cents, late: !!(r.due_date && r.due_date < today() && ['approved', 'in_progress'].includes(r.status)) }));
   return { total, rows, page, pages: Math.max(1, Math.ceil(total / size)) };
 }
 function summary(ctx) {
   const cid = ctx.company.id, cnt = st => D.get(`SELECT count(*) n FROM ops_orders WHERE company_id=? AND archived_at IS NULL AND status IN (${st})`, cid).n;
-  return { quote: cnt("'quote','rejected'"), awaiting: cnt("'awaiting'"), approved: cnt("'approved'"), in_progress: cnt("'in_progress'"), done: cnt("'done'"),
+  return { notes: D.get("SELECT count(*) n FROM ops_orders WHERE company_id=? AND archived_at IS NULL AND note_pending_at IS NOT NULL AND status IN ('quote','awaiting','approved','rejected','in_progress','done')", cid).n, quote: cnt("'quote','rejected'"), awaiting: cnt("'awaiting'"), approved: cnt("'approved'"), in_progress: cnt("'in_progress'"), done: cnt("'done'"),
     late: D.get("SELECT count(*) n FROM ops_orders WHERE company_id=? AND archived_at IS NULL AND status IN ('approved','in_progress') AND due_date < ?", cid, today()).n };
 }
 // Relatório do período: OS entregues, faturamento, custo, margem, tempo médio e por responsável
@@ -437,7 +440,12 @@ function register(on) {
       D.run(`INSERT INTO ops_orders (id, company_id, number, ${OCOLS.join(',')}, vehicle_id, km, status, created_by, created_at, updated_at) VALUES (?,?,?,${OCOLS.map(() => '?').join(',')},?,?,'quote',?,?,?)`, id, cid, number, ...OCOLS.map(k => o[k]), vh ? vh.vehicle.id : null, vh ? vh.km : null, ctx.user.id, t, t);
       items.forEach((i, n) => D.run('INSERT INTO ops_items (id, company_id, order_id, kind, product_id, service_id, description, qty_m, price_cents, cost_cents, position) VALUES (?,?,?,?,?,?,?,?,?,?,?)', D.uuid(), cid, id, i.kind, i.product_id, i.service_id, i.description, i.qty_m, i.price_cents, i.cost_cents, n));
       checklist.forEach((x, n) => D.run('INSERT INTO ops_checklist (id, company_id, order_id, text, position) VALUES (?,?,?,?,?)', D.uuid(), cid, id, x, n));
-      event(ctx, id, 'created', `OS nº ${number} aberta${vh ? ` · veículo ${vh.vehicle.plate}${vh.km !== null ? ` · ${vh.km.toLocaleString('pt-BR')} km` : ''}` : ''}${nc ? ' · cliente novo cadastrado' : ''}`);
+      if (b.no_approval) {
+        const tt = totals(id, o.discount_cents || 0), who = (D.get('SELECT name FROM users WHERE id=?', ctx.user.id) || {}).name || null;
+        D.run("UPDATE ops_orders SET no_approval=1, status='in_progress', started_at=?, approved_at=?, approved_name=?, approved_via='internal', approved_total_cents=? WHERE id=?", t, t, who, tt.total_cents, id);
+        D.run("UPDATE ops_items SET approval='approved', decided_at=? WHERE order_id=?", t, id);
+      }
+      event(ctx, id, 'created', `OS nº ${number} aberta${b.no_approval ? ' direto em execução, sem aprovação do cliente' : ''}${vh ? ` · veículo ${vh.vehicle.plate}${vh.km !== null ? ` · ${vh.km.toLocaleString('pt-BR')} km` : ''}` : ''}${nc ? ' · cliente novo cadastrado' : ''}`);
     });
     LOG(ctx, req, 'create', id, audit.diff(null, { ...o, ...(vh ? { placa: vh.vehicle.plate } : {}) })); return { id, number, customer_id: o.customer_id, vehicle_id: vh ? vh.vehicle.id : null };
   });
@@ -578,6 +586,30 @@ function register(on) {
   });
 
   /* ----- anotação no histórico ----- */
+  // Anotação do mecânico numa OS já aberta (do pedido falado): entra no relato com data, hora e nome e a OS fica
+  // "para montar o pedido" até alguém (autopeças/caixa) incluir as peças e serviços e marcar como montado.
+  on('POST', '/operations/orders/:id/voice-note', async (ctx, req, P) => {
+    need(ctx, 'operations.manage');
+    const o = getOrder(ctx, P.id); if (!EDITABLE.includes(o.status)) fail(409, 'Esta OS já foi concluída, entregue ou cancelada');
+    const b = await readJson(req), text = V.str(b.text, { name: 'Anotação', required: true, max: 2000 });
+    const items = Array.isArray(b.items) ? b.items.slice(0, 30).map(i => readItem(ctx, i)) : [];
+    const who = (D.get('SELECT name FROM users WHERE id=?', ctx.user.id) || {}).name || '', br = new Date(Date.now() - 3 * 3600e3).toISOString();
+    const add = `[${br.slice(8, 10)}/${br.slice(5, 7)} ${br.slice(11, 16)} · ${who}] ${text}`, rep = (o.reported ? o.reported + '\n\n' : '') + add;
+    if (rep.length > 4000) fail(400, 'O relato desta OS já está cheio (4.000 letras). Escreva a anotação no Histórico da OS.');
+    D.tx(() => {
+      D.run('UPDATE ops_orders SET reported=?, note_pending_at=?, updated_at=? WHERE id=?', rep, D.now(), D.now(), o.id);
+      for (const i of items) { const id = D.uuid(); D.run('INSERT INTO ops_items (id, company_id, order_id, kind, product_id, service_id, description, qty_m, price_cents, cost_cents, position) VALUES (?,?,?,?,?,?,?,?,?,?,(SELECT COALESCE(max(position),0)+1 FROM ops_items WHERE order_id=?))', id, ctx.company.id, o.id, i.kind, i.product_id, i.service_id, i.description, i.qty_m, i.price_cents, i.cost_cents, o.id); event(ctx, o.id, 'item', `Item incluído pela anotação: ${i.description}`); }
+      if (items.length) invalidateApproval(ctx, o);
+      event(ctx, o.id, 'note', `Anotação do mecânico: ${text}`.slice(0, 1000));
+    });
+    LOG(ctx, req, 'voice_note', o.id, { anotacao: [null, text.slice(0, 200)], itens: [null, items.length] }); return { ok: true, number: o.number };
+  });
+  on('POST', '/operations/orders/:id/note-done', async (ctx, req, P) => {
+    if (!can(ctx, 'operations.close')) need(ctx, 'operations.manage');
+    const o = getOrder(ctx, P.id); if (!o.note_pending_at) return { ok: true };
+    D.tx(() => { D.run('UPDATE ops_orders SET note_pending_at=NULL, updated_at=? WHERE id=?', D.now(), o.id); event(ctx, o.id, 'note', 'Pedido montado a partir da anotação do mecânico'); });
+    LOG(ctx, req, 'note_done', o.id, { note_pending_at: [o.note_pending_at, null] }); return { ok: true };
+  });
   on('POST', '/operations/orders/:id/notes', async (ctx, req, P) => {
     need(ctx, 'operations.manage');
     const o = getOrder(ctx, P.id), t = V.str((await readJson(req)).text, { name: 'Anotação', required: true, max: 1000 });
@@ -811,7 +843,14 @@ function register(on) {
       } catch (e) { note = 'A BOUT IA não respondeu agora; o pedido foi montado pelas palavras-chave.'; }
     } else if (AI.configured()) note = 'Os créditos da BOUT IA acabaram; o pedido foi montado pelas palavras-chave.';
     if (!fields) fields = parseSpoken(text);
-    return { source, note, credits, fields, match: matchSpoken(ctx, fields) };
+    const match = matchSpoken(ctx, fields), vid = match.vehicle && match.vehicle.id, cus = match.customer && match.customer.id;
+    const num = (D.fold(text).match(/(?:ordem de servico|ordem|os|o s)\s+(?:numero|n[o.º°]*)\s*(\d{1,6})|ordem de servico\s+(\d{1,6})/) || []).slice(1).find(Boolean);
+    const conds = [], ca = [];
+    if (num) { conds.push('o.number=?'); ca.push(Number(num)); } if (vid) { conds.push('o.vehicle_id=?'); ca.push(vid); } if (cus) { conds.push('o.customer_id=?'); ca.push(cus); }
+    const open_orders = conds.length ? D.all(`SELECT o.id, o.number, o.title, o.status, c.name AS customer, v.plate FROM ops_orders o JOIN customers c ON c.id=o.customer_id LEFT JOIN ops_vehicles v ON v.id=o.vehicle_id
+        WHERE o.company_id=? AND o.archived_at IS NULL AND o.status IN ('quote','awaiting','approved','rejected','in_progress') AND (${conds.join(' OR ')}) ORDER BY o.number DESC LIMIT 5`, cid, ...ca)
+      .map(r => ({ ...r, status_label: STATUS[r.status] })) : [];
+    return { source, note, credits, fields, match, open_orders };
   });
   on('POST', '/operations/orders/:id/archive', async (ctx, req, P) => {
     need(ctx, 'operations.close');
