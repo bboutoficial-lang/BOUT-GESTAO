@@ -88,7 +88,7 @@ export default async function render({ root, app }) {
     else A.segment2 = k;
     ynTouched = false;
     const on = chosen();
-    $('[data-seg]', root).forEach(x => { const v = on.includes(x.dataset.seg); x.classList.toggle('on', v); x.setAttribute('aria-pressed', v); });
+    $$('[data-seg]', root).forEach(x => { const v = on.includes(x.dataset.seg); x.classList.toggle('on', v); x.setAttribute('aria-pressed', v); });
     const sel = $('#segSel', root); if (sel) sel.innerHTML = on.length ? `${icon('check')}Perfil escolhido: <b>${esc(chosenNames(' + '))}</b>` : '';
   };
 

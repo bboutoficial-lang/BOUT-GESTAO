@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.75.2] · 04/12/2026 · Escolha de profissão no onboarding
+### Corrigido
+- **Onboarding**: tocar numa profissão não marcava o botão nem mostrava "Perfil escolhido" (erro desde a 0.66.0). Agora marca até 2 profissões, como previsto.
+- Teste novo que barra esse tipo de erro em todas as telas.
+
 ## [0.75.1] · 04/12/2026 · Alinhamento e espaçamento dos cards
 ### Corrigido
 - **Profissões**: cada módulo numa linha com colunas fixas (ícone, nome e descrição, situação, botão). Selos e botões ficam alinhados em todas as linhas e cards, a descrição ocupa uma linha (texto completo ao passar o mouse) e cards da mesma fileira têm a mesma altura, sem buracos.
