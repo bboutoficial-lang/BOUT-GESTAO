@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.50.0] · 03/12/2026 · Perfil Fisioterapeuta
+### Adicionado
+- **Perfil Fisioterapeuta (v2)**: abre no novo **Painel Hoje** do BOUT Health (Clínica › Hoje) com próximas sessões, evolução pendente (só para quem tem acesso clínico) e reavaliações vencidas.
+- **Indicador "Planos com reavaliação vencida"** = planos ativos com a reavaliação vencida ÷ planos ativos; sem plano ativo aparece "sem base no período".
+- **Plano de sessões no prontuário**: objetivo funcional (criptografado), sessões usadas e restantes, próxima reavaliação e intervalo (7 a 365 dias). Registrar avaliação ou reavaliação no plano recalcula a próxima data.
+- **Tipo do registro** (avaliação, evolução, reavaliação) e ligação com o plano; ordem própria por paciente (vários registros no mesmo dia mantêm a sequência).
+- **Exportar evolução** (profissional): arquivo com manifesto (paciente, quem exportou, contagem de registros, adendos e anexos) e os registros na ordem, com autoria, assinatura e adendos. Auditado.
+- **Importar histórico**: registros de outro sistema entram assinados com o autor original, na ordem do arquivo, com anexos de imagem; reimportar a mesma referência não duplica; erros por registro sem bloquear os demais.
+- **Parcelas na venda do pacote** (até 24): um lançamento por mês, centavos que sobram na 1ª; o financeiro confirma cada parcela no BOUT Finance sem acesso ao prontuário.
+### Segurança
+- Recepção remarca na agenda e vê o plano administrativo (sessões restantes, data da reavaliação), nunca o objetivo nem a evolução. A ficha do paciente não envia mais o campo criptografado do plano.
+### Técnico
+- Migration `053_health_plans`: `hlt_packages` + `goal_enc`, `reeval_due`, `reeval_every_days`; `hlt_records` + `kind`, `origin`, `external_ref` (única por paciente), `seq`, `package_id`. Rotas `GET /health/today`, `PUT /health/packages/:id/plan`, `GET /health/patients/:id/records/export`, `POST /health/patients/:id/records/import`. Testes em `tests/physio.test.js`.
 ## [0.49.2] · 03/12/2026 · Funcionário IA 24 horas
 ### Adicionado
 - **Funcionário IA 24 horas, sem depender do app aberto**: ele roda no servidor; a tela agora mostra "Ligado 24 horas: responde mesmo com o app, o celular e o computador desligados".

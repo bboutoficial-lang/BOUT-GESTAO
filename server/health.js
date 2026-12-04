@@ -14,6 +14,8 @@ const audit = require('./audit');
 const TZ = -3 * 36e5;
 const today = () => new Date(Date.now() + TZ).toISOString().slice(0, 10);
 const addDays = (d, n) => new Date(Date.parse(d + 'T00:00:00Z') + n * 864e5).toISOString().slice(0, 10);
+// mesmo dia nos meses seguintes; dia 31 em mês curto vira o último dia do mês
+const addMonths = (d, n) => { const [y, m, dd] = d.split('-').map(Number), last = new Date(Date.UTC(y, m - 1 + n + 1, 0)).getUTCDate(); return new Date(Date.UTC(y, m - 1 + n, Math.min(dd, last))).toISOString().slice(0, 10); };
 const sha = t => crypto.createHash('sha256').update(t).digest('hex');
 const LOG = (ctx, req, action, entity, id, changes) => audit.log({ companyId: ctx.company.id, userId: ctx.user.id, action, entity, entityId: id, changes, ip: ipOf(req) });
 const qs = req => new URL(req.url, 'http://x').searchParams;
@@ -135,7 +137,7 @@ function register(on) {
     return { ...p, portal_token_hash: undefined, portal_active: !!p.portal_token_hash,
       consent_active: !!D.get('SELECT 1 FROM hlt_consents WHERE company_id=? AND patient_id=? AND revoked_at IS NULL', cid, p.id), consent_terms: require('./health-clinical').consentTerms(cid),
       packages: D.all('SELECT k.*, r.name AS professional FROM hlt_packages k LEFT JOIN hlt_professionals h ON h.id=k.professional_id LEFT JOIN sch_resources r ON r.id=h.resource_id WHERE k.company_id=? AND k.patient_id=? ORDER BY k.status=\'active\' DESC, k.created_at DESC', cid, p.id)
-        .map(k => ({ ...k, remaining: k.total_sessions - k.used_sessions, expired: !!(k.valid_until && k.valid_until < t) })),
+        .map(k => ({ ...k, goal_enc: undefined, remaining: k.total_sessions - k.used_sessions, expired: !!(k.valid_until && k.valid_until < t), reeval_late: !!(k.status === 'active' && k.reeval_due && k.reeval_due < t) })),
       sessions: D.all('SELECT s.id, s.date, s.status, s.price_cents, s.package_id, s.appointment_id, s.fin_entry_id, s.admin_notes, s.canceled_at, r.name AS professional FROM hlt_sessions s JOIN hlt_professionals h ON h.id=s.professional_id JOIN sch_resources r ON r.id=h.resource_id WHERE s.company_id=? AND s.patient_id=? ORDER BY s.date DESC, s.created_at DESC LIMIT 100', cid, p.id),
       returns: D.all('SELECT x.*, r.name AS professional FROM hlt_returns x LEFT JOIN hlt_professionals h ON h.id=x.professional_id LEFT JOIN sch_resources r ON r.id=h.resource_id WHERE x.company_id=? AND x.patient_id=? ORDER BY x.due_date DESC LIMIT 50', cid, p.id).map(x => ({ ...x, status_label: RSTATUS[x.status], late: x.status === 'pending' && x.due_date < t })),
       upcoming: D.all("SELECT a.id, a.starts_at, a.status, r.name AS professional, sv.name AS service FROM sch_appointments a JOIN sch_resources r ON r.id=a.resource_id LEFT JOIN sch_services sv ON sv.id=a.service_id WHERE a.company_id=? AND a.customer_id=? AND a.status IN ('scheduled','confirmed') AND substr(a.starts_at,1,10) >= ? ORDER BY a.starts_at LIMIT 20", cid, p.customer_id, t),
@@ -159,9 +161,16 @@ function register(on) {
     if (o.professional_id) getProf(ctx, o.professional_id);
     if (b.charge && !ctx.modules.active.has('finance')) fail(400, 'Ative o BOUT Finance para lançar a cobrança');
     if (b.charge && !o.price_cents) fail(400, 'Informe o valor do pacote para cobrar');
+    // parcelas: um lançamento por mês a partir do 1º vencimento; o resto dos centavos fica na 1ª; só a 1ª pode entrar paga
+    const n = int(b.installments, 'Parcelas', { min: 1, max: 24, def: 1 }), due1 = V.date(b.due_date, 'Vencimento') || today();
     const id = D.uuid();
     D.tx(() => {
-      const fin = b.charge ? income(ctx, { amount: o.price_cents, description: `Pacote ${o.name} · ${p.name}`, customer_id: p.customer_id, document: 'Pacote', paid: !!b.paid, due: V.date(b.due_date, 'Vencimento'), account_id: b.account_id }) : null;
+      let fin = null;
+      if (b.charge) for (let i = 0; i < n; i++) {
+        const part = Math.floor(o.price_cents / n) + (i === 0 ? o.price_cents % n : 0);
+        const e = income(ctx, { amount: part, description: `Pacote ${o.name} · ${p.name}${n > 1 ? ` · ${i + 1}/${n}` : ''}`, customer_id: p.customer_id, document: 'Pacote', paid: i === 0 && !!b.paid, due: addMonths(due1, i), account_id: b.account_id });
+        if (!fin) fin = e;
+      }
       D.run('INSERT INTO hlt_packages (id, company_id, patient_id, professional_id, name, total_sessions, price_cents, valid_until, fin_entry_id, created_by, created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)', id, ctx.company.id, p.id, o.professional_id, o.name, o.total_sessions, o.price_cents, o.valid_until, fin, ctx.user.id, D.now());
     });
     LOG(ctx, req, 'create', 'hlt_package', id, audit.diff(null, o)); return { id };
@@ -280,6 +289,33 @@ function register(on) {
       out = { id, sessions: ss.length, amount_cents: amount, fin_entry_id: fin };
     });
     LOG(ctx, req, 'pay', 'hlt_payout', id, { amount_cents: [null, out.amount_cents] }); return out;
+  });
+
+  /* ----- Painel Hoje: próxima sessão, evolução pendente e reavaliações vencidas ----- */
+  // Recepção vê agenda e reavaliações vencidas (datas, sem conteúdo clínico); evolução pendente só aparece para quem
+  // tem acesso clínico. Profissional sem visão geral vê só os próprios pacientes.
+  on('GET', '/health/today', ctx => {
+    need(ctx, 'health.view'); const cid = ctx.company.id, t = today(), now = new Date(Date.now() + TZ).toISOString().slice(0, 16);
+    // profissional ligado à agenda e sem visão geral do prontuário vê só os próprios; recepção (sem agenda própria) vê todos
+    const clinical = can(ctx, 'health.clinical'), all = can(ctx, 'health.clinical_all');
+    const mine = D.all('SELECT h.id, h.resource_id FROM hlt_professionals h JOIN sch_resources r ON r.id=h.resource_id WHERE h.company_id=? AND r.user_id=? AND h.archived_at IS NULL', cid, ctx.user.id);
+    const onlyMine = !all && mine.length > 0, rIds = mine.map(m => m.resource_id), pIds = mine.map(m => m.id), ph = a => a.map(() => '?').join(',') || "''";
+    const next = D.all(`SELECT a.id, a.starts_at, a.ends_at, a.status, c.name AS patient, r.name AS professional, sv.name AS service,
+        (SELECT p.id FROM hlt_patients p WHERE p.company_id=a.company_id AND p.customer_id=a.customer_id) AS patient_id
+      FROM sch_appointments a JOIN sch_resources r ON r.id=a.resource_id LEFT JOIN customers c ON c.id=a.customer_id LEFT JOIN sch_services sv ON sv.id=a.service_id
+      WHERE a.company_id=? AND a.status IN ('scheduled','confirmed') AND substr(a.starts_at,1,10)=? AND a.ends_at >= ? ${onlyMine ? `AND a.resource_id IN (${ph(rIds)})` : ''} ORDER BY a.starts_at LIMIT 50`, cid, t, now, ...(onlyMine ? rIds : []));
+    const pending = clinical ? D.all(`SELECT s.id AS session_id, s.date, s.patient_id, c.name AS patient, r.name AS professional FROM hlt_sessions s JOIN hlt_patients p ON p.id=s.patient_id JOIN customers c ON c.id=p.customer_id
+        JOIN hlt_professionals h ON h.id=s.professional_id JOIN sch_resources r ON r.id=h.resource_id
+      WHERE s.company_id=? AND s.status='attended' AND s.canceled_at IS NULL AND s.date >= ? AND NOT EXISTS (SELECT 1 FROM hlt_records x WHERE x.session_id=s.id AND x.archived_at IS NULL)
+        ${can(ctx, 'health.clinical_all') ? '' : `AND s.professional_id IN (${ph(pIds)})`} ORDER BY s.date DESC LIMIT 50`, cid, addDays(t, -30), ...(can(ctx, 'health.clinical_all') ? [] : pIds)) : null;
+    const scope = onlyMine ? `AND (k.professional_id IN (${ph(pIds)}) OR k.patient_id IN (SELECT patient_id FROM hlt_sessions WHERE professional_id IN (${ph(pIds)})))` : '', sa = onlyMine ? [...pIds, ...pIds] : [];
+    const reeval = D.all(`SELECT k.id, k.name, k.reeval_due, k.total_sessions-k.used_sessions AS remaining, k.patient_id, c.name AS patient FROM hlt_packages k JOIN hlt_patients p ON p.id=k.patient_id JOIN customers c ON c.id=p.customer_id
+      WHERE k.company_id=? AND k.status='active' AND k.reeval_due IS NOT NULL AND k.reeval_due < ? ${scope} ORDER BY k.reeval_due LIMIT 50`, cid, t, ...sa);
+    // indicador: planos com reavaliação vencida ÷ planos ativos (sem plano ativo = sem base no período)
+    const active = D.get(`SELECT count(*) n FROM hlt_packages k WHERE k.company_id=? AND k.status='active' ${scope}`, cid, ...sa).n;
+    const late = D.get(`SELECT count(*) n FROM hlt_packages k WHERE k.company_id=? AND k.status='active' AND k.reeval_due IS NOT NULL AND k.reeval_due < ? ${scope}`, cid, t, ...sa).n;
+    return { today: t, next, pending_records: pending, reeval_late: reeval, scope: onlyMine ? 'mine' : 'all',
+      indicator: { label: 'Planos com reavaliação vencida', late, active, pct: active ? Math.round(late / active * 1000) / 10 : null } };
   });
 
   /* ----- indicadores ----- */

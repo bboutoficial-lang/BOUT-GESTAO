@@ -68,7 +68,7 @@ export async function openPatient(app, id, onSaved) {
       <div class="row" style="gap:6px;margin-top:8px">${p.portal_active ? badge('Link ativo', 'success') : badge('Sem link', 'neutral')}${M ? `<button class="btn secondary sm" id="pLk">${p.portal_active ? 'Gerar novo link' : 'Gerar link'}</button>${p.portal_active ? '<button class="btn secondary sm" id="pRv">Desativar</button>' : ''}` : ''}</div><div id="pOut"></div></section>
     ${p.upcoming.length ? `<section class="card"><div class="card-h"><h3>Próximos agendamentos</h3></div><div class="list">${p.upcoming.map(a => `<div><span class="t1">${fmtDateTime(a.starts_at)} · ${esc(a.service || 'Atendimento')}</span><span class="hint">${esc(a.professional)}</span></div>`).join('')}</div></section>` : ''}
     <section class="card"><div class="card-h"><h3>Pacotes</h3>${S.can.finance ? `<button class="btn secondary sm" id="pPk">${icon('plus')}Vender pacote</button>` : ''}</div>
-      <div class="list">${p.packages.map(k => `<div><span class="t1">${esc(k.name)}${k.professional ? ` <span class="hint">· ${esc(k.professional)}</span>` : ''}<br><span class="hint">${k.used_sessions} usada(s) de ${k.total_sessions}${k.valid_until ? ' · válido até ' + fmtDateFull(k.valid_until) : ''}</span></span>${badge(k.status === 'active' ? (k.expired ? 'Vencido' : `${k.remaining} restante(s)`) : k.status === 'finished' ? 'Concluído' : 'Cancelado', k.status === 'active' ? (k.expired ? 'destructive' : 'success') : 'neutral')}${S.can.finance ? `<span class="num hint">${brl(k.price_cents)}</span>` : ''}${k.status === 'active' && S.can.finance ? `<button class="icon-btn" data-kc="${k.id}" aria-label="Cancelar pacote">${icon('trash')}</button>` : ''}</div>`).join('') || '<p class="hint">Nenhum pacote.</p>'}</div></section>
+      <div class="list">${p.packages.map(k => `<div><span class="t1">${esc(k.name)}${k.professional ? ` <span class="hint">· ${esc(k.professional)}</span>` : ''}<br><span class="hint">${k.used_sessions} usada(s) de ${k.total_sessions}${k.valid_until ? ' · válido até ' + fmtDateFull(k.valid_until) : ''}${k.reeval_due ? ' · reavaliação ' + fmtDateFull(k.reeval_due) : ''}</span></span>${k.reeval_late ? badge('Reavaliação vencida', 'destructive') : ''}${badge(k.status === 'active' ? (k.expired ? 'Vencido' : `${k.remaining} restante(s)`) : k.status === 'finished' ? 'Concluído' : 'Cancelado', k.status === 'active' ? (k.expired ? 'destructive' : 'success') : 'neutral')}${S.can.finance ? `<span class="num hint">${brl(k.price_cents)}</span>` : ''}${k.status === 'active' && S.can.finance ? `<button class="icon-btn" data-kc="${k.id}" aria-label="Cancelar pacote">${icon('trash')}</button>` : ''}</div>`).join('') || '<p class="hint">Nenhum pacote.</p>'}</div></section>
     <section class="card"><div class="card-h"><h3>Retornos</h3>${M ? `<button class="btn secondary sm" id="pRt">${icon('plus')}Marcar retorno</button>` : ''}</div>
       <div class="list">${p.returns.map(x => `<div><span class="t1">${fmtDateFull(x.due_date)}${x.reason ? ` · ${esc(x.reason)}` : ''}${x.professional ? ` <span class="hint">· ${esc(x.professional)}</span>` : ''}</span>${badge(x.late ? 'Atrasado' : x.status_label, x.late ? 'destructive' : RT[x.status])}</div>`).join('') || '<p class="hint">Nenhum retorno.</p>'}</div></section>
     <section class="card"><div class="card-h"><h3>Sessões</h3></div>
@@ -100,13 +100,20 @@ export async function openPatient(app, id, onSaved) {
       <label class="field"><span>Valor (R$)</span><input class="input num" name="price" inputmode="decimal"></label>
       <label class="field"><span>Profissional</span><select class="select" name="professional_id">${opts([['', 'Qualquer'], ...S.professionals.filter(x => !x.archived_at).map(x => [x.id, x.name])], '')}</select></label>
       <label class="field"><span>Validade</span><input class="input" type="date" name="valid_until"></label>
-      ${S.can.fin_module ? `<label class="field full"><span>Financeiro</span><select class="select" name="charge">${opts([['paid', 'Recebido agora'], ['open', 'Fica a receber'], ['', 'Não lançar']], 'paid')}</select></label>` : ''}</form>`,
+      ${S.can.fin_module ? `<label class="field full"><span>Financeiro</span><select class="select" name="charge">${opts([['paid', 'Recebido agora'], ['open', 'Fica a receber'], ['', 'Não lançar']], 'paid')}</select></label>
+      <label class="field"><span>Parcelas</span><select class="select" name="installments">${opts(Array.from({ length: 12 }, (_, i) => [String(i + 1), i ? `${i + 1}x` : 'À vista']), '1')}</select></label>
+      <label class="field"><span>1º vencimento</span><input class="input" type="date" name="due_date" value="${localToday()}"></label>
+      <p class="hint full" id="kIn"></p>` : ''}</form>`,
       actions: '<button class="btn secondary" data-close>Cancelar</button><button class="btn primary" data-ok>Salvar</button>' });
+    const kf = $('#kF', m.el), kIn = $('#kIn', m.el);
+    const inst = () => { if (!kIn) return; const n = Number(kf.installments.value), pr = parseMoney(kf.price.value), on = !!kf.charge.value; kf.installments.disabled = kf.due_date.disabled = !on;
+      kIn.textContent = on && n > 1 && pr > 0 ? `${n} lançamentos mensais de ${brl(Math.floor(pr / n))}${pr % n ? ` (a 1ª com ${brl(Math.floor(pr / n) + pr % n)})` : ''}. ${kf.charge.value === 'paid' ? 'Só a 1ª entra como recebida; as outras ficam a receber e são confirmadas no financeiro.' : 'Todas ficam a receber e são confirmadas no financeiro.'}` : ''; };
+    if (kIn) ['input', 'change'].forEach(e => kf.addEventListener(e, inst));
     $('[data-ok]', m.el).onclick = async ev => {
-      const k = $('#kF', m.el), price = parseMoney(k.price.value); if (Number.isNaN(price)) return toast('Valor inválido', { tone: 'error' });
+      const k = kf, price = parseMoney(k.price.value); if (Number.isNaN(price)) return toast('Valor inválido', { tone: 'error' });
       const ch = k.charge ? k.charge.value : '';
       busy(ev.currentTarget, true);
-      try { await post(`/health/patients/${id}/packages`, { name: k.name.value, total_sessions: k.total.value, price_cents: price || 0, professional_id: k.professional_id.value || null, valid_until: k.valid_until.value || null, charge: !!ch, paid: ch === 'paid' }); toast('Pacote registrado'); m.close(); reopen(); }
+      try { await post(`/health/patients/${id}/packages`, { name: k.name.value, total_sessions: k.total.value, price_cents: price || 0, professional_id: k.professional_id.value || null, valid_until: k.valid_until.value || null, charge: !!ch, paid: ch === 'paid', installments: k.installments ? Number(k.installments.value) : 1, due_date: k.due_date ? k.due_date.value || null : null }); toast('Pacote registrado'); m.close(); reopen(); }
       catch (x) { toastError(x); } finally { busy(ev.currentTarget, false); }
     };
   };
@@ -127,8 +134,8 @@ export async function openPatient(app, id, onSaved) {
 /* ---------- página ---------- */
 export default async function render({ root, query, app, route }) {
   let S; try { S = await setup(true); } catch (e) { root.innerHTML = errorBox(e, false); return; }
-  const TABS = [['registrar', 'A registrar', 'check-square'], ['pacientes', 'Pacientes', 'users'], ['retornos', 'Retornos', 'rotate-ccw'], ...(S.can.finance ? [['repasses', 'Repasses', 'dollar-sign'], ['indicadores', 'Indicadores', 'bar-chart']] : []), ['profissionais', 'Profissionais', 'id-card'], ...(S.can.clinical ? [['anamnese', 'Anamnese', 'file-text']] : [])];
-  const st = { tab: TABS.some(t => t[0] === query.get('aba')) ? query.get('aba') : 'registrar', q: '', rst: 'pending', from: localToday().slice(0, 8) + '01', to: localToday() };
+  const TABS = [['hoje', 'Hoje', 'sun'], ['registrar', 'A registrar', 'check-square'], ['pacientes', 'Pacientes', 'users'], ['retornos', 'Retornos', 'rotate-ccw'], ...(S.can.finance ? [['repasses', 'Repasses', 'dollar-sign'], ['indicadores', 'Indicadores', 'bar-chart']] : []), ['profissionais', 'Profissionais', 'id-card'], ...(S.can.clinical ? [['anamnese', 'Anamnese', 'file-text']] : [])];
+  const st = { tab: TABS.some(t => t[0] === query.get('aba')) ? query.get('aba') : 'hoje', q: '', rst: 'pending', from: localToday().slice(0, 8) + '01', to: localToday() };
   root.innerHTML = `<div class="ph"><div><h2>${esc(app.label(route))}</h2><p>Clínica: sessões, prontuário, pacotes, retornos, repasses e indicadores.</p></div>
     <div class="actions">${S.can.manage ? `<button class="btn primary" id="nPt">${icon('plus')}Novo paciente</button>` : ''}</div></div>
     <div class="seg fin-tabs" style="margin-bottom:18px">${TABS.map(([k, t, ic]) => `<button data-tab="${k}">${icon(ic)}${t}</button>`).join('')}</div><div id="hlB">${skeleton(6)}</div>`;
@@ -136,7 +143,24 @@ export default async function render({ root, query, app, route }) {
   async function show() {
     $$('[data-tab]', root).forEach(b => b.classList.toggle('on', b.dataset.tab === st.tab));
     history.replaceState(null, '', `#/${route.path}?aba=${st.tab}`);
-    try { S = await setup(true); await ({ registrar, pacientes, retornos, repasses, indicadores, profissionais, anamnese })[st.tab](); } catch (e) { box.innerHTML = errorBox(e); const r = $('[data-retry]', box); if (r) r.onclick = show; }
+    try { S = await setup(true); await ({ hoje, registrar, pacientes, retornos, repasses, indicadores, profissionais, anamnese })[st.tab](); } catch (e) { box.innerHTML = errorBox(e); const r = $('[data-retry]', box); if (r) r.onclick = show; }
+  }
+  async function hoje() {
+    const r = await get('/health/today'), I = r.indicator, hm = s => s.slice(11, 16);
+    const chart = async pid => (await import('./prontuario.js')).openChart(app, pid, () => { changed(); hoje(); });
+    // colunas que se encaixam (sem buracos quando um quadro é mais alto que o outro)
+    const card = (title, body) => `<section class="card" style="break-inside:avoid;margin-bottom:16px"><div class="card-h"><h3>${title}</h3></div>${body}</section>`;
+    box.innerHTML = `<div class="grid" style="margin-bottom:16px;grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr))">
+        <div class="card kpi"><div class="l">${esc(I.label)}</div><div class="v num" style="font-size:22px">${I.active ? pct(I.pct) : 'sem base no período'}</div><div class="hint">${I.active ? `${I.late} de ${I.active} plano(s) ativo(s)` : 'Nenhum plano de sessões ativo'}</div></div>
+        <div class="card kpi"><div class="l">Sessões ainda hoje</div><div class="v num" style="font-size:22px">${r.next.length}</div><div class="hint">${r.scope === 'mine' ? 'Seus pacientes' : 'Todos os profissionais'}</div></div>
+        <div class="card kpi"><div class="l">${r.pending_records ? 'Evoluções pendentes' : 'Reavaliações vencidas'}</div><div class="v num" style="font-size:22px">${r.pending_records ? r.pending_records.length : r.reeval_late.length}</div><div class="hint">${r.pending_records ? 'Sessões realizadas sem registro (30 dias)' : 'Planos com reavaliação atrasada'}</div></div></div>
+      <div style="columns:2 320px;column-gap:16px">
+      ${card('Próximas sessões', r.next.length ? `<div class="list">${r.next.map(a => `<div><span class="t1"><b>${hm(a.starts_at)}</b> · ${a.patient_id ? `<a href="javascript:void 0" data-p="${a.patient_id}">${esc(a.patient || '—')}</a>` : esc(a.patient || '—')}<br><span class="hint">${esc(a.service || 'Atendimento')} · ${esc(a.professional)}</span></span>${badge(a.status === 'confirmed' ? 'Confirmada' : 'Agendada', a.status === 'confirmed' ? 'success' : 'neutral')}</div>`).join('')}</div>` : '<p class="hint">Nenhuma sessão até o fim do dia.</p>')}
+      ${r.pending_records ? card('Evolução pendente', r.pending_records.length ? `<div class="list">${r.pending_records.map(x => `<div><span class="t1"><b>${esc(x.patient)}</b> · ${fmtDateFull(x.date)}<br><span class="hint">${esc(x.professional)}</span></span><button class="btn primary sm" data-ev="${x.patient_id}">${icon('lock')}Registrar</button></div>`).join('')}</div>` : '<p class="hint">Todas as sessões realizadas têm evolução.</p>') : ''}
+      ${card('Reavaliações vencidas', r.reeval_late.length ? `<div class="list">${r.reeval_late.map(k => `<div><span class="t1"><a href="javascript:void 0" data-p="${k.patient_id}"><b>${esc(k.patient)}</b></a> · ${esc(k.name)}<br><span class="hint">reavaliar em ${fmtDateFull(k.reeval_due)} · ${k.remaining} sessão(ões) restante(s)</span></span>${badge('Vencida', 'destructive')}${S.can.clinical ? `<button class="btn secondary sm" data-ev="${k.patient_id}">${icon('lock')}Prontuário</button>` : ''}</div>`).join('')}</div>` : '<p class="hint">Nenhuma reavaliação atrasada.</p>')}</div>
+      <p class="hint">Indicador = planos de sessões ativos com a data de reavaliação vencida ÷ planos ativos. A reavaliação é marcada no prontuário (plano de sessões) e se renova ao registrar uma avaliação ou reavaliação.</p>`;
+    $$('[data-p]', box).forEach(a => a.onclick = () => openPatient(app, a.dataset.p, hoje));
+    $$('[data-ev]', box).forEach(b => b.onclick = () => chart(b.dataset.ev));
   }
   async function registrar() {
     const r = await get('/health/pending'), now = new Date(Date.now() - new Date().getTimezoneOffset() * 6e4).toISOString().slice(0, 16);

@@ -406,3 +406,8 @@ Usa as mesmas tabelas: `cm_channels` (`ext_user_id` = selling_partner_id), `cm_o
 ## Funcionário IA 24 horas (v0.49.2, migration 052)
 - `agent_settings`: + `resume_after_min` (5 a 1440; nulo = a IA só volta quando alguém devolver).
 - `ibx_conversations`: + `ai_paused_by` (human = equipe respondeu; ai = IA passou para a equipe; limit = créditos/mensagens demais; manual = botão "Pausar IA") e `ai_paused_at`.
+
+## Perfil Fisioterapeuta (v0.50.0, migration 053)
+- `hlt_packages` (plano de sessões): + `goal_enc` (objetivo funcional criptografado, contexto `goal:<id>`), `reeval_due` (próxima reavaliação), `reeval_every_days` (7 a 365).
+- `hlt_records`: + `kind` (evaluation, evolution, reevaluation), `origin` (manual, import), `external_ref` (referência do sistema de origem; única por paciente), `seq` (ordem por paciente), `package_id` (plano).
+- Parcelas do pacote: um `fin_entries` por parcela ("Pacote X · Paciente · 1/3"); `hlt_packages.fin_entry_id` aponta para a 1ª.

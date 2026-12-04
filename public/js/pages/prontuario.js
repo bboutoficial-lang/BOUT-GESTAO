@@ -113,11 +113,17 @@ export async function openChart(app, patientId, onChange) {
           : `${badge('Pendente', 'warning')}<span class="hint">Registre antes de preencher anamnese, atendimentos ou fotos.</span><span class="grow"></span><button class="btn primary sm" id="cOk">Registrar consentimento</button>`}</div></section>
       <div class="row" style="gap:6px;flex-wrap:wrap">
         <button class="btn primary sm" id="aRec">${icon('plus')}Registrar atendimento</button><button class="btn secondary sm" id="aAn">${icon('file-text')}Preencher anamnese</button>
-        <button class="btn secondary sm" id="aLk">${icon('link')}Anamnese por link</button><button class="btn secondary sm" id="aPh">${icon('upload')}Adicionar foto</button><button class="btn secondary sm" id="aPr">${icon('file-text')}Imprimir</button></div>
+        <button class="btn secondary sm" id="aLk">${icon('link')}Anamnese por link</button><button class="btn secondary sm" id="aPh">${icon('upload')}Adicionar foto</button><button class="btn secondary sm" id="aPr">${icon('file-text')}Imprimir</button>
+        <button class="btn secondary sm" id="aEx">${icon('download')}Exportar evolução</button><button class="btn secondary sm" id="aIm">${icon('upload')}Importar histórico</button></div>
+      ${C.plans.length ? `<section class="card"><div class="card-h"><h3>Plano de sessões</h3></div>${C.plans.map(k => `<div class="hc-rec">
+          <div class="row" style="gap:8px;flex-wrap:wrap"><b>${esc(k.name)}</b>${k.status === 'finished' ? badge('Concluído', 'neutral') : k.reeval_late ? badge('Reavaliação vencida', 'destructive') : badge('Ativo', 'success')}<span class="grow"></span><button class="btn secondary sm" data-pl="${k.id}">${icon('edit')}Plano</button></div>
+          <p>${k.used_sessions} de ${k.total_sessions} sessões · <b>${k.remaining} restante(s)</b></p>
+          <p><b>Objetivo funcional</b><br>${k.goal ? nl(k.goal) : '<span class="hint">Não definido</span>'}</p>
+          <p class="hint">${k.reeval_due ? `Próxima reavaliação: ${fmtDateFull(k.reeval_due)}` : 'Reavaliação não marcada'}${k.reeval_every_days ? ` · a cada ${k.reeval_every_days} dias` : ''}</p></div>`).join('')}</section>` : ''}
       ${C.sessions.length ? `<section class="card"><div class="card-h"><h3>Sessões sem registro de atendimento</h3></div><div class="list">${C.sessions.map(s => `<div><span class="t1">${fmtDateFull(s.date)} · ${esc(s.professional)}</span><button class="btn secondary sm" data-ss="${s.id}">Registrar</button></div>`).join('')}</div></section>` : ''}
       ${C.links.length ? `<section class="card"><div class="card-h"><h3>Anamneses aguardando o paciente</h3></div><div class="list">${C.links.map(l => `<div><span class="t1">${esc(l.template_name)}<br><span class="hint">enviado ${fmtDateTime(l.created_at)} · vale até ${fmtDateTime(l.expires_at)}</span></span><button class="btn secondary sm" data-lc="${l.id}">Cancelar link</button></div>`).join('')}</div></section>` : ''}
       <section class="card"><div class="card-h"><h3>Histórico de atendimento</h3></div>
-        ${C.records.map(r => `<div class="hc-rec"><div class="row" style="gap:8px;flex-wrap:wrap"><b>${fmtDateFull(r.date)}</b><span class="hint">${esc(r.professional || r.author || '')}</span><span class="grow"></span>
+        ${C.records.map(r => `<div class="hc-rec"><div class="row" style="gap:8px;flex-wrap:wrap"><b>${fmtDateFull(r.date)}</b>${badge(RKIND[r.kind] || 'Evolução', r.kind === 'evolution' ? 'neutral' : 'accent')}${r.origin === 'import' ? badge('Importado', 'neutral') : ''}<span class="hint">${esc(r.origin === 'import' ? r.signer_name || '' : r.professional || r.author || '')}${r.package_id ? ` · ${esc((C.plans.find(k => k.id === r.package_id) || {}).name || '')}` : ''}</span><span class="grow"></span>
             ${r.status === 'draft' ? badge('Rascunho (só você vê)', 'warning') : r.intact === false ? badge('Conteúdo não confere com a assinatura', 'destructive') : badge('Assinado', 'success')}</div>
           ${r.content && r.content._error ? `<p class="hint">${esc(r.content._error)}</p>` : FIELDS.filter(([k]) => r.content && r.content[k]).map(([k, n]) => `<p><b>${n}</b><br>${nl(r.content[k])}</p>`).join('')}
           ${r.status === 'signed' ? `<p class="hint">Assinado por ${esc(r.signer_name)}${r.signer_council ? ` (${esc(r.signer_council)})` : ''} · ${fmtDateTime(r.signed_at)}</p>` : ''}
@@ -135,6 +141,12 @@ export async function openChart(app, patientId, onChange) {
     $('#aLk', body).onclick = () => openAnamnesisLink(patientId, reload);
     $('#aPh', body).onclick = () => photoForm(C, done);
     $('#aPr', body).onclick = () => printChart(patientId);
+    $('#aEx', body).onclick = async ev => { const btn = ev.currentTarget; busy(btn, true);
+      try { const r = await get(`/health/patients/${patientId}/records/export`), a = document.createElement('a');
+        a.href = URL.createObjectURL(new Blob([JSON.stringify(r, null, 2)], { type: 'application/json' })); a.download = `evolucao-${C.patient.name.replace(/[^\p{L}\p{N}]+/gu, '-')}-${C.today}.json`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+        toast(`${r.manifest.records} registro(s) exportado(s)`); } catch (x) { toastError(x); } finally { busy(btn, false); } };
+    $('#aIm', body).onclick = () => importForm(C, done);
+    $$('[data-pl]', body).forEach(b => b.onclick = () => planForm(C.plans.find(k => k.id === b.dataset.pl), done));
     $$('[data-ss]', body).forEach(b => b.onclick = () => recordForm(C, null, b.dataset.ss, done));
     $$('[data-re]', body).forEach(b => b.onclick = () => recordForm(C, C.records.find(r => r.id === b.dataset.re), null, done));
     $$('[data-rd]', body).forEach(b => b.onclick = async () => { if (!await confirmDialog({ title: 'Descartar rascunho', message: 'O rascunho deixa de aparecer no prontuário.', confirm: 'Descartar', tone: 'destructive' })) return; try { await put('/health/records/' + b.dataset.rd, { discard: true }); done(); } catch (x) { toastError(x); } });
@@ -160,10 +172,44 @@ export async function openChart(app, patientId, onChange) {
   reload();
 }
 
+const RKIND = { evaluation: 'Avaliação', evolution: 'Evolução', reevaluation: 'Reavaliação' };
+
+function planForm(k, done) {
+  const m = modal({ title: 'Plano de sessões · ' + k.name, body: `<form id="plF" class="form-grid" novalidate>
+      <p class="hint full">${k.used_sessions} de ${k.total_sessions} sessões realizadas · ${k.remaining} restante(s). Sessões e valor são definidos na venda do pacote.</p>
+      <label class="field full"><span>Objetivo funcional</span><textarea class="textarea" name="goal" maxlength="1000" rows="3" placeholder="Ex.: subir escadas sem dor em 6 semanas">${esc(k.goal || '')}</textarea></label>
+      <label class="field"><span>Próxima reavaliação</span><input class="input" type="date" name="reeval_due" value="${esc(k.reeval_due || '')}"></label>
+      <label class="field"><span>Reavaliar a cada (dias)</span><input class="input num" name="every" inputmode="numeric" value="${k.reeval_every_days || ''}" placeholder="Ex.: 30"></label>
+      <p class="hint full">Ao registrar uma avaliação ou reavaliação neste plano, a próxima data é recalculada pelo intervalo.</p></form>`,
+    actions: '<button class="btn secondary" data-close>Cancelar</button><button class="btn primary" data-ok>Salvar</button>' });
+  $('[data-ok]', m.el).onclick = async ev => { const f = $('#plF', m.el), btn = ev.currentTarget; busy(btn, true);
+    try { await put(`/health/packages/${k.id}/plan`, { goal: f.goal.value, reeval_due: f.reeval_due.value || null, reeval_every_days: f.every.value.trim() || null }); toast('Plano salvo'); m.close(); done(); }
+    catch (x) { toastError(x); } finally { busy(btn, false); } };
+}
+
+// Importa histórico de outro sistema: JSON com { records: [{ external_ref, date, author_name, text, kind?, attachments?: [{ data, name }] }] }
+// (o mesmo formato que "Exportar evolução" gera também é aceito). Reimportar o mesmo arquivo não duplica.
+function importForm(C, done) {
+  const m = modal({ title: 'Importar histórico', body: `<p class="hint">Arquivo JSON com os registros (data, autor, texto, referência do sistema de origem e anexos de imagem). Cada registro entra assinado com o autor original, na ordem do arquivo. Registros com a mesma referência já importada são ignorados.</p>
+      <label class="field" style="margin-top:8px"><span>Arquivo *</span><input class="input" type="file" id="imF" accept="application/json,.json"></label><div id="imOut"></div>`,
+    actions: '<button class="btn secondary" data-close>Fechar</button><button class="btn primary" data-ok>Importar</button>' });
+  $('[data-ok]', m.el).onclick = async ev => {
+    const file = $('#imF', m.el).files[0]; if (!file) return toast('Escolha o arquivo', { tone: 'error' });
+    let data; try { data = JSON.parse(await file.text()); } catch (_) { return toast('Arquivo JSON inválido', { tone: 'error' }); }
+    const list = (Array.isArray(data) ? data : data.records || []).map(r => r.content && !r.text ? { external_ref: r.external_ref || r.id, date: r.date, author_name: r.author || r.signer_name, kind: r.kind, ...r.content } : r);
+    const btn = ev.currentTarget; busy(btn, true);
+    try { const r = await post(`/health/patients/${C.patient.id}/records/import`, { records: list });
+      $('#imOut', m.el).innerHTML = `<div class="callout" style="margin-top:8px">${r.imported} importado(s) · ${r.skipped} já existia(m) · ${r.attachments} anexo(s)${r.errors.length ? `<br>${r.errors.length} com erro: ${r.errors.slice(0, 5).map(e => esc(`${e.ref || '#' + (e.index + 1)}: ${e.error}`)).join('; ')}` : ''}</div>`;
+      done(); } catch (x) { toastError(x); } finally { busy(btn, false); }
+  };
+}
+
 function recordForm(C, rec, sessionId, done) {
-  const c = rec ? rec.content || {} : {};
+  const c = rec ? rec.content || {} : {}, active = (C.plans || []).filter(k => k.status === 'active');
   const sess = rec ? '' : `<label class="field"><span>Sessão</span><select class="select" name="session_id">${opts([['', 'Atendimento avulso'], ...C.sessions.map(s => [s.id, `${fmtDateFull(s.date)} · ${s.professional}`])], sessionId || '')}</select></label>
-      <label class="field"><span>Data</span><input class="input" type="date" name="date" max="${C.today}" value="${C.today}"></label>`;
+      <label class="field"><span>Data</span><input class="input" type="date" name="date" max="${C.today}" value="${C.today}"></label>
+      <label class="field"><span>Tipo</span><select class="select" name="kind">${opts(Object.entries(RKIND), C.records.some(r => r.status === 'signed') ? 'evolution' : 'evaluation')}</select></label>
+      ${active.length ? `<label class="field"><span>Plano de sessões</span><select class="select" name="package_id">${opts([['', 'Nenhum'], ...active.map(k => [k.id, `${k.name} · ${k.remaining} restante(s)`])], active[0].id)}</select></label>` : ''}`;
   const m = modal({ title: rec ? 'Continuar registro' : 'Registrar atendimento', size: 'lg', body: `<form id="rcF" class="form-grid" novalidate>${sess}
       ${FIELDS.map(([k, n]) => `<label class="field full"><span>${n}</span><textarea class="textarea" name="${k}" maxlength="5000" rows="${k === 'evolution' ? 5 : 3}">${esc(c[k] || '')}</textarea></label>`).join('')}
       <p class="hint full">Depois de assinado, o registro não pode ser alterado nem apagado; correções entram como adendo.</p></form>`,
@@ -172,7 +218,7 @@ function recordForm(C, rec, sessionId, done) {
   if (f.session_id) { const s = () => { f.date.disabled = !!f.session_id.value; }; f.session_id.onchange = s; s(); }
   const save = sign => async ev => { const btn = ev.currentTarget;
     const b = Object.fromEntries(FIELDS.map(([k]) => [k, f[k].value])); b.sign = sign;
-    if (!rec) { b.session_id = f.session_id.value || null; b.date = f.session_id.value ? null : f.date.value || null; }
+    if (!rec) { b.session_id = f.session_id.value || null; b.date = f.session_id.value ? null : f.date.value || null; b.kind = f.kind.value; if (f.package_id) b.package_id = f.package_id.value || null; }
     if (sign && !await confirmDialog({ title: 'Assinar registro', message: 'Confirma a assinatura? Depois disso o texto não pode ser alterado.', confirm: 'Assinar' })) return;
     busy(btn, true);
     try { if (rec) await put('/health/records/' + rec.id, b); else await post(`/health/patients/${C.patient.id}/records`, b); toast(sign ? 'Atendimento assinado' : 'Rascunho salvo'); m.close(); done(); }

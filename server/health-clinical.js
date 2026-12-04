@@ -165,8 +165,9 @@ function register(on) {
     const anamneses = D.all('SELECT * FROM hlt_anamneses WHERE company_id=? AND patient_id=? ORDER BY created_at DESC', cid, p.id)
       .map(a => ({ id: a.id, template_name: a.template_name, version: a.version, source: a.source, created_at: a.created_at, filled_by: uname(a.filled_by), content: dec(a.content_enc, 'anamnesis:' + a.id) }));
     const records = D.all(`SELECT x.*, r.name AS professional FROM hlt_records x LEFT JOIN hlt_professionals h ON h.id=x.professional_id LEFT JOIN sch_resources r ON r.id=h.resource_id
-        WHERE x.company_id=? AND x.patient_id=? AND x.archived_at IS NULL AND (x.status='signed' OR x.created_by=?) ORDER BY x.date DESC, x.created_at DESC`, cid, p.id, ctx.user.id)
+        WHERE x.company_id=? AND x.patient_id=? AND x.archived_at IS NULL AND (x.status='signed' OR x.created_by=?) ORDER BY x.date DESC, COALESCE(x.seq, 0) DESC, x.created_at DESC`, cid, p.id, ctx.user.id)
       .map(x => ({ id: x.id, date: x.date, status: x.status, session_id: x.session_id, professional: x.professional, author: uname(x.created_by), mine: x.created_by === ctx.user.id,
+        kind: x.kind, origin: x.origin, seq: x.seq, package_id: x.package_id, updated_at: x.updated_at,
         signer_name: x.signer_name, signer_council: x.signer_council, signed_at: x.signed_at, content: dec(x.content_enc, 'record:' + x.id),
         intact: null,
         addenda: D.all('SELECT * FROM hlt_record_addenda WHERE company_id=? AND record_id=? ORDER BY created_at', cid, x.id).map(a => ({ id: a.id, signer_name: a.signer_name, created_at: a.created_at, text: (dec(a.content_enc, 'addendum:' + a.id) || {}).text })) }));
@@ -179,8 +180,12 @@ function register(on) {
     const links = D.all('SELECT l.id, l.expires_at, l.created_at, t.name AS template_name FROM hlt_anamnesis_links l JOIN hlt_anamnesis_templates t ON t.id=l.template_id WHERE l.company_id=? AND l.patient_id=? AND l.used_at IS NULL AND l.canceled_at IS NULL AND l.expires_at > ? ORDER BY l.created_at DESC', cid, p.id, D.now());
     LOG(ctx, req, print ? 'clinical_print' : 'clinical_view', 'clinical_chart', p.id);
     const mine = myProfs(ctx);
+    // planos de sessões com o objetivo funcional (só aqui, no acesso clínico) e a próxima reavaliação
+    const plans = D.all("SELECT * FROM hlt_packages WHERE company_id=? AND patient_id=? AND status IN ('active','finished') ORDER BY status='active' DESC, created_at DESC", cid, p.id)
+      .map(k => ({ id: k.id, name: k.name, status: k.status, total_sessions: k.total_sessions, used_sessions: k.used_sessions, remaining: k.total_sessions - k.used_sessions, reeval_due: k.reeval_due, reeval_every_days: k.reeval_every_days,
+        reeval_late: !!(k.status === 'active' && k.reeval_due && k.reeval_due < today()), goal: k.goal_enc ? (dec(k.goal_enc, 'goal:' + k.id) || {}).text || null : null }));
     return { patient: { id: p.id, name: p.name, birth_date: p.birth_date, phone: p.phone, insurance: p.insurance }, company: companyName(cid), terms: terms(companyName(cid)), terms_version: TERMS_VERSION,
-      consent: consents.find(c => !c.revoked_at) || null, consents, anamneses, records, photos, sessions, links, today: today(), can: { all, professional: mine.length > 0 } };
+      consent: consents.find(c => !c.revoked_at) || null, consents, anamneses, records, photos, sessions, links, plans, today: today(), can: { all, professional: mine.length > 0 } };
   });
 
   /* ----- consentimento ----- */
@@ -236,11 +241,20 @@ function register(on) {
     }
     if (date > today()) fail(400, 'Não é possível registrar atendimento em data futura');
     if (!prof && !can(ctx, 'health.clinical_all')) fail(403, 'Seu usuário não está ligado a um profissional da agenda');
+    // tipo do registro e plano de sessões (avaliação e reavaliação marcam a próxima reavaliação do plano)
+    const kind = V.oneOf(b.kind, ['evaluation', 'evolution', 'reevaluation'], 'Tipo do registro', 'evolution');
+    // plano: o informado, o da sessão ou, se o paciente tem um único plano ativo, esse (package_id null = nenhum)
+    const only = D.all("SELECT id FROM hlt_packages WHERE company_id=? AND patient_id=? AND status='active'", cid, p.id);
+    const pid = b.package_id || (session && session.package_id) || (b.package_id === undefined && only.length === 1 ? only[0].id : null);
+    const pkg = pid ? D.get('SELECT * FROM hlt_packages WHERE id=? AND company_id=? AND patient_id=?', pid, cid, p.id) : null;
+    if (b.package_id && !pkg) fail(400, 'Plano de sessões inválido');
     const id = D.uuid(), t = D.now(), r = { id, patient_id: p.id, date, professional_id: prof };
     D.tx(() => {
-      try { D.run('INSERT INTO hlt_records (id, company_id, patient_id, professional_id, session_id, date, content_enc, created_by, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?)', id, cid, p.id, prof, session ? session.id : null, date, enc(content, 'record:' + id), ctx.user.id, t, t); }
+      const seq = (D.get('SELECT max(seq) s FROM hlt_records WHERE patient_id=?', p.id).s || 0) + 1;
+      try { D.run('INSERT INTO hlt_records (id, company_id, patient_id, professional_id, session_id, date, content_enc, created_by, created_at, updated_at, kind, seq, package_id) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)', id, cid, p.id, prof, session ? session.id : null, date, enc(content, 'record:' + id), ctx.user.id, t, t, kind, seq, pkg ? pkg.id : null); }
       catch (e) { if (/UNIQUE/.test(e.message)) fail(409, 'Esta sessão já tem registro de atendimento'); throw e; }
       if (b.sign) sign(ctx, r, content);
+      if (pkg && kind !== 'evolution' && pkg.reeval_every_days) D.run('UPDATE hlt_packages SET reeval_due=? WHERE id=?', new Date(Date.parse(date + 'T00:00:00Z') + pkg.reeval_every_days * 864e5).toISOString().slice(0, 10), pkg.id);
     });
     LOG(ctx, req, b.sign ? 'sign' : 'create', 'clinical_record', id, { paciente: p.id, data: date }); return { id, status: b.sign ? 'signed' : 'draft' };
   });
@@ -261,6 +275,63 @@ function register(on) {
     const text = V.str((await readJson(req)).text, { name: 'Adendo', required: true, max: 4000 }), id = D.uuid(), me = D.get('SELECT name FROM users WHERE id=?', ctx.user.id);
     D.run('INSERT INTO hlt_record_addenda (id, company_id, record_id, content_enc, content_hash, signer_name, created_by, created_at) VALUES (?,?,?,?,?,?,?,?)', id, ctx.company.id, x.id, enc({ text }, 'addendum:' + id), sha(x.id + '|' + text), me.name, ctx.user.id, D.now());
     LOG(ctx, req, 'create', 'clinical_addendum', id, { registro: x.id }); return { id };
+  });
+
+  /* ----- plano de sessões: objetivo funcional e reavaliação (profissional) ----- */
+  on('PUT', '/health/packages/:id/plan', async (ctx, req, P) => {
+    need(ctx, 'health.clinical'); const k = D.get('SELECT * FROM hlt_packages WHERE id=? AND company_id=?', P.id, ctx.company.id); if (!k) fail(404, 'Plano não encontrado');
+    chartAccess(ctx, k.patient_id); const b = await readJson(req);
+    const goal = b.goal === undefined ? undefined : V.str(b.goal, { name: 'Objetivo funcional', max: 1000 });
+    const every = b.reeval_every_days === undefined ? k.reeval_every_days : (b.reeval_every_days === null || b.reeval_every_days === '' ? null : (() => { const n = Number(b.reeval_every_days); if (!Number.isInteger(n) || n < 7 || n > 365) fail(400, 'Reavaliação: a cada 7 a 365 dias'); return n; })());
+    const due = b.reeval_due === undefined ? k.reeval_due : V.date(b.reeval_due, 'Próxima reavaliação');
+    D.run('UPDATE hlt_packages SET goal_enc=?, reeval_every_days=?, reeval_due=? WHERE id=?', goal === undefined ? k.goal_enc : goal ? enc({ text: goal }, 'goal:' + k.id) : null, every, due, k.id);
+    LOG(ctx, req, 'plan', 'hlt_package', k.id, { reavaliacao: due, a_cada: every }); return { ok: true };
+  });
+
+  /* ----- exportar e importar a evolução (profissional) ----- */
+  // Exporta o histórico na ordem dos atendimentos: ids, data, ordem, tipo, origem, autor, assinatura, sessão, conteúdo,
+  // adendos e anexos (lista e contagem). O manifesto traz as contagens para conferir antes de migrar.
+  on('GET', '/health/patients/:id/records/export', (ctx, req, P) => {
+    const p = chartAccess(ctx, P.id), cid = ctx.company.id, uname = id => (D.get('SELECT name FROM users WHERE id=?', id) || {}).name || null;
+    const records = D.all("SELECT * FROM hlt_records WHERE company_id=? AND patient_id=? AND archived_at IS NULL AND status='signed' ORDER BY date, COALESCE(seq, 0), created_at", cid, p.id).map(x => ({
+      id: x.id, seq: x.seq, date: x.date, kind: x.kind, origin: x.origin, external_ref: x.external_ref, author: x.origin === 'import' ? x.signer_name : uname(x.created_by), signer_name: x.signer_name, signer_council: x.signer_council,
+      signed_at: x.signed_at, session_id: x.session_id, package_id: x.package_id, content: dec(x.content_enc, 'record:' + x.id),
+      addenda: D.all('SELECT id, signer_name, created_at, content_enc FROM hlt_record_addenda WHERE record_id=? ORDER BY created_at', x.id).map(a => ({ id: a.id, signer_name: a.signer_name, created_at: a.created_at, text: (dec(a.content_enc, 'addendum:' + a.id) || {}).text })),
+      attachments: D.all('SELECT id, kind, taken_on, created_at FROM hlt_clinical_photos WHERE record_id=? AND archived_at IS NULL ORDER BY created_at', x.id) }));
+    LOG(ctx, req, 'clinical_export', 'clinical_chart', p.id, { registros: records.length });
+    return { manifest: { patient: { id: p.id, name: p.name }, company: companyName(cid), exported_at: D.now(), exported_by: uname(ctx.user.id), records: records.length,
+      attachments: records.reduce((a, r) => a + r.attachments.length, 0), addenda: records.reduce((a, r) => a + r.addenda.length, 0) }, records };
+  });
+  // Importa histórico de outro sistema: cada registro entra assinado com o autor original, na ordem enviada (inclusive
+  // vários no mesmo dia), ligado ao paciente; anexos de imagem viram anexos do registro. Reimportar a mesma referência não duplica.
+  on('POST', '/health/patients/:id/records/import', async (ctx, req, P) => {
+    const p = chartAccess(ctx, P.id), cid = ctx.company.id; needConsent(ctx, p);
+    const b = await readJson(req, 20e6), list = Array.isArray(b.records) ? b.records.slice(0, 2000) : [];
+    if (!list.length) fail(400, 'Envie os registros para importar');
+    let imported = 0, skipped = 0, attachments = 0; const errors = [];
+    list.forEach((x, i) => {
+      try {
+        D.tx(() => {
+          const ref = V.str(x.external_ref, { name: 'Referência', max: 120 }) || null;
+          if (ref && D.get('SELECT 1 FROM hlt_records WHERE patient_id=? AND external_ref=?', p.id, ref)) { skipped++; return; }
+          const date = V.date(x.date, 'Data') || fail(400, 'Data obrigatória'); if (date > today()) fail(400, 'Data futura');
+          const author = V.str(x.author_name, { name: 'Autor', required: true, max: 120 }), content = typeof x.text === 'string' ? readRecord({ evolution: x.text }) : readRecord(x);
+          const kind = V.oneOf(x.kind, ['evaluation', 'evolution', 'reevaluation'], 'Tipo', 'evolution'), id = D.uuid(), t = D.now();
+          const seq = (D.get('SELECT max(seq) s FROM hlt_records WHERE patient_id=?', p.id).s || 0) + 1, made = x.created_at && !Number.isNaN(Date.parse(x.created_at)) ? new Date(x.created_at).toISOString() : t;
+          D.run("INSERT INTO hlt_records (id, company_id, patient_id, professional_id, date, status, content_enc, content_hash, signer_name, signed_at, created_by, created_at, updated_at, kind, origin, external_ref, seq) VALUES (?,?,?,?,?,'signed',?,?,?,?,?,?,?,?,'import',?,?)",
+            id, cid, p.id, null, date, enc(content, 'record:' + id), recordHash({ patient_id: p.id, date }, content), author, made, ctx.user.id, made, t, kind, ref, seq);
+          for (const a of (Array.isArray(x.attachments) ? x.attachments.slice(0, 20) : [])) {
+            if (typeof a.data !== 'string' || !IMG.test(a.data) || a.data.length > 600000) fail(400, `Anexo inválido em ${ref || 'registro ' + (i + 1)}`);
+            const fid = D.uuid(); D.run('INSERT INTO hlt_clinical_photos (id, company_id, patient_id, record_id, kind, caption_enc, photo_enc, taken_on, created_by, created_at) VALUES (?,?,?,?,?,?,?,?,?,?)',
+              fid, cid, p.id, id, 'other', a.name ? enc({ text: String(a.name).slice(0, 200) }, 'photo_caption:' + fid) : null, enc(a.data, 'photo:' + fid), date, ctx.user.id, t);
+            attachments++;
+          }
+          imported++;
+        });
+      } catch (e) { errors.push({ index: i, ref: x && x.external_ref || null, error: e.status ? e.message : 'Erro ao gravar' }); }
+    });
+    LOG(ctx, req, 'clinical_import', 'clinical_chart', p.id, { importados: imported, ignorados: skipped, erros: errors.length, anexos: attachments });
+    return { imported, skipped, attachments, errors };
   });
 
   /* ----- fotos antes/depois ----- */

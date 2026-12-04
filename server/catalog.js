@@ -274,7 +274,8 @@ const SEGMENTS = [
 // Mudou o que um perfil faz? Suba a versão: as empresas guardam com qual versão foram configuradas.
 const PROFILE_SETUP = {
   clinica: { labels: { customers: 'Pacientes' }, income: ['Consultas', 'Procedimentos'] },
-  fisioterapia: { labels: { customers: 'Pacientes' }, income: ['Sessões'] },
+  // v2 (perfil Fisioterapeuta): plano de sessões com objetivo funcional e reavaliação; abre no painel Hoje do Health
+  fisioterapia: { version: 2, name: 'Fisioterapeuta', labels: { customers: 'Pacientes' }, home: 'saude?aba=hoje', home_module: 'health', income: ['Sessões', 'Pacotes de sessões'] },
   odontologia: { labels: { customers: 'Pacientes' }, income: ['Consultas', 'Tratamentos'] },
   psicologia: { labels: { customers: 'Pacientes' }, income: ['Sessões'] },
   nutricao: { labels: { customers: 'Pacientes' }, income: ['Consultas'] },
