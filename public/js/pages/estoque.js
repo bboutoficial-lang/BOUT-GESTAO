@@ -152,17 +152,19 @@ export default async function render({ root, query, app, route }) {
   const AP = S.profile === 'autopecas' ? await import('./autopecas.js') : null;   // perfil Comerciante de autopeças
   const VT = S.profile === 'vestuario' ? await import('./vestuario.js') : null;   // perfil Lojista de vestuário: grade para o estoquista receber
   const VX = VT && { state: {}, go: () => {}, refresh: () => show(), openSale: () => {} };
-  const TABS = [...(AP ? [['hoje', 'Hoje', 'calendar'], ['balcao', 'Balcão', 'handshake'], ['aplicacoes', 'Aplicações', 'search']] : []), ...(VT ? [['grade', 'Grade de produtos', 'layers']] : []),
-    ...(full ? [['produtos', AP ? 'Estoque' : 'Produtos', 'package'], ['movimentos', 'Movimentações', 'history'], ['compras', 'Compras', 'shopping-bag'], ['inventario', 'Inventário', 'check-square'], ['relatorios', 'Relatórios', 'bar-chart'], ['cadastros', 'Fornecedores e categorias', 'layers']] : [])];
-  const st = { tab: TABS.some(t => t[0] === query.get('aba')) ? query.get('aba') : AP ? 'hoje' : VT ? 'grade' : 'produtos', q: '', unit: '', low: false, page: 1, pst: 'ordered', kind: '', range: '90' };
+  // Monte seu app: só as partes que a empresa deixou ligadas
+  const TABS = app.area.visible('stock', [...(AP ? [['hoje', 'Hoje', 'calendar'], ['balcao', 'Balcão', 'handshake'], ['aplicacoes', 'Aplicações', 'search']] : []), ...(VT ? [['grade', 'Grade de produtos', 'layers']] : []),
+    ...(full ? [['produtos', AP ? 'Estoque' : 'Produtos', 'package'], ['movimentos', 'Movimentações', 'history'], ['compras', 'Compras', 'shopping-bag'], ['inventario', 'Inventário', 'check-square'], ['relatorios', 'Relatórios', 'bar-chart'], ['cadastros', 'Fornecedores e categorias', 'layers']] : [])]);
+  const st = { tab: TABS.some(t => t[0] === query.get('aba')) ? query.get('aba') : (TABS.find(t => t[0] === (AP ? 'hoje' : VT ? 'grade' : 'produtos')) || TABS[0] || ['produtos'])[0], q: '', unit: '', low: false, page: 1, pst: 'ordered', kind: '', range: '90' };
   const APX = AP && { state: {}, find: {}, go: (tab, params) => { if (params) APX.find = params; st.tab = tab; show(); }, refresh: () => show(), remember: q => { APX.find = q; } };
   root.innerHTML = `<div class="ph"><div><h2>${esc(app.label(route))}</h2><p>${AP ? 'Balcão com código equivalente, aplicação confirmada e saldo; reservas, reposição e conciliação com os canais.' : 'Produtos, saldos, compras e inventário com histórico que não pode ser alterado.'}</p></div>
-    <div class="actions">${S.can.manage ? `<button class="btn secondary" id="nMv">${icon('arrow-up-right')}Movimentar</button><button class="btn primary" id="nP">${icon('plus')}Novo produto</button>` : ''}</div></div>
+    <div class="actions">${app.area.button(route)}${S.can.manage ? `<button class="btn secondary" id="nMv">${icon('arrow-up-right')}Movimentar</button><button class="btn primary" id="nP">${icon('plus')}Novo produto</button>` : ''}</div></div>
     <div class="seg fin-tabs" style="margin-bottom:18px">${TABS.map(([k, t, ic]) => `<button data-tab="${k}" class="${k === st.tab ? 'on' : ''}">${icon(ic)}${t}</button>`).join('')}</div><div id="stk">${skeleton(6)}</div>`;
   const box = $('#stk', root);
   async function show() {
     $$('[data-tab]', root).forEach(b => b.classList.toggle('on', b.dataset.tab === st.tab));
     history.replaceState(null, '', `#/${route.path}?aba=${st.tab}`);
+    window.dispatchEvent(new CustomEvent('bout:subnav'));
     if (LV) { LV.destroy(); LV = null; }
     try { if (VT && st.tab === 'grade') await VT.grade(box, VX); else if (AP && st.tab === 'hoje') await AP.hoje(box, APX); else if (AP && st.tab === 'balcao') await AP.balcao(box, APX); else if (AP && st.tab === 'aplicacoes') await AP.aplicacoes(box, APX, APX.find);
       else await ({ produtos, movimentos, compras, inventario, relatorios, cadastros })[st.tab](); }
@@ -374,5 +376,6 @@ export default async function render({ root, query, app, route }) {
   window.addEventListener('bout:data', onData);
   await show();
   if (query.get('id')) openProductForm(app, query.get('id'), show);
-  return () => window.removeEventListener('bout:data', onData);
+  const unwire = app.area.wire(root, route, k => { if (TABS.some(t => t[0] === k)) { st.tab = k; st.page = 1; box.innerHTML = skeleton(6); show(); } });
+  return () => { window.removeEventListener('bout:data', onData); unwire(); };
 }

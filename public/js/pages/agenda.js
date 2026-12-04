@@ -184,16 +184,19 @@ export default async function render({ root, query, app, route }) {
   let S;
   try { S = await setup(true); } catch (e) { root.innerHTML = errorBox(e, false); return; }
   const mobile = matchMedia('(max-width: 760px)').matches;
-  const st = { tab: ['agenda', 'espera', 'config'].includes(query.get('aba')) ? query.get('aba') : 'agenda', view: mobile ? 'list' : 'week', date: query.get('data') || localToday(), res: '' };
+  // Monte seu app: só as partes que a empresa deixou ligadas (Configurar fica sempre para quem pode)
+  const TB = [...app.area.visible('schedule', [['agenda', 'Agenda', 'calendar'], ['espera', 'Lista de espera', 'clock']]), ...(S.can.settings ? [['config', 'Configurar', 'settings']] : [])];
+  const st = { tab: TB.some(t => t[0] === query.get('aba')) ? query.get('aba') : TB[0][0], view: mobile ? 'list' : 'week', date: query.get('data') || localToday(), res: '' };
   if (!S.can.all && S.my_resources.length) st.res = S.my_resources[0];
   root.innerHTML = `<div class="ph"><div><h2>${esc(app.label(route))}</h2><p>${S.can.all ? 'Agenda de todos os profissionais.' : 'Sua agenda.'}</p></div>
-    <div class="actions">${S.can.manage ? `<button class="btn primary" id="nAp">${icon('plus')}Novo agendamento</button>` : ''}</div></div>
-    <div class="seg fin-tabs" style="margin-bottom:18px">${[['agenda', 'Agenda', 'calendar'], ['espera', 'Lista de espera', 'clock'], ...(S.can.settings ? [['config', 'Configurar', 'settings']] : [])].map(([k, t, ic]) => `<button data-tab="${k}" class="${k === st.tab ? 'on' : ''}">${icon(ic)}${t}</button>`).join('')}</div>
+    <div class="actions">${app.area.button(route)}${S.can.manage ? `<button class="btn primary" id="nAp">${icon('plus')}Novo agendamento</button>` : ''}</div></div>
+    <div class="seg fin-tabs" style="margin-bottom:18px">${TB.map(([k, t, ic]) => `<button data-tab="${k}" class="${k === st.tab ? 'on' : ''}">${icon(ic)}${t}</button>`).join('')}</div>
     <div id="sch">${skeleton(6)}</div>`;
   const box = $('#sch', root);
   async function show() {
     $$('[data-tab]', root).forEach(b => b.classList.toggle('on', b.dataset.tab === st.tab));
     history.replaceState(null, '', `#/${route.path}?aba=${st.tab}`);
+    window.dispatchEvent(new CustomEvent('bout:subnav'));
     try { if (st.tab === 'agenda') await agenda(); else if (st.tab === 'espera') await espera(); else await config(); }
     catch (e) { box.innerHTML = errorBox(e); const r = $('[data-retry]', box); if (r) r.onclick = show; }
   }
@@ -447,5 +450,6 @@ export default async function render({ root, query, app, route }) {
   await show();
   if (query.get('id')) openAppt(app, query.get('id'), show);
   if (query.get('novo') && S.can.manage) openApptForm(app, { date: st.date });
-  return () => window.removeEventListener('bout:data', onData);
+  const unwire = app.area.wire(root, route, k => { if (TB.some(t => t[0] === k)) { st.tab = k; box.innerHTML = skeleton(6); show(); } });
+  return () => { window.removeEventListener('bout:data', onData); unwire(); };
 }

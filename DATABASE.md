@@ -507,5 +507,5 @@ Usa as mesmas tabelas: `cm_channels` (`ext_user_id` = selling_partner_id), `cm_o
 
 ## Monte seu app: partes de um módulo (v0.78.0, migration 072)
 - `company_module_sections` (empresa): `company_id`, `module_key`, `section_key`, `enabled`, `changed_at`, `changed_by`; chave (empresa, módulo, parte). Sem linha = parte ligada.
-- As partes possíveis ficam em `MODULE_SECTIONS` (`server/catalog.js`); hoje só o Financeiro. Esconder uma parte não apaga nem bloqueia dados: só tira a aba da tela e do modo foco.
+- As partes possíveis ficam em `MODULE_SECTIONS` (`server/catalog.js`): Financeiro, Agenda, Estoque e CRM (v0.79.0). Parte com 4º campo (perfil) só existe para empresas daquela profissão. Esconder uma parte não apaga nem bloqueia dados: só tira a aba da tela e do modo foco.
 - Rota: `PUT /modules/:key/sections/:section` (`modules.manage`, auditada). O `/bootstrap` devolve `hiddenSections` e `sections`.

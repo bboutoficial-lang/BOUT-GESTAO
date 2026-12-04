@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.79.0] · 04/12/2026 · Partes e modo foco também em Agenda, Estoque e CRM
+### Adicionado
+- **Monte seu app:** Agenda (Agenda, Lista de espera), Estoque (Produtos, Movimentações, Compras, Inventário, Relatórios, Fornecedores e categorias) e CRM (Funil, Lista, Follow-ups, Relatórios) também deixam ligar só as partes que você usa. "Configurar" fica sempre para quem pode configurar.
+- Partes que só existem numa profissão aparecem só para ela (ex.: Hoje, Balcão e Aplicações no Estoque de autopeças; Grade de produtos no de vestuário).
+- **Modo foco** em Agenda, Estoque e CRM: botão "Focar em …" no topo da página; as abas vão para a lateral, com "Voltar ao menu". A lateral mostra exatamente as abas que a pessoa vê na página.
+
 ## [0.78.0] · 04/12/2026 · Monte seu app e modo foco no Financeiro
 ### Adicionado
 - **Monte seu app** (no lugar de Módulos e Profissões): página simples com uma linha por recurso e um botão de ligar. Primeiro vem o pacote da sua profissão; depois o resto, por assunto, e "De outras profissões" para pegar o que servir. O que está fora do plano e o que ainda está em desenvolvimento fica recolhido no fim. Os nomes são os do menu (Agenda, Financeiro), não os nomes técnicos.

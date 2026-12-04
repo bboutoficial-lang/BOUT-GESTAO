@@ -375,10 +375,15 @@ const PROFILE_Q = {
 };
 
 // Monte seu app: partes de cada módulo que a empresa pode ligar e desligar (as abas da página do módulo).
-// [chave, nome, ícone]. Pelo menos uma parte fica ligada. Esconder uma parte não apaga dados.
+// [chave, nome, ícone, perfil?]. Com perfil, a parte só existe para empresas daquela profissão (ex.: Balcão de autopeças).
+// Pelo menos uma parte fica ligada. Esconder uma parte não apaga dados. "Configurar" não é parte: fica sempre.
 const MODULE_SECTIONS = {
   finance: [['resumo', 'Resumo', 'pie-chart'], ['caixas', 'Caixas e bancos', 'wallet'], ['pagar', 'Contas a pagar', 'arrow-up-right'], ['receber', 'Contas a receber', 'arrow-down-right'],
     ['fluxo', 'Fluxo de caixa', 'activity'], ['dre', 'DRE', 'bar-chart'], ['contas', 'Contas e categorias', 'wallet']],
+  schedule: [['agenda', 'Agenda', 'calendar'], ['espera', 'Lista de espera', 'clock']],
+  stock: [['hoje', 'Hoje', 'calendar', 'autopecas'], ['balcao', 'Balcão', 'handshake', 'autopecas'], ['aplicacoes', 'Aplicações', 'search', 'autopecas'], ['grade', 'Grade de produtos', 'layers', 'vestuario'],
+    ['produtos', 'Produtos', 'package'], ['movimentos', 'Movimentações', 'history'], ['compras', 'Compras', 'shopping-bag'], ['inventario', 'Inventário', 'check-square'], ['relatorios', 'Relatórios', 'bar-chart'], ['cadastros', 'Fornecedores e categorias', 'layers']],
+  crm: [['funil', 'Funil', 'kanban'], ['lista', 'Lista', 'file-text'], ['followups', 'Follow-ups', 'clock'], ['relatorios', 'Relatórios', 'bar-chart']],
 };
 
 module.exports = { MODULES, PERMISSIONS, PLANS, planModules, ROLE_TEMPLATES, SEGMENTS, PROFILES, GOALS, AREAS, SEGMENT_HINTS, PROFILE_Q, MODULE_SECTIONS };

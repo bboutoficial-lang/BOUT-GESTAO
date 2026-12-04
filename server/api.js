@@ -45,6 +45,12 @@ function overdueNotifications(ctx) {
 
 // Pacote da profissão da empresa (principal + segunda profissão): módulos na ordem do perfil e o painel próprio.
 // O menu de cada pessoa nasce nessa ordem (ex.: Barbearia → Início, Barbearia, Agenda, Financeiro, Estoque, Clientes).
+// Partes de cada módulo que existem para esta empresa (as de uma profissão só aparecem para ela). Sai sem o 4º campo.
+function sectionsFor(cid) {
+  const keys = new Set(), cp = D.get('SELECT profile_key FROM company_profiles WHERE company_id=?', cid); if (cp) keys.add(cp.profile_key);
+  const ans = D.get('SELECT answers_json FROM onboarding_answers WHERE company_id=?', cid); try { const s2 = ans && JSON.parse(ans.answers_json).segment2; if (s2) keys.add(s2); } catch (_) {}
+  return Object.fromEntries(Object.entries(C.MODULE_SECTIONS).map(([m, L]) => [m, L.filter(s => !s[3] || keys.has(s[3])).map(s => s.slice(0, 3))]));
+}
 // Partes de módulo escondidas pela empresa (Monte seu app): { finance: ['dre', ...] }
 function hiddenSections(cid) {
   const out = {};
@@ -88,7 +94,7 @@ on('GET', '/bootstrap', ctx => {
     work: { owner: require('./earnings').isOwner(ctx), professional: require('./earnings').myResources(ctx).length > 0 },
     pkg: professionPackage(c.id),
     hiddenSections: hiddenSections(c.id),
-    sections: C.MODULE_SECTIONS,
+    sections: sectionsFor(c.id),
     mail: mail.configured(),
   };
 });
@@ -255,9 +261,9 @@ on('GET', '/modules', ctx => {
   const features = D.all('SELECT module_key, feature FROM module_features ORDER BY sort');
   const deps = D.all('SELECT module_key, depends_on FROM module_dependencies');
   const plans = D.all('SELECT pm.module_key, p.name, p.sort FROM plan_modules pm JOIN plans p ON p.id=pm.plan_id ORDER BY p.sort');
-  const labels = labelsOf(ctx.company.id), hid = hiddenSections(ctx.company.id);
+  const labels = labelsOf(ctx.company.id), hid = hiddenSections(ctx.company.id), secs = sectionsFor(ctx.company.id);
   return D.all('SELECT * FROM modules ORDER BY sort').map(m => ({
-    sections: (C.MODULE_SECTIONS[m.key] || []).map(([key, name, icon]) => ({ key, name, icon, enabled: !(hid[m.key] || []).includes(key) })),
+    sections: (secs[m.key] || []).map(([key, name, icon]) => ({ key, name, icon, enabled: !(hid[m.key] || []).includes(key) })),
     key: m.key, name: m.name, label: labels[m.key] || null, description: m.description, icon: m.icon, category: m.category, status: m.status,
     core: !!m.is_core, alwaysOn: !!m.always_on, inPlan: ctx.modules.inPlan.has(m.key), active: ctx.modules.active.has(m.key),
     features: features.filter(f => f.module_key === m.key).map(f => f.feature),
@@ -302,7 +308,7 @@ on('POST', '/modules/:key/toggle', async (ctx, req, P) => {
 // Monte seu app: ligar/desligar uma parte do módulo (ex.: só Contas a pagar no Financeiro). Pelo menos uma parte fica ligada.
 on('PUT', '/modules/:key/sections/:section', async (ctx, req, P) => {
   need(ctx, 'modules.manage');
-  const list = C.MODULE_SECTIONS[P.key]; if (!list) fail(404, 'Este módulo não tem partes para escolher');
+  const list = sectionsFor(ctx.company.id)[P.key]; if (!list || !list.length) fail(404, 'Este módulo não tem partes para escolher');
   const sec = list.find(s => s[0] === P.section); if (!sec) fail(404, 'Parte não encontrada');
   const b = await readJson(req), enabled = V.bool(b.enabled); if (enabled === null) fail(400, 'Informe se a parte fica ligada');
   const hid = hiddenSections(ctx.company.id)[P.key] || [];

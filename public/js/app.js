@@ -248,21 +248,27 @@ function menuNavHtml() {
 /* ---------- modo foco ---------- */
 // Dentro de uma área (Financeiro), o menu desliza para o lado e as partes da área (Contas a pagar, DRE...) entram na
 // lateral, com "Voltar ao menu". Fica ligado (neste aparelho) até a pessoa voltar ao menu; vale só enquanto está na área.
-const FOCUS_AREAS = { financeiro: 'finance' };
+const FOCUS_AREAS = { financeiro: 'finance', agenda: 'schedule', estoque: 'stock', crm: 'crm' };
 let focusShown = '';
 const focusKey = () => { try { return localStorage.getItem('bout.focus') || ''; } catch (_) { return ''; } };
-const focusParts = path => { const m = FOCUS_AREAS[path], hid = ((S.boot.hiddenSections || {})[m]) || []; return ((S.boot.sections || {})[m] || []).filter(s => !hid.includes(s[0])); };
+const catalogParts = path => { const m = FOCUS_AREAS[path], hid = ((S.boot.hiddenSections || {})[m]) || []; return ((S.boot.sections || {})[m] || []).filter(s => !hid.includes(s[0])).map(([k, t, ic]) => [k, t, icon(ic)]); };
+const focusParts = path => {
+  const page = $('#page');
+  if (page && page.dataset.area === path) { const L = $$('.fin-tabs [data-tab]', page); if (L.length) return L.map(b => [b.dataset.tab, b.textContent.trim(), (b.querySelector('svg') || {}).outerHTML || '']); }
+  return catalogParts(path);
+};
 function focusWanted() { const { path } = parseHash(); const r = routeBy(path); return FOCUS_AREAS[path] && focusKey() === path && r && routeOk(r) && focusParts(path).length > 1 ? path : ''; }
 function focusHtml(path) {
   const r = routeBy(path);
   return `<button class="nav-item sb-back" type="button" id="focusOff" title="Voltar ao menu">${icon('chevron-left')}<span class="nl">Voltar ao menu</span></button>
-    <div class="sb-sec">${esc(label(r))}</div>${focusParts(path).map(([k, t, ic]) => `<a class="nav-item" href="#/${path}?aba=${k}" data-sub="${k}" data-area="${path}" title="${esc(t)}">${icon(ic)}<span class="nl">${esc(t)}</span></a>`).join('')}`;
+    <div class="sb-sec">${esc(label(r))}</div>${focusParts(path).map(([k, t, svg]) => `<a class="nav-item" href="#/${path}?aba=${k}" data-sub="${k}" data-area="${path}" title="${esc(t)}">${svg}<span class="nl">${esc(t)}</span></a>`).join('')}`;
 }
-function syncFocus(anim) {
+function syncFocus(anim, rebuild) {
   const nav = $('.sb-nav'), shell = $('#shell'); if (!nav || !shell) return;
   const want = focusWanted();
   shell.classList.toggle('focus', !!want);
-  if (want !== focusShown) {
+  if (want !== focusShown || (rebuild && want)) {
+    if (want === focusShown) anim = false;
     focusShown = want; nav.innerHTML = want ? focusHtml(want) : menuNavHtml();
     if (anim) { nav.classList.remove('sb-in', 'sb-out'); void nav.offsetWidth; nav.classList.add(want ? 'sb-in' : 'sb-out'); }
   }
@@ -276,7 +282,19 @@ function markSub() {
   $$('.sb-nav [data-sub]').forEach(a => { const y = a.dataset.area === path && a.dataset.sub === cur; a.classList.toggle('on', y); if (y) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
 }
 window.addEventListener('bout:subnav', markSub);
-const focus = { on: p => focusWanted() === p, can: p => !!FOCUS_AREAS[p] && focusParts(p).length > 1, set: setFocus };
+const focus = { on: p => focusWanted() === p, can: p => !!FOCUS_AREAS[p] && catalogParts(p).length > 1, set: setFocus };
+// Para as páginas com abas (Agenda, Estoque, CRM): abas que a empresa deixou ligadas, o botão de foco e a troca de aba pela lateral
+const area = {
+  visible: (m, tabs) => { const hid = ((S.boot.hiddenSections || {})[m]) || []; const v = tabs.filter(t => !hid.includes(t[0])); return v.length ? v : tabs; },
+  button: route => focus.can(route.path) ? `<button class="btn ghost" type="button" data-focus-btn aria-pressed="${focus.on(route.path)}">${icon('target')}<span>${focus.on(route.path) ? 'Sair do foco' : 'Focar em ' + esc(label(route))}</span></button>` : '',
+  wire: (root, route, go) => {
+    const onTab = e => go(e.detail);
+    const upd = () => $$('[data-focus-btn]', root).forEach(f => { const y = focus.on(route.path); f.setAttribute('aria-pressed', y); f.lastElementChild.textContent = y ? 'Sair do foco' : 'Focar em ' + label(route); });
+    root.addEventListener('click', e => { if (e.target.closest('[data-focus-btn]')) focus.set(focus.on(route.path) ? '' : route.path); });
+    window.addEventListener('bout:area-tab', onTab); window.addEventListener('bout:focus', upd);
+    return () => { window.removeEventListener('bout:area-tab', onTab); window.removeEventListener('bout:focus', upd); };
+  },
+};
 
 const initials = n => String(n || '?').split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0]).join('').toUpperCase();
 
@@ -322,7 +340,7 @@ export async function route() {
   syncFocus(true);
   document.title = `${label(r)} · ${(S.boot.branding && S.boot.branding.displayName) || S.boot.company.name}`;
   markActive();
-  page.innerHTML = `<div class="page">${skeleton(5)}</div>`;
+  page.innerHTML = `<div class="page">${skeleton(5)}</div>`; page.dataset.area = '';
   try {
     const mod = await r.load();
     if (seq !== renderSeq) return;
@@ -330,6 +348,7 @@ export async function route() {
       ? `<div class="page"><nav class="seg" style="margin-bottom:18px" aria-label="${esc(label(hubR))}">${hubR.tabs.map(routeBy).filter(routeOk).map(t => `<a href="#/${t.path}" class="${t.path === r.path ? 'on' : ''}"${t.path === r.path ? ' aria-current="page"' : ''}>${icon(t.icon)}${esc(label(t))}</a>`).join('')}</nav><div></div></div>`
       : '<div class="page"></div>';
     cleanup = await mod.default({ root: hubR ? page.firstElementChild.lastElementChild : page.firstElementChild, rest, query, app: API, route: r });
+    if (seq === renderSeq) { page.dataset.area = r.path; syncFocus(false, true); }   // modo foco: lateral com as abas que a página mostrou
     areaReports(r.path, seq);
     if (seq === renderSeq && document.activeElement === document.body) page.focus({ preventScroll: true });
   } catch (e) {
@@ -639,4 +658,4 @@ async function areaReports(path, seq) {
 const nav = { list: () => orderedNav().map(r => ({ path: r.path, title: label(r), icon: r.icon })), prefs: () => navPrefs(), pkg: () => S.boot.pkg, save: async np => { await saveNav(np); renderShell(); markActive(); } };
 // Nome do módulo como aparece no menu (ex.: finance → "Financeiro"), respeitando o nome que a empresa escolheu
 const menuName = k => { const r = ROUTES.find(x => x.module === k && !x.hub) || ROUTES.find(x => x.module === k); return r ? label(r) : null; };
-export const API = { S, can, moduleActive, navigate, refresh, route, label, menuName, logout, api, get, post, put, nav, focus };
+export const API = { S, can, moduleActive, navigate, refresh, route, label, menuName, logout, api, get, post, put, nav, focus, area };

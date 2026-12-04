@@ -38,6 +38,20 @@ test('Financeiro só com Contas a pagar', async () => {
   assert.ok(audit.length >= 7, 'cada troca fica no registro');
 });
 
+test('Agenda, Estoque e CRM têm partes; as de uma profissão só aparecem para ela', async () => {
+  for (const k of ['schedule', 'stock', 'crm']) assert.equal((await own.post(`/modules/${k}/toggle`, { enabled: true, withDependencies: true })).status, 200, k);
+  const mods = (await own.get('/modules')).data, secs = k => mods.find(m => m.key === k).sections.map(s => s.key);
+  assert.deepEqual(secs('schedule'), ['agenda', 'espera']);
+  assert.deepEqual(secs('crm'), ['funil', 'lista', 'followups', 'relatorios']);
+  assert.ok(secs('stock').includes('balcao') && !secs('stock').includes('grade'), 'autopeças vê Balcão e não vê a grade de vestuário');
+  assert.ok(!(await other.get('/bootstrap')).data.sections.stock.some(s => s[0] === 'balcao'), 'empresa sem autopeças não vê Balcão');
+  assert.equal((await other.put('/modules/stock/sections/balcao', { enabled: false })).status, 404);
+  assert.equal((await own.put('/modules/schedule/sections/agenda', { enabled: false })).status, 200);
+  assert.equal((await own.put('/modules/schedule/sections/espera', { enabled: false })).status, 409, 'Agenda fica com pelo menos uma parte');
+  assert.equal((await own.put('/modules/crm/sections/relatorios', { enabled: false })).status, 200);
+  assert.deepEqual((await own.get('/bootstrap')).data.hiddenSections.crm, ['relatorios']);
+});
+
 test('validação, permissão e isolamento', async () => {
   assert.equal((await own.put('/modules/finance/sections/nada', { enabled: false })).status, 404);
   assert.equal((await own.put('/modules/crm/sections/resumo', { enabled: false })).status, 404, 'módulo sem partes');

@@ -212,16 +212,18 @@ function printProposal(p) {
 /* ---------- página ---------- */
 export default async function render({ root, query, app, route }) {
   let S; try { S = await setup(true); } catch (e) { root.innerHTML = errorBox(e, false); return; }
-  const TABS = [['funil', 'Funil', 'kanban'], ['lista', 'Lista', 'file-text'], ['followups', 'Follow-ups', 'clock'], ['relatorios', 'Relatórios', 'bar-chart'], ...(S.can.settings ? [['config', 'Configurar', 'settings']] : [])];
-  const st = { tab: TABS.some(t => t[0] === query.get('aba')) ? query.get('aba') : 'funil', pipeline: (S.pipelines.find(p => !p.archived_at) || {}).id, owner: '', q: '', status: 'open', page: 1, preset: 'month' };
+  // Monte seu app: só as partes que a empresa deixou ligadas (Configurar fica sempre para quem pode)
+  const TABS = [...app.area.visible('crm', [['funil', 'Funil', 'kanban'], ['lista', 'Lista', 'file-text'], ['followups', 'Follow-ups', 'clock'], ['relatorios', 'Relatórios', 'bar-chart']]), ...(S.can.settings ? [['config', 'Configurar', 'settings']] : [])];
+  const st = { tab: TABS.some(t => t[0] === query.get('aba')) ? query.get('aba') : TABS[0][0], pipeline: (S.pipelines.find(p => !p.archived_at) || {}).id, owner: '', q: '', status: 'open', page: 1, preset: 'month' };
   root.innerHTML = `<div class="ph"><div><h2>${esc(app.label(route))}</h2><p>${S.can.all ? 'Negociações de toda a equipe.' : 'Suas negociações.'}</p></div>
-    <div class="actions">${S.can.manage ? `<button class="btn primary" id="nD">${icon('plus')}Nova negociação</button>` : ''}</div></div>
+    <div class="actions">${app.area.button(route)}${S.can.manage ? `<button class="btn primary" id="nD">${icon('plus')}Nova negociação</button>` : ''}</div></div>
     <div class="seg fin-tabs" style="margin-bottom:18px">${TABS.map(([k, t, ic]) => `<button data-tab="${k}" class="${k === st.tab ? 'on' : ''}">${icon(ic)}${t}</button>`).join('')}</div>
     <div id="crm">${skeleton(6)}</div>`;
   const box = $('#crm', root);
   async function show() {
     $$('[data-tab]', root).forEach(b => b.classList.toggle('on', b.dataset.tab === st.tab));
     history.replaceState(null, '', `#/${route.path}?aba=${st.tab}`);
+    window.dispatchEvent(new CustomEvent('bout:subnav'));
     try { await ({ funil, lista, followups, relatorios, config })[st.tab](); }
     catch (e) { box.innerHTML = errorBox(e); const r = $('[data-retry]', box); if (r) r.onclick = show; }
   }
@@ -374,5 +376,6 @@ export default async function render({ root, query, app, route }) {
   await show();
   if (query.get('id')) openDeal(app, query.get('id'));
   if (query.get('novo') && S.can.manage) openDealForm(app, { pipeline_id: st.pipeline, onSaved: () => show() });
-  return () => window.removeEventListener('bout:data', onData);
+  const unwire = app.area.wire(root, route, k => { if (TABS.some(t => t[0] === k)) { st.tab = k; st.page = 1; box.innerHTML = skeleton(6); show(); } });
+  return () => { window.removeEventListener('bout:data', onData); unwire(); };
 }
