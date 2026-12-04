@@ -85,7 +85,8 @@ on('GET', '/onboarding/answers', ctx => {
 
 function recommend(ans, ctx) {
   const seg = C.SEGMENTS.find(s => s.key === ans.segment) || C.SEGMENTS.find(s => s.key === 'outro');
-  const set = new Set(['customers', 'tasks', 'my_day', ...seg.modules]);
+  const seg2 = ans.segment2 && C.SEGMENTS.find(s => s.key === ans.segment2);   // segunda profissão: soma os módulos; o tema é o da primeira
+  const set = new Set(['customers', 'tasks', 'my_day', ...seg.modules, ...(seg2 ? seg2.modules : [])]);
   if (ans.uses_scheduling) set.add('schedule');
   if (ans.has_inventory) set.add('stock');
   if (ans.sells_products && !ans.sells_online) set.add('pdv');
@@ -118,7 +119,10 @@ function readAnswers(b) {
   const seg = V.oneOf(b.segment, C.SEGMENTS.map(s => s.key), 'Segmento');
   const goals = Array.isArray(b.goals) ? b.goals.filter(g => C.GOALS.some(x => x[0] === g)) : [];
   const team_mode = profiles.readTeam(b.team_mode);
-  return { segment: seg, team_mode,
+  // até 2 profissões (ex.: autopeças e oficina); a segunda é opcional e não pode repetir a primeira nem ser "outro"
+  const s2 = b.segment2 ? V.oneOf(b.segment2, C.SEGMENTS.map(s => s.key), 'Segunda profissão') : null;
+  const segment2 = s2 && s2 !== seg && s2 !== 'outro' && seg !== 'outro' ? s2 : null;
+  return { segment: seg, segment2, team_mode,
     employees_range: team_mode === 'solo' ? '1' : V.oneOf(b.employees_range, ['1', '2-5', '6-20', '21-50', '51-200', '200+'], 'Número de colaboradores', null),
     units_planned: b.units_planned ? Math.max(1, Math.min(999, parseInt(b.units_planned, 10) || 1)) : null,
     sells_products: V.bool(b.sells_products), provides_services: V.bool(b.provides_services), uses_scheduling: V.bool(b.uses_scheduling),
@@ -145,6 +149,8 @@ on('POST', '/onboarding/complete', async (ctx, req) => {
   const wanted = new Set(Array.isArray(b.modules) ? b.modules : []);
   const prof = profiles.registry().find(p => p.key === a.segment);
   if (!prof || prof.status !== 'available') fail(409, 'Esse perfil ainda está em desenvolvimento. Escolha outro ou "Outro segmento".');
+  const prof2 = a.segment2 && profiles.registry().find(p => p.key === a.segment2);
+  if (a.segment2 && (!prof2 || prof2.status !== 'available')) fail(409, 'A segunda profissão ainda está em desenvolvimento. Escolha outra.');
   D.tx(() => {
     const t = D.now(), cid = ctx.company.id;
     D.run(`UPDATE companies SET name=?, segment=?, employees_range=?, units_planned=?, sells_products=?, provides_services=?, uses_scheduling=?,
@@ -159,12 +165,13 @@ on('POST', '/onboarding/complete', async (ctx, req) => {
     for (const k of avail) D.run(`INSERT INTO company_modules (company_id, module_key, enabled, changed_at, changed_by) VALUES (?,?,?,?,?)
       ON CONFLICT(company_id, module_key) DO UPDATE SET enabled=excluded.enabled, changed_at=excluded.changed_at, changed_by=excluded.changed_by`, cid, k, wanted.has(k) ? 1 : 0, t, ctx.user.id);
     D.run('UPDATE company_branding SET theme_id=?, color_mode=?, updated_at=?, updated_by=? WHERE company_id=?', 'preset:' + preset.key, colorMode, t, ctx.user.id, cid);
-    LOG(ctx, req, 'complete', 'onboarding', cid, { segment: a.segment, theme: preset.key, modules: [...wanted].filter(k => avail.has(k)) });
-    const ans = JSON.stringify({ segment: a.segment, team_mode: a.team_mode, employees_range: a.employees_range, units_planned: a.units_planned, goals: a.goals, profile: a.profile,
+    LOG(ctx, req, 'complete', 'onboarding', cid, { segment: a.segment, segment2: a.segment2, theme: preset.key, modules: [...wanted].filter(k => avail.has(k)) });
+    const ans = JSON.stringify({ segment: a.segment, segment2: a.segment2, team_mode: a.team_mode, employees_range: a.employees_range, units_planned: a.units_planned, goals: a.goals, profile: a.profile,
       flags: Object.fromEntries(Object.values(FLAG).map(k => [k, !!a[k]])) });
     D.run('INSERT INTO onboarding_answers (company_id, answers_json, created_at, updated_at) VALUES (?,?,?,?) ON CONFLICT(company_id) DO UPDATE SET answers_json=excluded.answers_json, updated_at=excluded.updated_at', cid, ans, t, t);
     // Perfil profissional na versão atual: nomes do menu e dados iniciais (os módulos são os escolhidos acima)
     profiles.apply(ctx, req, { key: a.segment, teamMode: a.team_mode, source: 'onboarding', enableModules: false });
+    if (a.segment2) profiles.apply(ctx, req, { key: a.segment2, teamMode: a.team_mode, source: 'onboarding', enableModules: false, extra: true });
   });
   return { ok: true };
 });

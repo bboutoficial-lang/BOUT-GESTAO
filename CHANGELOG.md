@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.66.0] · 04/12/2026 · Até 2 profissões no onboarding
+### Adicionado
+- **Onboarding**: dá para escolher até 2 profissões, por exemplo Autopeças e Oficina mecânica.
+  - Tocar de novo tira a escolha; tocar numa terceira troca a segunda; "Outro segmento" fica sozinho.
+  - Os módulos recomendados e o que a empresa faz somam as duas profissões; o tema e o painel inicial são os da primeira.
+  - A segunda profissão acrescenta as categorias de receita e os nomes de menu que a primeira não definiu, sem trocar o perfil principal.
+### Técnico
+- `segment2` opcional em /onboarding/recommend e /onboarding/complete, guardado nas respostas do onboarding e no histórico de perfis. Testes: 302.
 ## [0.65.0] · 04/12/2026 · Métricas do Instagram no Marketing
 ### Adicionado
 - **BOUT Marketing › Instagram**: nova aba com os números reais da conta conectada no Atendimento.

@@ -59,3 +59,26 @@ test('só quem configura a empresa lê o perfil do onboarding', async () => {
   const v = client(S.base); await v.post('/api/auth/signup', { name: 'Vend', email: 'vend@og.com', password: 'SenhaSegura123', remember: true, invite: inv.data.link.split('#convite/')[1] });
   assert.equal((await v.get('/onboarding/answers')).status, 403);
 });
+
+test('até 2 profissões: soma os módulos, guarda a segunda e aplica os dois perfis sem trocar o principal', async () => {
+  const keys = async b => (await own.post('/onboarding/recommend', { ...base, ...b })).data.modules.map(m => m.key);
+  const both = await keys({ segment: 'autopecas', segment2: 'oficina' });
+  for (const k of ['stock', 'pdv', 'operations', 'finance']) assert.ok(both.includes(k), k);
+  assert.ok(!(await keys({ segment: 'autopecas' })).includes('operations'), 'só autopeças não traz OS');
+  assert.equal((await own.post('/onboarding/recommend', { ...base, segment2: 'marte' })).status, 400, 'segunda profissão desconhecida');
+  const r = await own.post('/onboarding/complete', { ...base, segment: 'autopecas', segment2: 'oficina', modules: ['stock', 'pdv', 'operations', 'finance'] });
+  assert.equal(r.status, 200, JSON.stringify(r.data));
+  const a = (await own.get('/onboarding/answers')).data;
+  assert.equal(a.segment, 'autopecas'); assert.equal(a.segment2, 'oficina');
+  assert.equal((await own.get('/company')).data.segment, 'autopecas', 'a primeira é a principal');
+  const p = (await own.get('/profiles')).data;
+  assert.ok(p.history.some(h => h.profile_key === 'oficina' && h.source === 'onboarding'), 'segundo perfil fica no histórico');
+  const cats = (await own.get('/finance/setup')).data.categories.filter(c => c.kind === 'income').map(c => c.name);
+  for (const n of ['Venda de peças', 'Mão de obra', 'Peças']) assert.ok(cats.includes(n), n);
+  // nomes de menu: a segunda só acrescenta o que a primeira não definiu
+  assert.equal((await own.post('/onboarding/complete', { ...base, segment: 'oficina', segment2: 'odontologia' })).status, 200);
+  assert.equal((await own.get('/profiles')).data.current.labels.customers, 'Pacientes');
+  // repetir a mesma profissão ou usar "Outro segmento" ignora a segunda
+  assert.equal((await own.post('/onboarding/complete', { ...base, segment: 'oficina', segment2: 'oficina' })).status, 200);
+  assert.equal((await own.get('/onboarding/answers')).data.segment2, null);
+});

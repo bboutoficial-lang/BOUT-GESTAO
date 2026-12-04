@@ -45,7 +45,9 @@ function withDeps(keys) {
 }
 
 // Aplica o perfil na empresa. enableModules: liga os módulos do perfil que estão no plano (nunca desliga nada).
-function apply(ctx, req, { key, teamMode, source, enableModules }) {
+// extra: segundo perfil da empresa (ex.: autopeças + oficina). Só acrescenta nomes de menu que o principal não definiu
+// e as categorias de receita; não troca o perfil principal nem apaga nada dele.
+function apply(ctx, req, { key, teamMode, source, enableModules, extra = false }) {
   const p = profileOf(key);
   if (!p) fail(404, 'Perfil não encontrado');
   if (p.status !== 'available') fail(409, `${p.name} ainda está em desenvolvimento`);
@@ -67,9 +69,9 @@ function apply(ctx, req, { key, teamMode, source, enableModules }) {
     }
     // 2) nomes no menu: troca só os que o perfil anterior colocou; nome escolhido pela empresa fica
     const own = Object.fromEntries(D.all('SELECT module_key, label FROM module_labels WHERE company_id=?', cid).map(r => [r.module_key, r.label]));
-    for (const [m, l] of Object.entries(prevApplied)) if (own[m] === l && !(m in p.labels)) { D.run('DELETE FROM module_labels WHERE company_id=? AND module_key=?', cid, m); changes.labels_removed.push(m); }
+    if (!extra) for (const [m, l] of Object.entries(prevApplied)) if (own[m] === l && !(m in p.labels)) { D.run('DELETE FROM module_labels WHERE company_id=? AND module_key=?', cid, m); changes.labels_removed.push(m); }
     for (const [m, l] of Object.entries(p.labels)) {
-      if (own[m] && own[m] !== prevApplied[m]) { changes.labels_kept.push(m); continue; }
+      if (own[m] && (extra || own[m] !== prevApplied[m])) { changes.labels_kept.push(m); continue; }
       D.run('INSERT INTO module_labels (company_id, module_key, label) VALUES (?,?,?) ON CONFLICT(company_id, module_key) DO UPDATE SET label=excluded.label', cid, m, l);
       changes.labels[m] = l;
     }
@@ -81,14 +83,17 @@ function apply(ctx, req, { key, teamMode, source, enableModules }) {
         if (r.changes) changes.categories.push(name);
       }
     }
-    D.run(`INSERT INTO company_profiles (company_id, profile_key, profile_version, team_mode, labels_json, applied_at, applied_by, updated_at) VALUES (?,?,?,?,?,?,?,?)
-      ON CONFLICT(company_id) DO UPDATE SET profile_key=excluded.profile_key, profile_version=excluded.profile_version, team_mode=excluded.team_mode,
-      labels_json=excluded.labels_json, applied_at=excluded.applied_at, applied_by=excluded.applied_by, updated_at=excluded.updated_at`,
-      cid, p.key, p.version, teamMode, JSON.stringify(changes.labels), t, uid, t);
-    D.run('UPDATE companies SET segment=?, updated_at=? WHERE id=?', p.key, t, cid);
+    if (extra && prev) D.run('UPDATE company_profiles SET labels_json=?, updated_at=? WHERE company_id=?', JSON.stringify({ ...prevApplied, ...changes.labels }), t, cid);
+    else {
+      D.run(`INSERT INTO company_profiles (company_id, profile_key, profile_version, team_mode, labels_json, applied_at, applied_by, updated_at) VALUES (?,?,?,?,?,?,?,?)
+        ON CONFLICT(company_id) DO UPDATE SET profile_key=excluded.profile_key, profile_version=excluded.profile_version, team_mode=excluded.team_mode,
+        labels_json=excluded.labels_json, applied_at=excluded.applied_at, applied_by=excluded.applied_by, updated_at=excluded.updated_at`,
+        cid, p.key, p.version, teamMode, JSON.stringify(changes.labels), t, uid, t);
+      D.run('UPDATE companies SET segment=?, updated_at=? WHERE id=?', p.key, t, cid);
+    }
     D.run('INSERT INTO company_profile_history (id, company_id, profile_key, profile_version, team_mode, source, changes_json, created_by, created_at) VALUES (?,?,?,?,?,?,?,?,?)',
       D.uuid(), cid, p.key, p.version, teamMode, source, JSON.stringify(changes), uid, t);
-    LOG(ctx, req, 'apply_profile', 'company_profile', cid, { profile: p.key, version: p.version, team_mode: teamMode, source, from: prev ? prev.profile_key : null, ...changes });
+    LOG(ctx, req, 'apply_profile', 'company_profile', cid, { profile: p.key, version: p.version, team_mode: teamMode, source, from: prev ? prev.profile_key : null, ...(extra ? { second: true } : {}), ...changes });
   });
   return { profile: p.key, version: p.version, team_mode: teamMode, ...changes };
 }

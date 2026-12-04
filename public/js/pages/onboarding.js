@@ -1,4 +1,4 @@
-// Onboarding guiado: acha a profissão pela busca, pela área ou por perguntas, monta o perfil da empresa
+// Onboarding guiado: acha a profissão (até 2, ex.: autopeças e oficina) pela busca, pela área ou por perguntas, monta o perfil da empresa
 // (como os clientes chegam, como cobra, onde atende e o que mais atrapalha) e recomenda módulos, objetivos e tema.
 import { get, post } from '../api.js';
 import { $, $$, esc, icon, BOUT_MARK, toastError, busy, badge, opts } from '../ui.js';
@@ -24,13 +24,15 @@ export default async function render({ root, app }) {
   const original = currentBranding();
   let o;
   try { o = await get('/onboarding/options'); } catch (e) { root.innerHTML = `<div class="ob">${esc(e.message)}</div>`; return; }
-  const A = { name: S.boot.company.name, segment: null, team_mode: 'team', employees_range: '', units_planned: 1, goals: [], modules: null, theme: null, colorMode: null,
+  const A = { name: S.boot.company.name, segment: null, segment2: null, team_mode: 'team', employees_range: '', units_planned: 1, goals: [], modules: null, theme: null, colorMode: null,
     profile: { channels: [], billing: [], where: null, pains: [], search: '', specialty: '' } };
   YN.forEach(([k]) => { A[k] = false; });
   let step = 0, rec = null, ynTouched = false, goalsTouched = false;
   const UI = { q: '', area: '', quiz: null, path: [] };
   const STEPS = 6;
   const seg = k => o.segments.find(s => s.key === k);
+  const chosen = () => [A.segment, A.segment2].filter(Boolean);
+  const chosenNames = sep => chosen().map(k => (seg(k) || {}).name).filter(Boolean).join(sep);
   const Q = o.questions || { channels: [], billing: [], where: [], pains: [] };
 
   const shell = (title, lead, inner, { next = 'Continuar', canSkip = false } = {}) => `<div class="ob"><div class="ob-box">
@@ -44,7 +46,7 @@ export default async function render({ root, app }) {
     applyBranding({ light: p.light, dark: p.dark, colorMode: mode });
   }
   const segBtn = s => s.status === 'available'
-    ? `<button class="opt ${A.segment === s.key ? 'on' : ''}" data-seg="${s.key}" role="radio" aria-checked="${A.segment === s.key}" title="Perfil versão ${s.version}">${esc(s.name)}</button>`
+    ? `<button class="opt ${chosen().includes(s.key) ? 'on' : ''}" data-seg="${s.key}" aria-pressed="${chosen().includes(s.key)}" title="Perfil versão ${s.version}">${esc(s.name)}</button>`
     : `<button class="opt" disabled aria-disabled="true" title="Em desenvolvimento">${esc(s.name)} <span class="hint">· em desenvolvimento</span></button>`;
   // Busca tolerante: ignora "de", "e", "para"…, aceita variações ("loja" acha "lojista", "roupa" acha "roupas").
   // Mostra os perfis que batem com todas as palavras; se nenhum bater, os que batem com mais palavras.
@@ -69,26 +71,32 @@ export default async function render({ root, app }) {
     }
     if (Array.isArray(UI.result)) {
       const list = UI.result.map(seg).filter(Boolean);
-      box.innerHTML = `<div class="ob-quiz"><div class="ob-quiz-h"><b>${list.length > 1 ? 'Estes perfis combinam com você. Escolha um:' : 'Este perfil combina com você:'}</b><button class="btn ghost sm" data-qr>${icon('rotate-ccw')}Refazer perguntas</button></div>
-        <div class="opts" role="radiogroup">${list.map(segBtn).join('')}</div></div>`;
+      box.innerHTML = `<div class="ob-quiz"><div class="ob-quiz-h"><b>${list.length > 1 ? 'Estes perfis combinam com você:' : 'Este perfil combina com você:'}</b><button class="btn ghost sm" data-qr>${icon('rotate-ccw')}Refazer perguntas</button></div>
+        <div class="opts" role="group">${list.map(segBtn).join('')}</div></div>`;
       return;
     }
     const list = matches();
-    box.innerHTML = list.length ? `<div class="opts" role="radiogroup">${list.map(segBtn).join('')}</div>`
+    box.innerHTML = list.length ? `<div class="opts" role="group">${list.map(segBtn).join('')}</div>`
       : `<div class="callout">${icon('search')}<span class="grow">Nada encontrado para "${esc(UI.q)}". Responda algumas perguntas ou escolha "Outro segmento".</span><button class="btn secondary sm" data-qs>Me ajude a escolher</button><button class="btn ghost sm" data-seg="outro">Outro segmento</button></div>`;
   }
+  // Até 2 profissões: tocar de novo tira; a terceira troca a segunda. "Outro segmento" fica sozinho.
   const pickSeg = k => {
     const s = seg(k); if (!s || s.status !== 'available') return;
-    A.segment = k; ynTouched = false;
-    $$('[data-seg]', root).forEach(x => { const on = x.dataset.seg === k; x.classList.toggle('on', on); x.setAttribute('aria-checked', on); });
-    const sel = $('#segSel', root); if (sel) sel.innerHTML = `${icon('check')}Perfil escolhido: <b>${esc(s.name)}</b>`;
+    if (k === A.segment) { A.segment = A.segment2; A.segment2 = null; }
+    else if (k === A.segment2) A.segment2 = null;
+    else if (!A.segment || k === 'outro' || A.segment === 'outro') { A.segment = k; A.segment2 = null; }
+    else A.segment2 = k;
+    ynTouched = false;
+    const on = chosen();
+    $('[data-seg]', root).forEach(x => { const v = on.includes(x.dataset.seg); x.classList.toggle('on', v); x.setAttribute('aria-pressed', v); });
+    const sel = $('#segSel', root); if (sel) sel.innerHTML = on.length ? `${icon('check')}Perfil escolhido: <b>${esc(chosenNames(' + '))}</b>` : '';
   };
 
   // Marca o que a empresa faz a partir do perfil escolhido e das respostas (a pessoa ainda pode ajustar).
   function prefill() {
-    const s = seg(A.segment) || { flags: [] }, P = A.profile;
+    const P = A.profile;
     if (!ynTouched) {
-      const f = new Set(s.flags || []);
+      const f = new Set(chosen().flatMap(k => (seg(k) || {}).flags || []));
       if (P.billing.includes('balcao')) f.add('sells_products');
       if (P.billing.some(b => b === 'atendimento' || b === 'orcamento' || b === 'contrato')) f.add('provides_services');
       if (P.channels.includes('marketplace')) { f.add('sells_online'); f.add('sells_products'); }
@@ -99,8 +107,8 @@ export default async function render({ root, app }) {
   }
   const label = (list, k) => (list.find(x => x[0] === k) || [k, k])[1];
   const summary = () => {
-    const P = A.profile, s = seg(A.segment);
-    const parts = [s && s.name, P.specialty, P.channels.length && 'clientes chegam por: ' + P.channels.map(k => label(Q.channels, k).toLowerCase()).join(', '),
+    const P = A.profile;
+    const parts = [chosenNames(' + '), P.specialty, P.channels.length && 'clientes chegam por: ' + P.channels.map(k => label(Q.channels, k).toLowerCase()).join(', '),
       P.billing.length && 'cobra: ' + P.billing.map(k => label(Q.billing, k).toLowerCase()).join(', '), P.where && 'atende: ' + label(Q.where, P.where).toLowerCase(),
       P.pains.length && 'quer resolver: ' + P.pains.map(k => label(Q.pains, k).toLowerCase()).join(', ')].filter(Boolean);
     return parts.length ? `<div class="callout" style="margin-bottom:12px">${icon('user')}<span><b>Perfil montado:</b> ${parts.map(esc).join(' · ')}</span></div>` : '';
@@ -109,14 +117,14 @@ export default async function render({ root, app }) {
 
   async function draw() {
     if (step === 0) {
-      const solo = A.team_mode === 'solo', cur = seg(A.segment);
+      const solo = A.team_mode === 'solo', cur = chosenNames(' + ');
       root.innerHTML = shell('Vamos configurar sua empresa', 'Leva poucos minutos. Tudo pode ser alterado depois em Configurações.',
         `<div class="stack"><label class="field"><span>Nome da empresa</span><input class="input" id="nm" value="${esc(A.name)}" maxlength="120"></label>
         <div class="field"><span>Qual é a sua profissão ou negócio?</span>
           <div class="ob-find"><input class="input" type="search" id="sq" placeholder="Ex.: dentista, oficina, loja de roupas, contador" value="${esc(UI.q)}" autocomplete="off"><button class="btn secondary" type="button" data-qs>${icon('help-circle')}Não sei qual escolher</button></div>
           <div class="ob-areas" role="group" aria-label="Filtrar por área"><button type="button" data-area="" class="${!UI.area ? 'on' : ''}">Todas</button>${o.areas.map(a => `<button type="button" data-area="${a.key}" class="${UI.area === a.key ? 'on' : ''}">${esc(a.name)}</button>`).join('')}</div>
           <div id="segs"></div>
-          <p class="hint" id="segSel">${cur ? `${icon('check')}Perfil escolhido: <b>${esc(cur.name)}</b>` : ''}</p></div>
+          <p class="hint" id="segSel">${cur ? `${icon('check')}Perfil escolhido: <b>${esc(cur)}</b>` : ''}</p></div>
         <div class="field"><span>Você trabalha</span><div class="opts" role="radiogroup" aria-label="Solo ou equipe" style="grid-template-columns:1fr 1fr">${Object.entries(o.team_modes).map(([k, t]) => `<button type="button" class="opt ${A.team_mode === k ? 'on' : ''}" data-tm="${k}" role="radio" aria-checked="${A.team_mode === k}">${esc(t)}</button>`).join('')}</div></div>
         <div class="form-grid">${solo ? '' : `<label class="field"><span>Número de colaboradores</span><select class="select" id="emp">${opts([['', 'Selecione'], ['2-5', '2 a 5'], ['6-20', '6 a 20'], ['21-50', '21 a 50'], ['51-200', '51 a 200'], ['200+', 'Mais de 200']], A.employees_range)}</select></label>`}
         <label class="field ${solo ? 'full' : ''}"><span>Número de unidades</span><input class="input" type="number" min="1" max="999" id="un" value="${A.units_planned}"></label></div></div>`);
@@ -131,15 +139,15 @@ export default async function render({ root, app }) {
         const qa = e.target.closest('[data-qa]');
         if (qa) {
           const nx = QUIZ[UI.quiz].o[qa.dataset.qa][1];
-          if (Array.isArray(nx)) { UI.quiz = null; UI.result = nx; segList(); const av = nx.filter(k => (seg(k) || {}).status === 'available'); if (av.length === 1) pickSeg(av[0]); }
+          if (Array.isArray(nx)) { UI.quiz = null; UI.result = nx; segList(); const av = nx.filter(k => (seg(k) || {}).status === 'available'); if (av.length === 1 && !chosen().includes(av[0])) pickSeg(av[0]); }
           else { UI.path.push(UI.quiz); UI.quiz = nx; segList(); }
         }
       });
       root.querySelectorAll('[data-tm]').forEach(b => b.onclick = () => { A.name = $('#nm', root).value; A.units_planned = Math.max(1, parseInt($('#un', root).value, 10) || 1); A.team_mode = b.dataset.tm; if (A.team_mode === 'solo') A.employees_range = '1'; else if (A.employees_range === '1') A.employees_range = ''; draw(); });
     }
     if (step === 1) {
-      const s = seg(A.segment);
-      root.innerHTML = shell('Conte um pouco do seu trabalho', `Com isso montamos o perfil de ${esc(s ? s.name.toLowerCase() : 'sua empresa')} e já deixamos o sistema no jeito. Marque quantas quiser.`,
+      const nm = chosenNames(' e ');
+      root.innerHTML = shell('Conte um pouco do seu trabalho', `Com isso montamos o perfil de ${esc(nm ? nm.toLowerCase() : 'sua empresa')} e já deixamos o sistema no jeito. Marque quantas quiser.`,
         `<div class="stack">
           <label class="field"><span>O que você mais faz ou sua especialidade (opcional)</span><input class="input" id="spc" maxlength="120" value="${esc(A.profile.specialty)}" placeholder="Ex.: ortodontia, troca de óleo, moda feminina, direito trabalhista"></label>
           <div class="field"><span>Como os clientes chegam até você?</span>${multi('channels', Q.channels)}</div>
