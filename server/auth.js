@@ -125,6 +125,7 @@ async function routes(req, res, p) {
     const password = V.password(b.password);
     const companyName = inv ? null : V.str(b.companyName, { name: 'Nome da empresa', required: true, max: 120 });
     if (D.get('SELECT 1 FROM users WHERE email=?', email)) fail(409, 'Este e-mail já tem conta. Entre com sua senha.');
+    if (inv) require('./limits').check(inv.company_id, 'team', 1, { members: true });
     const first = !anyUser();
     const { salt, hash } = newPw(password);
     const id = D.uuid(), t = D.now();
@@ -217,6 +218,7 @@ async function routes(req, res, p) {
     const b = await readJson(req); const inv = inviteByToken(b.token);
     if (!inv) fail(400, 'Convite inválido ou expirado');
     if (inv.email.toLowerCase() !== u.email.toLowerCase()) fail(403, `Este convite é para ${inv.email}. Entre com essa conta.`);
+    if (!u.is_platform_admin) require('./limits').check(inv.company_id, 'team', 1, { members: true, exceptUser: u.id });
     acceptInvite(inv, u);
     D.run('UPDATE sessions SET active_company_id=? WHERE id=?', inv.company_id, s.id);
     return send(res, 200, { ok: true, companyId: inv.company_id });

@@ -3,6 +3,7 @@
 // Os de cada profissão (Saúde, Barbearia, Estética, Personal, Pet, Restaurante) vêm com o perfil da empresa.
 import { get, post, put } from '../api.js';
 import { $, esc, icon, empty, errorBox, skeleton, toast, toastError, confirmDialog, modal, badge, fmtDateTime } from '../ui.js';
+import { limitsHtml, usageHtml } from './plano.js';
 
 const brl = c => (c == null ? 'Sob consulta' : (c / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }));
 
@@ -66,8 +67,9 @@ export default async function render({ root, app }) {
     const box = $('#box', root);
     try {
       const r = await get('/plans');
-      box.innerHTML = `<div class="grid g4">${r.plans.map(p => `<article class="card mod ${r.current && r.current.plan_id === p.id ? 'on' : ''}"><div class="mod-h"><div class="grow"><b>${esc(p.name)}</b><span class="hint">${p.price_cents == null ? 'Valor personalizado' : 'por mês'}</span></div>${r.current && r.current.plan_id === p.id ? badge('Seu plano', 'success') : ''}</div>
-        <div class="kpi"><div class="v" style="font-size:22px">${brl(p.price_cents)}</div></div><ul>${p.benefits.map(b => `<li>${esc(b)}</li>`).join('')}</ul></article>`).join('')}</div>
+      const use = usageHtml(r.usage);
+      box.innerHTML = `${use ? `<section class="card stack" style="margin-bottom:16px"><div class="card-h" style="margin:0">${icon('activity')}<h3>Uso do seu plano</h3></div>${use}</section>` : ''}<div class="grid g4">${r.plans.map(p => `<article class="card mod ${r.current && r.current.plan_id === p.id ? 'on' : ''}"><div class="mod-h"><div class="grow"><b>${esc(p.name)}</b><span class="hint">${p.price_cents == null ? 'Valor personalizado' : 'por mês'}</span></div>${r.current && r.current.plan_id === p.id ? badge('Seu plano', 'success') : ''}</div>
+        <div class="kpi"><div class="v" style="font-size:22px">${brl(p.price_cents)}</div></div>${limitsHtml(p.limits)}<ul>${p.benefits.map(b => `<li>${esc(b)}</li>`).join('')}</ul></article>`).join('')}</div>
         <div class="callout" style="margin-top:16px">${icon('info')}<span>${can('billing.manage') ? 'Assine, troque de plano e veja as faturas em <a href="#/configuracoes/plano" style="color:var(--primary-text);font-weight:600">Configurações › Plano e pagamentos</a>.' : 'O plano é gerenciado pelo responsável financeiro da empresa.'} Nenhuma cobrança é feita sem confirmação.</span></div>`;
     } catch (e) { box.innerHTML = errorBox(e); $('[data-retry]', box).onclick = plans; }
   }

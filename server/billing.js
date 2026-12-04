@@ -126,7 +126,7 @@ async function webhook(req, res) {
 const profileOf = cid => D.get('SELECT * FROM billing_profiles WHERE company_id=?', cid);
 const subOf = cid => D.get('SELECT * FROM subscriptions WHERE company_id=?', cid);
 const pubProfile = p => p && { legal_name: p.legal_name, cpf_cnpj: p.cpf_cnpj, email: p.email, phone: p.phone, linked: !!p.gateway_customer_id };
-const plansOut = () => D.all('SELECT id, name, price_cents FROM plans WHERE active=1 ORDER BY sort').map(p => ({ ...p, annual_cents: annualCents(p.price_cents) }));
+const plansOut = () => D.all('SELECT id, name, price_cents FROM plans WHERE active=1 ORDER BY sort').map(p => ({ ...p, annual_cents: annualCents(p.price_cents), limits: require('./limits').forPlan(p.id) }));
 const chargesOf = cid => D.all('SELECT id, kind, description, amount_cents, status, due_date, paid_at, invoice_url, created_at FROM charges WHERE company_id=? ORDER BY due_date DESC, created_at DESC LIMIT 60', cid);
 
 async function ensureCustomer(profile, companyId) {
@@ -144,7 +144,7 @@ function register(on) {
     return { configured: gw.configured(), environment: gw.environment(), profile: pubProfile(profileOf(ctx.company.id)),
       subscription: s && { plan_id: s.plan_id, plan: (D.get('SELECT name FROM plans WHERE id=?', s.plan_id) || {}).name, status: s.status, pending_plan_id: s.pending_plan_id,
         current_period_end: s.current_period_end, canceled_at: s.canceled_at, past_due_since: s.past_due_since, recurring: !!s.gateway_subscription_id && !s.canceled_at, payment_mode: s.payment_mode || 'manual', cycle: s.cycle || 'monthly' },
-      plans: plansOut(), charges: chargesOf(ctx.company.id), annual_discount_pct: ANNUAL_DISCOUNT * 100,
+      plans: plansOut(), usage: require('./limits').usage(ctx.company.id), charges: chargesOf(ctx.company.id), annual_discount_pct: ANNUAL_DISCOUNT * 100,
       card_problem: D.get("SELECT id, description, invoice_url, due_date FROM charges WHERE company_id=? AND kind='subscription' AND status IN ('pending','overdue') AND invoice_url IS NOT NULL AND (card_refused_at IS NOT NULL OR status='overdue') ORDER BY due_date LIMIT 1", ctx.company.id) };
   });
 

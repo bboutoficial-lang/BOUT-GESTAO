@@ -25,13 +25,13 @@ test('consultor monta rascunho; empresa só vê depois de enviado', async () => 
   assert.equal((await own.post('/consulting/setups', { title: 'X', modules: [] })).status, 403, 'só o consultor recomenda');
   assert.equal((await bout.post(`${BASE}/setups`, { title: 'X', modules: ['nao_existe'] })).status, 400);
   assert.equal((await bout.post(`${BASE}/setups`, { title: 'X', modules: ['dashboard'] })).status, 400, 'núcleo não entra na lista');
-  const r = await bout.post(`${BASE}/setups`, { title: 'Clínica enxuta', modules: ['pdv', 'schedule', 'health'], labels: { customers: 'Pacientes' }, note: 'Foco em agenda e caixa' });
+  const r = await bout.post(`${BASE}/setups`, { title: 'Clínica enxuta', modules: ['pdv', 'schedule', 'white_label'], labels: { customers: 'Pacientes' }, note: 'Foco em agenda e caixa' });
   assert.equal(r.status, 200); SID = r.data.id;
   assert.equal((await own.get('/consulting/setups')).data.rows.length, 0, 'rascunho invisível');
   assert.equal((await own.post(`/consulting/setups/${SID}/apply`, {})).status, 404);
   const b = (await bout.get(`${BASE}/setups`)).data, s = b.rows[0];
   assert.equal(s.status, 'draft'); assert.equal(b.can.edit, true);
-  assert.deepEqual(s.preview.out_of_plan.map(m => m.key), ['health'], 'Health é Enterprise: não ativa e não cobra');
+  assert.deepEqual(s.preview.out_of_plan.map(m => m.key), ['white_label'], 'Marca própria é Enterprise: não ativa e não cobra');
   assert.ok(s.preview.dependencies.some(m => m.key === 'stock'), 'dependência do PDV entra junto');
   assert.ok(!s.preview.dependencies.some(m => m.key === 'finance'), 'Financeiro já estava ativo: não aparece como dependência nova');
   assert.ok(s.preview.disable.some(m => m.key === 'crm'), 'CRM não recomendado sai');
@@ -52,7 +52,7 @@ test('aplicar: dono aplica, gestor não; dados preservados; plano não muda', as
   assert.equal(r.status, 200, JSON.stringify(r.data));
   const on = await active(own);
   for (const k of ['pdv', 'stock', 'finance', 'schedule', 'consulting']) assert.ok(on.has(k), k + ' ativo');
-  assert.ok(!on.has('crm'), 'CRM desativado'); assert.ok(!on.has('health'), 'fora do plano não ativa');
+  assert.ok(!on.has('crm'), 'CRM desativado'); assert.ok(!on.has('white_label'), 'fora do plano não ativa');
   const boot = (await own.get('/api/v1/bootstrap')).data;
   assert.equal(boot.plan.id, plan, 'plano igual'); assert.equal(boot.labels.customers, 'Pacientes');
   const s = (await own.get('/consulting/setups')).data.rows[0];

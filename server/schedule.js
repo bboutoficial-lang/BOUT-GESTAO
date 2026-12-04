@@ -207,6 +207,7 @@ function register(on) {
   on('POST', '/schedule/resources', async (ctx, req) => {
     need(ctx, 'schedule.settings'); ensureSetup(ctx);
     const o = readResource(ctx, await readJson(req)), id = D.uuid(), t = D.now();
+    if (o.kind === 'professional') require('./limits').check(ctx.company.id, 'professionals');
     D.run('INSERT INTO sch_resources (id, company_id, unit_id, kind, name, user_id, color, public_booking, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?)', id, ctx.company.id, o.unit_id, o.kind, o.name, o.user_id, o.color, o.public_booking, t, t);
     LOG(ctx, req, 'create', 'sch_resource', id, audit.diff(null, o)); return { id };
   });
@@ -220,6 +221,7 @@ function register(on) {
   on('POST', '/schedule/resources/:id/archive', async (ctx, req, P) => {
     need(ctx, 'schedule.settings');
     const b = await readJson(req);
+    if (b.restore && D.get("SELECT 1 FROM sch_resources WHERE id=? AND company_id=? AND kind='professional' AND archived_at IS NOT NULL", P.id, ctx.company.id)) require('./limits').check(ctx.company.id, 'professionals');
     const r = D.run('UPDATE sch_resources SET archived_at=?, updated_at=? WHERE id=? AND company_id=?', b.restore ? null : D.now(), D.now(), P.id, ctx.company.id);
     if (!r.changes) fail(404, 'Registro não encontrado');
     LOG(ctx, req, b.restore ? 'restore' : 'archive', 'sch_resource', P.id); return { ok: true };

@@ -22,7 +22,7 @@ test('módulo novo chega aos planos e funções existentes', async () => {
   S = await startServer({ ALLOW_SIGNUP: '1', DEFAULT_PLAN: 'growth' }, d => fs.cpSync(saved, d, { recursive: true }));
   const db2 = new DatabaseSync(path.join(S.dir, 'bout-one.db'));
   assert.ok(db2.prepare("SELECT 1 FROM plan_modules WHERE plan_id='growth' AND module_key='pet'").get(), 'pet no GROWTH');
-  assert.ok(!db2.prepare("SELECT 1 FROM plan_modules WHERE plan_id='start' AND module_key='pet'").get(), 'pet fora do START');
+  assert.ok(db2.prepare("SELECT 1 FROM plan_modules WHERE plan_id='start' AND module_key='pet'").get(), 'pet também no START (todas as profissões em todos os planos)');
   assert.ok(db2.prepare("SELECT 1 FROM role_permissions rp JOIN roles r ON r.id=rp.role_id WHERE r.key='reception' AND rp.permission_key='pet.manage'").get(), 'recepção recebe pet.manage');
   assert.ok(!db2.prepare("SELECT 1 FROM role_permissions rp JOIN roles r ON r.id=rp.role_id WHERE r.key='reception' AND rp.permission_key='pet.settings'").get());
   assert.ok(db2.prepare("SELECT 1 FROM role_permissions rp JOIN roles r ON r.id=rp.role_id WHERE r.key='owner' AND rp.permission_key='pet.settings'").get());

@@ -205,19 +205,26 @@ const PERMISSIONS = [
   ['consulting.manage', 'consulting', 'Pedir reuniões, falar com os consultores e atualizar metas e planos de ação'],
 ];
 
+// Todas as profissões vêm em todos os planos (com os módulos de cada uma); o que muda são os limites e os módulos extras.
+// limits: null = sem limite. Ver server/limits.js.
+const PROFESSION_MODULES = ['finance', 'schedule', 'documents', 'health', 'barber', 'aesthetics', 'fitness', 'pet', 'restaurant', 'commerce', 'stock', 'pdv', 'operations', 'people', 'marketing'];
 const PLANS = [
   { id: 'start', name: 'BOUT START', price: 29812, ai: 30, sort: 1,
-    benefits: ['Consultoria mensal online ou presencial', 'Duas videoaulas por mês', 'BOUT IA: 30 perguntas por mês', 'Dashboard básico', 'CRM básico', 'Gestão de tarefas'],
-    modules: ['dashboard', 'my_day', 'customers', 'tasks', 'intelligence', 'automations', 'inbox', 'crm', 'projects', 'consulting', 'academy'] },
+    limits: { team: 2, professionals: 1, units: 1, customers: 300 },
+    benefits: ['Todas as profissões, com os módulos de cada uma', 'Até 2 pessoas na equipe e 1 profissional na agenda', '1 unidade e até 300 clientes', 'Atendimento no WhatsApp e no Instagram', 'IA no atendimento: 30 créditos por mês', 'Consultoria mensal online ou presencial', 'Duas videoaulas por mês'],
+    modules: ['dashboard', 'my_day', 'customers', 'tasks', 'inbox', 'crm', 'projects', 'consulting', 'academy', ...PROFESSION_MODULES] },
   { id: 'essential', name: 'BOUT ESSENTIAL', price: 59421, ai: 100, sort: 2,
-    benefits: ['Benefícios do Start', 'Duas consultorias mensais', 'Seis videoaulas por mês', 'CRM avançado', 'Gestão financeira', 'Planejamento estratégico', 'BOUT IA: 100 perguntas por mês'],
-    modules: ['finance', 'documents', 'reports', 'schedule'] },
+    limits: { team: 5, professionals: 3, units: 1, customers: 2000 },
+    benefits: ['Benefícios do Start', 'Até 5 pessoas na equipe e 3 profissionais na agenda', '1 unidade e até 2.000 clientes', 'Relatórios', 'IA no atendimento: 100 créditos por mês', 'Duas consultorias mensais', 'Seis videoaulas por mês'],
+    modules: ['reports'] },
   { id: 'growth', name: 'BOUT GROWTH', price: 119894, ai: 300, sort: 3,
-    benefits: ['Consultoria estratégica semanal', 'Academy completa', 'Lives exclusivas', 'BOUT IA: 300 perguntas por mês', 'Indicadores avançados', 'Atendimento prioritário'],
-    modules: ['marketing', 'stock', 'commerce', 'pdv', 'operations', 'people', 'pet', 'restaurant', 'barber', 'aesthetics', 'fitness', 'live', 'website'] },
+    limits: { team: 15, professionals: 10, units: 3, customers: null },
+    benefits: ['Benefícios do Essential', 'Até 15 pessoas na equipe e 10 profissionais na agenda', 'Até 3 unidades e clientes sem limite', 'BOUT IA e Automações', 'Site e Lives exclusivas', 'IA: 300 créditos por mês', 'Consultoria estratégica semanal', 'Academy completa', 'Atendimento prioritário'],
+    modules: ['intelligence', 'automations', 'website', 'live'] },
   { id: 'enterprise', name: 'BOUT ENTERPRISE', price: null, ai: null, sort: 4,
-    benefits: ['Valor e condições personalizados', 'Todos os módulos', 'BOUT IA com créditos sob medida', 'White Label'],
-    modules: ['health', 'legal', 'accounting', 'white_label'] },
+    limits: { team: null, professionals: null, units: null, customers: null },
+    benefits: ['Valor e condições personalizados', 'Equipe, agenda, unidades e clientes sem limite', 'Todos os módulos, com Jurídico, Contábil e Marca própria (White Label)', 'BOUT IA com créditos sob medida'],
+    modules: ['legal', 'accounting', 'white_label'] },
 ];
 // Cada plano herda os módulos do anterior (exceto Enterprise, que inclui tudo).
 function planModules(id) {

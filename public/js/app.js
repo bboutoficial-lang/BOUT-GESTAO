@@ -164,7 +164,7 @@ export function renderShell() {
         <div class="sb-sec">Menu</div>${nav.map(r => item(r)).join('') || '<p class="hint" style="padding:0 10px">Nenhum módulo liberado para você.</p>'}
       </nav>
       <div class="sb-foot">
-        ${['modulos', 'profissoes', 'marca', 'ajuda', 'conheca-a-bout', 'profissionais-bout', 'minha-agenda', 'parceiros-pro', 'academia-bout', 'live-bout', 'configuracoes', 'admin'].map(routeBy).filter(routeOk).map(r => item(r, { fav: false })).join('')}
+        ${['modulos', 'profissoes', 'marca', 'ajuda', 'conheca-a-bout', 'minha-agenda', 'parceiros-pro', 'live-bout', 'configuracoes', 'admin'].map(routeBy).filter(routeOk).map(r => item(r, { fav: false })).join('')}
         <button class="nav-item btnlike" id="orgBtn" title="Organizar menu">${icon('sliders')}<span class="nl">Organizar menu</span></button>
         ${S.boot.whiteLabel && S.boot.whiteLabel.hide_bout ? '' : `<div class="pw">${BOUT_MARK}<span>Powered by BOUT</span></div>`}
       </div>
@@ -179,6 +179,7 @@ export function renderShell() {
         ${partnerSvcs().length ? `<button class="icon-btn" id="ptnBtn" aria-label="${partnerSvcs().map(x => x[1]).join(' e ')}: reuniões e relatórios" title="${partnerSvcs().map(x => x[1]).join(' e ')}: reuniões e relatórios">${icon('briefcase')}</button>` : ''}
         ${routeOk(routeBy('academia')) || routeOk(routeBy('live')) ? `<button class="icon-btn" id="tvBtn" aria-label="BOUT TV: BOUT Academy e lives" title="BOUT TV: BOUT Academy e lives">${icon('monitor')}${b.liveNow ? '<span class="dot" title="Live acontecendo agora"></span>' : ''}</button>` : ''}
         <button class="search-btn" id="searchBtn" aria-label="Buscar (Ctrl+K)">${icon('search')}<span>Buscar ou ir para…</span><kbd>${/Mac|iPhone|iPad/.test(navigator.platform) ? '⌘' : 'Ctrl'} K</kbd></button>
+        ${['academia-bout', 'profissionais-bout'].map(routeBy).filter(routeOk).map(r => `<a class="icon-btn" href="#/${r.path}" data-top="${r.path}" aria-label="${esc(label(r))}" title="${esc(label(r))}">${icon(r.icon)}</a>`).join('')}
         ${routeOk(routeBy('ia')) ? `<a class="icon-btn" href="#/ia" aria-label="Pergunte à BOUT IA" title="Pergunte à BOUT IA">${icon('sparkles')}</a>` : ''}
         ${quickActions().length ? `<button class="icon-btn qa-top" id="qaBtn" aria-label="Ações rápidas" title="Ações rápidas">${icon('plus')}</button>` : ''}
         <button class="icon-btn" id="bellBtn" aria-label="Notificações">${icon('bell')}${b.unread ? `<span class="dot">${b.unread > 9 ? '9+' : b.unread}</span>` : ''}</button>
@@ -240,6 +241,7 @@ function markActive() {
   const hub = (routeBy(path) || {}).hub;
   $$('.nav-item').forEach(a => a.classList.toggle('on', a.dataset.path === path || (!!hub && a.dataset.path === hub)));
   $$('.tabbar [data-tab]').forEach(a => a.classList.toggle('on', a.dataset.tab === path));
+  $$('.top [data-top]').forEach(a => { if (a.dataset.top === path || (!!hub && a.dataset.top === hub)) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
 }
 
 /* ---------- roteador ---------- */

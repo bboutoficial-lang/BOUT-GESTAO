@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.72.0] · 04/12/2026 · Planos: todas as profissões em todos os planos, com limites
+### Alterado
+- **Todas as profissões em todos os planos**, inclusive o Start: Financeiro, Agenda, Documentos, Saúde, Barbearia, Estética, Personal, Pet, Restaurante, Comércio, Estoque, PDV, Operações, Pessoas e Marketing.
+- **Módulos mais fortes nos planos de cima**: Relatórios a partir do Essential; BOUT IA, Automações, Site e Lives a partir do Growth; Jurídico, Contábil e Marca própria no Enterprise.
+  - Quem estava no Start e tinha BOUT IA ou Automações ligados deixa de ver esses módulos. A escolha fica guardada e volta sozinha ao subir de plano. A IA do atendimento no WhatsApp e no Instagram continua no Start.
+- Benefícios dos planos reescritos com os limites.
+- Equipe BOUT: **Academy** e **Profissionais** saíram do rodapé do menu e viraram botões no topo, à direita da busca.
+### Adicionado
+- **Limites por plano** (Start / Essential / Growth / Enterprise): pessoas na equipe 2 / 5 / 15 / sem limite; profissionais na agenda 1 / 3 / 10 / sem limite; unidades 1 / 1 / 3 / sem limite; clientes 300 / 2.000 / sem limite / sem limite.
+  - Barram só o que é novo: convidar, aceitar convite, reativar colaborador, cadastrar ou restaurar unidade, profissional e cliente. Nada é apagado nem arquivado.
+  - Convite pendente ocupa vaga; a equipe BOUT não conta. Atendimento, agenda online e vendas nunca travam por limite de clientes.
+- **Uso do plano** em Configurações › Plano e pagamentos e na aba Planos de Módulos, com os limites de cada plano.
+- Migration 068: módulos e benefícios dos planos.
 ## [0.71.0] · 04/12/2026 · Profissões: o app personalizado de cada empresa
 ### Adicionado
 - **Profissões** (nova aba no menu): mostra o que vem na profissão da empresa e o que vem em cada uma das outras, com busca.

@@ -34,18 +34,18 @@ function startFake() {
 let S, own;
 before(async () => {
   await startFake();
-  S = await startServer({ ALLOW_SIGNUP: '1', ANTHROPIC_API_KEY: 'chave-ia-teste', ANTHROPIC_BASE_URL: fakeUrl });
+  S = await startServer({ ALLOW_SIGNUP: '1', DEFAULT_PLAN: 'growth', ANTHROPIC_API_KEY: 'chave-ia-teste', ANTHROPIC_BASE_URL: fakeUrl });
   own = client(S.base);
   await own.post('/api/auth/signup', { name: 'Dona', email: 'dona@ia.com', password: 'SenhaSegura123', companyName: 'IA Ltda', remember: true });
 });
 after(() => { S && S.stop(); fakeServer && fakeServer.close(); });
 
-test('BOUT IA ativa no START com 30 créditos, responde com ferramentas e consome 1 crédito', async () => {
+test('BOUT IA ativa no GROWTH com 300 créditos, responde com ferramentas e consome 1 crédito', async () => {
   const boot = (await own.get('/bootstrap')).data;
-  assert.ok(boot.modules.find(m => m.key === 'intelligence' && m.active), 'IA ativa no plano START');
+  assert.ok(boot.modules.find(m => m.key === 'intelligence' && m.active), 'IA ativa no plano GROWTH (saiu do Start na 0.72.0)');
   const a = (await own.get('/ai')).data;
   assert.equal(a.configured, true);
-  assert.deepEqual([a.credits.limit, a.credits.used], [30, 0]);
+  assert.deepEqual([a.credits.limit, a.credits.used], [300, 0]);
   await own.post('/tasks', { title: 'Ligar para fornecedor', priority: 'high' });
   const r = await own.post('/ai/ask', { question: 'Qual é a minha margem?' });
   assert.equal(r.status, 200, JSON.stringify(r.data));
@@ -76,7 +76,7 @@ test('erro da IA não consome crédito; créditos acabam e renovam', async () =>
   assert.equal(blocked.status, 402);
   assert.match(blocked.data.erro, /renovam em/);
   assert.equal((await own.put(`/admin/companies/${co.id}/ai-limit`, { limit: null })).status, 200, 'volta ao limite do plano');
-  assert.equal((await own.get('/ai')).data.credits.limit, 30);
+  assert.equal((await own.get('/ai')).data.credits.limit, 300);
 });
 
 test('IA respeita permissões e empresas', async () => {

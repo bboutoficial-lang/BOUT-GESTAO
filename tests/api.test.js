@@ -137,7 +137,7 @@ test('onboarding recomenda e ativa só módulos prontos do plano', async () => {
   await a.post('/modules/my_day/toggle', { enabled: false });
   const rec = await a.post('/onboarding/recommend', { segment: 'fisioterapia', uses_scheduling: true, goals: ['organizar_financeiro'] });
   assert.equal(rec.data.theme, 'clinic-minimal');
-  assert.ok(rec.data.modules.some(m => m.key === 'schedule' && m.inPlan === false), 'agenda recomendada, mas fora do plano START');
+  assert.ok(rec.data.modules.some(m => m.key === 'schedule' && m.inPlan === true), 'agenda recomendada e incluída no START (todas as profissões em todos os planos)');
   const done = await a.post('/onboarding/complete', { name: 'On Clínica Ltda', segment: 'fisioterapia', theme: 'clinic-minimal', colorMode: 'light', modules: ['my_day', 'finance'], goals: ['organizar_financeiro', 'invalido'] });
   assert.equal(done.status, 200);
   const b = (await a.get('/bootstrap')).data;
@@ -146,7 +146,7 @@ test('onboarding recomenda e ativa só módulos prontos do plano', async () => {
   assert.equal(b.branding.presetKey, 'clinic-minimal');
   assert.equal(b.branding.colorMode, 'light');
   const active = b.modules.filter(m => m.active).map(m => m.key).sort();
-  assert.deepEqual(active, ['automations', 'dashboard', 'inbox', 'my_day', 'tasks'], 'Meu Dia trouxe Tarefas; Finance não foi ativado; Clientes ficou desligado; Automações e Atendimento sempre ligados');
+  assert.deepEqual(active, ['dashboard', 'finance', 'inbox', 'my_day', 'tasks'], 'Meu Dia trouxe Tarefas; Financeiro ativado (agora vem no Start); Clientes ficou desligado; Atendimento sempre ligado; Automações só a partir do Growth');
   assert.equal((await a.post('/onboarding/recommend', { segment: 'nao-existe' })).status, 400);
 });
 

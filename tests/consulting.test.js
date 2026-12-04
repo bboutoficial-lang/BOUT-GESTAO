@@ -18,10 +18,10 @@ before(async () => {
   bout = client(S.base); await signup(bout, 'Consultor BOUT', 'consultor@bout.com', 'BOUT');   // primeiro usuário = equipe BOUT
   own = client(S.base); await signup(own, 'Dona Cliente', 'dona@cli.com', 'Cliente Ltda');
   CID = (await own.get('/api/auth/me')).data.activeCompanyId; BASE = `/admin/consulting/c/${CID}`;
-  assert.equal((await bout.put(`/admin/companies/${CID}/plan`, { planId: 'start' })).status, 200);
-  assert.equal((await own.post('/modules/consulting/toggle', { enabled: true, withDependencies: true })).status, 200);
   mgr = await invite('manager', 'gestor@cli.com', 'Gestor');
   rec = await invite('reception', 'rec@cli.com', 'Recepção');
+  assert.equal((await bout.put(`/admin/companies/${CID}/plan`, { planId: 'start' })).status, 200);
+  assert.equal((await own.post('/modules/consulting/toggle', { enabled: true, withDependencies: true })).status, 200);
   other = client(S.base); await signup(other, 'Outro', 'outro@x.com', 'Outra');
 });
 after(() => S && S.stop());

@@ -11,6 +11,7 @@ const Bulk = require('./bulk');
 const mail = require('./mail');
 const { PRESETS, BASE_KEYS, validateBase } = require('../public/js/theme-core.js');
 const profiles = require('./profiles');
+const Limits = require('./limits');
 
 const routes = [];
 const on = (method, pattern, handler) => routes.push({ method, re: new RegExp('^/api/v1' + pattern.replace(/:(\w+)/g, '(?<$1>[^/]+)') + '$'), handler });
@@ -201,6 +202,7 @@ on('POST', '/units', async (ctx, req) => {
   const b = await readJson(req), id = D.uuid();
   const name = V.str(b.name, { name: 'Nome da unidade', required: true, max: 80 });
   if (D.get('SELECT 1 FROM units WHERE company_id=? AND name=?', ctx.company.id, name)) fail(409, 'Já existe uma unidade com esse nome');
+  Limits.check(ctx.company.id, 'units');
   D.run('INSERT INTO units (id, company_id, name, city, created_at, updated_at) VALUES (?,?,?,?,?,?)', id, ctx.company.id, name, V.str(b.city, { name: 'Cidade', max: 80 }), D.now(), D.now());
   LOG(ctx, req, 'create', 'unit', id, { name });
   return { id };
@@ -215,6 +217,7 @@ on('PUT', '/units/:id', async (ctx, req, P) => {
   if (b.archived !== undefined) {
     if (b.archived && u.is_primary) fail(400, 'A unidade principal não pode ser arquivada');
     archived = b.archived ? D.now() : null;
+    if (!archived && u.archived_at) Limits.check(ctx.company.id, 'units');
   }
   D.run('UPDATE units SET name=?, city=?, archived_at=?, updated_at=? WHERE id=?', next.name, next.city, archived, D.now(), u.id);
   LOG(ctx, req, 'update', 'unit', u.id, audit.diff(u, { ...next, archived_at: archived }));
@@ -313,8 +316,8 @@ on('GET', '/plans', ctx => {
   need(ctx);
   const benefits = D.all('SELECT plan_id, benefit FROM plan_benefits ORDER BY sort');
   const current = D.get('SELECT plan_id, status FROM subscriptions WHERE company_id=?', ctx.company.id);
-  return { current, plans: D.all('SELECT id, name, price_cents, currency, billing_period FROM plans WHERE active=1 ORDER BY sort')
-    .map(p => ({ ...p, benefits: benefits.filter(b => b.plan_id === p.id).map(b => b.benefit) })) };
+  return { current, usage: Limits.usage(ctx.company.id), plans: D.all('SELECT id, name, price_cents, currency, billing_period FROM plans WHERE active=1 ORDER BY sort')
+    .map(p => ({ ...p, limits: Limits.forPlan(p.id), benefits: benefits.filter(b => b.plan_id === p.id).map(b => b.benefit) })) };
 });
 
 /* ================= aparência e identidade ================= */
@@ -420,6 +423,7 @@ on('POST', '/invites', async (ctx, req) => {
   if (role.key === 'owner' && ctx.membership.role_key !== 'owner') fail(403, 'Só o proprietário pode convidar outro proprietário');
   const ex = D.get('SELECT m.status FROM memberships m JOIN users u ON u.id=m.user_id WHERE m.company_id=? AND u.email=?', ctx.company.id, email);
   if (ex && ex.status === 'active') fail(409, 'Essa pessoa já faz parte da equipe');
+  Limits.check(ctx.company.id, 'team', 1, { exceptEmail: email });
   const tk = auth.token(), id = D.uuid();
   D.run("UPDATE invites SET revoked_at=? WHERE company_id=? AND email=? AND accepted_at IS NULL AND revoked_at IS NULL", D.now(), ctx.company.id, email);
   D.run('INSERT INTO invites (id, company_id, email, role_id, token_hash, invited_by, created_at, expires_at) VALUES (?,?,?,?,?,?,?,?)',
@@ -454,6 +458,7 @@ on('PUT', '/members/:id', async (ctx, req, P) => {
   const status = V.oneOf(b.status, ['active', 'suspended'], 'Situação', m.status);
   const owners = D.get("SELECT count(*) n FROM memberships m JOIN roles r ON r.id=m.role_id WHERE m.company_id=? AND r.key='owner' AND m.status='active'", ctx.company.id).n;
   if (m.role_key === 'owner' && (role.key !== 'owner' || status !== 'active') && owners <= 1) fail(400, 'A empresa precisa de pelo menos um proprietário ativo');
+  if (status === 'active' && m.status !== 'active' && !D.get('SELECT is_platform_admin FROM users WHERE id=?', m.user_id).is_platform_admin) Limits.check(ctx.company.id, 'team', 1, { members: true });
   const validPerms = new Set(D.all('SELECT key FROM permissions').map(r => r.key));
   const overrides = Array.isArray(b.overrides) ? b.overrides.filter(o => validPerms.has(o.permission_key) && ['grant', 'deny'].includes(o.effect)) : null;
   D.tx(() => {
@@ -551,6 +556,7 @@ on('GET', '/customers/:id', (ctx, req, P) => {
 on('POST', '/customers', async (ctx, req) => {
   need(ctx, 'customers.manage');
   const o = readCustomer(ctx, await readJson(req)), id = D.uuid(), t = D.now();
+  Limits.check(ctx.company.id, 'customers');
   D.run(`INSERT INTO customers (id, company_id, ${CUST_FIELDS.join(',')}, created_by, created_at, updated_at) VALUES (?,?,${CUST_FIELDS.map(() => '?').join(',')},?,?,?)`,
     id, ctx.company.id, ...CUST_FIELDS.map(k => o[k]), ctx.user.id, t, t);
   LOG(ctx, req, 'create', 'customer', id, audit.diff(null, o));
@@ -570,6 +576,7 @@ on('POST', '/customers/bulk', async (ctx, req) => {
   const b = await readJson(req), list = Bulk.ids(b.ids), cid = ctx.company.id;
   const action = V.oneOf(b.action, ['archive', 'restore', 'owner'], 'Ação');
   let owner = null;
+  if (action === 'restore') Limits.check(cid, 'customers', D.get(`SELECT count(*) n FROM customers WHERE company_id=? AND archived_at IS NOT NULL AND id IN (${list.map(() => '?').join(',') || "''"})`, cid, ...list).n);
   if (action === 'owner' && b.owner_user_id) { owner = String(b.owner_user_id); if (!D.get("SELECT 1 FROM memberships WHERE company_id=? AND user_id=? AND status='active'", cid, owner)) fail(400, 'Responsável inválido'); }
   return D.tx(() => Bulk.each(list, id => {
     const c = D.get('SELECT id, archived_at, owner_user_id FROM customers WHERE id=? AND company_id=?', id, cid);
@@ -583,6 +590,7 @@ on('POST', '/customers/bulk', async (ctx, req) => {
 on('POST', '/customers/:id/archive', async (ctx, req, P) => {
   need(ctx, 'customers.manage');
   const b = await readJson(req);
+  if (b.restore && D.get('SELECT 1 FROM customers WHERE id=? AND company_id=? AND archived_at IS NOT NULL', P.id, ctx.company.id)) Limits.check(ctx.company.id, 'customers');
   const r = D.run('UPDATE customers SET archived_at=?, updated_at=? WHERE id=? AND company_id=?', b.restore ? null : D.now(), D.now(), P.id, ctx.company.id);
   if (!r.changes) fail(404, 'Cliente não encontrado');
   LOG(ctx, req, b.restore ? 'restore' : 'archive', 'customer', P.id);

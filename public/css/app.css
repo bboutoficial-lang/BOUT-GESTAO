@@ -58,6 +58,7 @@ p{margin:0}
 @keyframes rot{to{transform:rotate(360deg)}}
 .icon-btn{display:inline-grid;place-items:center;width:36px;height:36px;border-radius:10px;border:0;background:transparent;color:inherit;position:relative;transition:background .15s}
 .icon-btn:hover{background:var(--muted)}
+.icon-btn[aria-current="page"]{background:var(--muted);color:var(--primary-text)}
 .icon-btn .dot{position:absolute;top:6px;right:6px;min-width:16px;height:16px;padding:0 4px;border-radius:8px;background:var(--destructive);color:#fff;font-size:10px;font-weight:700;display:grid;place-items:center;line-height:1}
 .icon-btn .dot:empty{min-width:10px;width:10px;height:10px;padding:0;top:7px;right:7px}
 

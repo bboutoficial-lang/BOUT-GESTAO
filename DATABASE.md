@@ -482,3 +482,8 @@ Usa as mesmas tabelas: `cm_channels` (`ext_user_id` = selling_partner_id), `cm_o
 - `presentation_layout`: uma linha (`id = 'official'`) com o agrupamento oficial dos perfis em segmentos (`layout_json`: groups e order). Só a equipe BOUT muda.
 - `presentation_user_layouts`: "minha seleção" de cada pessoa por empresa (`layout_json`: groups, order e hidden).
 - O número de perfis vem do catálogo (`profiles` disponíveis, sem "Outro segmento"), nunca destas tabelas.
+
+## Planos e limites (v0.72.0, migration 068)
+- `plan_modules` e `plan_benefits` atualizados: profissões em todos os planos; Relatórios a partir do Essential; BOUT IA, Automações, Site e Lives a partir do Growth; Jurídico, Contábil e Marca própria no Enterprise.
+- `company_modules` não muda: o que a empresa ligou fica guardado e volta ao subir de plano.
+- Os limites (equipe, profissionais na agenda, unidades, clientes) ficam no catálogo (`PLANS[].limits`) e são conferidos em `server/limits.js`; não há tabela nova.
