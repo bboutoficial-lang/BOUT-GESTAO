@@ -1,5 +1,23 @@
 # Changelog
 
+## [0.59.0] · 04/12/2026 · Perfil Comerciante de autopeças
+### Adicionado
+- **Perfil Comerciante de autopeças** (BOUT Stock, versão 2): o Estoque ganha as abas **Hoje**, **Balcão** e **Aplicações**.
+  - O Painel Hoje mostra a busca por veículo, as reservas abertas, a reposição (abaixo do mínimo e peças pedidas em falta), as divergências com os canais e os ajustes aguardando o gestor.
+  - O indicador **linhas atendidas de imediato ÷ solicitadas** abre com período, unidade e as linhas de origem. Sem pedidos no período, mostra "sem base no período".
+- **Três verificações separadas no balcão**:
+  - **Código equivalente**: SKU, código de barras ou referência cruzada original, paralela ou do fabricante, buscada sem pontuação.
+  - **Aplicação confirmada**: marca, modelo, anos, motor, posição, quantidade por veículo e fonte, com comprovante opcional. Filtrando por motor, só aparece a peça confirmada para aquele motor; as não confirmadas ficam à parte.
+  - **Saldo disponível**.
+- **Reserva por linha**: exige confirmar que a peça foi localizada na prateleira. Sem saldo, a linha fica "em falta", com o motivo, e nada é reservado. Repetir o envio não reserva duas vezes. A entrega baixa o estoque como venda de balcão.
+- **Conciliação com os canais**: o saldo anunciado em cada canal é informado à mão e marcado como manual, porque a integração não está configurada. A divergência mostra o SKU, o canal, a diferença e como corrigir.
+- **Ajuste de saldo identificado**: o estoquista registra a contagem e o gestor aprova; a aprovação vira movimentação de ajuste.
+- **Permissões novas no Estoque**: `stock.counter` (balcão, dado à Recepção, ao Comercial, ao Estoquista e ao Gestor) e `stock.approve` (aprovar ajuste, dado ao Gestor). O balconista consulta e reserva sem abrir o estoque completo e sem ver o custo.
+### Técnico
+- Migration `062_autoparts`:
+  - `stk_products` ganha `manufacturer` e `location`.
+  - Tabelas novas: `ap_cross_refs`, `ap_applications`, `ap_files`, `ap_requests`, `ap_request_lines`, `ap_channel_stock`, `ap_adjustments`.
+- Rotas em `server/autoparts.js` (`/parts/*`); tela em `public/js/pages/autopecas.js`, aberta pelo Estoque. Teste em `tests/autoparts.test.js`.
 ## [0.58.0] · 04/12/2026 · Perfil Mecânico automotivo
 ### Adicionado
 - **Perfil Mecânico automotivo** (BOUT Operations, versão 2): a tela inicial é o **Painel Hoje**, com veículos no pátio, orçamentos aguardando o cliente, prontos para entrega e o indicador **valor aprovado ÷ valor orçado** do mês. Ao tocar no indicador, aparecem o período, a unidade e as OS que formam o número. Sem orçamento decidido no período, mostra "sem base no período".

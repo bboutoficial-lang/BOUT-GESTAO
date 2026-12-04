@@ -120,7 +120,8 @@ function register(on) {
     return { today: today(), units_list: D.all('SELECT id, name, is_primary FROM units WHERE company_id=? AND archived_at IS NULL ORDER BY is_primary DESC, name', cid), measure_units: UNITS,
       categories: D.all('SELECT * FROM stk_categories WHERE company_id=? ORDER BY archived_at IS NOT NULL, name COLLATE NOCASE', cid),
       suppliers: D.all('SELECT * FROM stk_suppliers WHERE company_id=? ORDER BY archived_at IS NOT NULL, name COLLATE NOCASE', cid),
-      can: { manage: can(ctx, 'stock.manage'), purchase: can(ctx, 'stock.purchase'), finance: can(ctx, 'finance.manage') && ctx.modules.active.has('finance') } };
+      profile: (D.get('SELECT profile_key FROM company_profiles WHERE company_id=?', cid) || {}).profile_key || null,
+      can: { manage: can(ctx, 'stock.manage'), purchase: can(ctx, 'stock.purchase'), counter: can(ctx, 'stock.counter'), approve: can(ctx, 'stock.approve'), finance: can(ctx, 'finance.manage') && ctx.modules.active.has('finance') } };
   });
   for (const [path, table, label] of [['categories', 'stk_categories', 'Categoria'], ['suppliers', 'stk_suppliers', 'Fornecedor']]) {
     const perm = path === 'suppliers' ? 'stock.purchase' : 'stock.manage';

@@ -453,3 +453,10 @@ Usa as mesmas tabelas: `cm_channels` (`ext_user_id` = selling_partner_id), `cm_o
 - `ops_items` + `approval` (pending/approved/declined), `decided_at`, `executed_at`, `executed_by`, `technician_id`, `hours_m` (horas × 1000).
 - `ops_inspection_lines`: item da vistoria (área, constatação, gravidade ok/attention/urgent); `client_ref` único por OS torna a confirmação idempotente.
 - `ops_inspection_photos`: foto registrada com a linha; `status` pending → uploaded quando o arquivo chega (`attachment_id` em `ops_attachments`).
+
+## Perfil Comerciante de autopeças (v0.59.0, migration 062)
+- `stk_products` + `manufacturer` (fabricante), `location` (prateleira / posição física).
+- `ap_cross_refs`: código equivalente da peça (`kind` original/parallel/manufacturer), `code_norm` só letras e números para a busca.
+- `ap_applications`: aplicação por veículo (marca, modelo, `year_from`–`year_to`, motor, posição, `qty_m` por veículo, `source`, `status` unconfirmed/confirmed, quem confirmou). `ap_files`: comprovante da aplicação.
+- `ap_requests`: pedido de balcão (draft/pending/done/canceled). `ap_request_lines`: linha reservada/em falta/entregue/liberada; `immediate` = atendida na hora (base do indicador); `client_ref` único por pedido.
+- `ap_channel_stock`: saldo anunciado por canal (`source` manual enquanto não houver integração). `ap_adjustments`: contagem do estoquista (pending) → aprovada/recusada pelo gestor.

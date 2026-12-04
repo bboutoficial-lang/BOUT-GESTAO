@@ -23,7 +23,7 @@ export const ROUTES = [
   { path: 'marketing', title: 'Marketing', icon: 'megaphone', module: 'marketing', perm: 'marketing.view', load: () => import('./pages/marketing.js') },
   { path: 'os', title: 'Ordens de serviço', icon: 'wrench', module: 'operations', perm: 'operations.view', load: () => import('./pages/os.js') },
   { path: 'vendas-online', title: 'Vendas online', icon: 'shopping-bag', module: 'commerce', perm: 'commerce.view', load: () => import('./pages/vendas-online.js') },
-  { path: 'estoque', title: 'Estoque', icon: 'package', module: 'stock', perm: 'stock.view', load: () => import('./pages/estoque.js') },
+  { path: 'estoque', title: 'Estoque', icon: 'package', module: 'stock', perm: 'stock.view', alt: 'stock.counter', load: () => import('./pages/estoque.js') },
   { path: 'financeiro', title: 'Financeiro', icon: 'wallet', module: 'finance', perm: 'finance.view', load: () => import('./pages/financeiro.js') },
   { path: 'atendimento', title: 'Atendimento', icon: 'inbox', module: 'inbox', perm: 'inbox.view', load: () => import('./pages/atendimento.js') },
   { path: 'automacoes', title: 'Automações', icon: 'workflow', module: 'automations', perm: 'automations.view', load: () => import('./pages/automacoes.js') },
@@ -62,7 +62,7 @@ export const can = p => !!S.boot && (S.boot.permissions || []).includes(p);
 export const moduleActive = k => !!S.boot && (S.boot.modules || []).some(m => m.key === k && m.active);
 export const label = (r) => (r.module && S.boot.labels && S.boot.labels[r.module]) || r.title;
 const partnerSvcs = () => [['consulting', 'Consultoria'], ['legal', 'Jurídico'], ['accounting', 'Contábil']].filter(([m]) => moduleActive(m) && can(m + '.view'));
-export const routeOk = r => (r.partners ? partnerSvcs().length > 0 : r.agendaPro ? !!(S.boot && S.boot.user.agendaPro) : r.partnerPro ? !!(S.boot && (S.boot.user.platformAdmin || S.boot.user.legalPro || S.boot.user.accountingPro)) : r.admin ? !!(S.boot && S.boot.user.platformAdmin) : r.fixed || ((!r.module || moduleActive(r.module)) && (!r.perm || can(r.perm))));
+export const routeOk = r => (r.partners ? partnerSvcs().length > 0 : r.agendaPro ? !!(S.boot && S.boot.user.agendaPro) : r.partnerPro ? !!(S.boot && (S.boot.user.platformAdmin || S.boot.user.legalPro || S.boot.user.accountingPro)) : r.admin ? !!(S.boot && S.boot.user.platformAdmin) : r.fixed || ((!r.module || moduleActive(r.module)) && (!r.perm || can(r.perm) || (r.alt && can(r.alt)))));
 const routeBy = p => ROUTES.find(r => r.path === p);
 export const navigate = h => { location.hash = '#/' + h.replace(/^#?\/?/, ''); };
 
