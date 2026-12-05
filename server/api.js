@@ -1041,6 +1041,7 @@ require('./fiscal').register(on);
 require('./trash').register(on);
 require('./budgets').register(on);
 require('./yard').register(on);
+require('./fin-import').register(on);
 require('./apparel').register(on);
 require('./marketing').register(on);
 require('./consulting').register(on);

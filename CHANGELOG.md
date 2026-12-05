@@ -1,5 +1,31 @@
 # Changelog
 
+## [0.88.0] · 05/12/2026 · Contas a pagar e a receber no padrão Bling; lançar pela NF e pelo boleto
+### Adicionado
+- **Lista no padrão Bling**:
+  - Título e seletor **"Todas as contas financeiras"** com busca: todas, "Sem conta financeira" ou cada conta.
+  - Colunas: Fornecedor ou Cliente, Histórico, Forma de pagamento, Nº documento (a pagar), Vencimento, Valor, Situação (Atrasada, Em aberto, Paga/Recebida, Cancelada; ícone de recorrente) e menu ⋮ (dar baixa, editar, cancelar).
+  - Filtro à esquerda: Opção, Categoria, Tipo de pagamento (única, parcelada, recorrente), Forma de pagamento, Valor, Nº documento e Vendedor (a receber).
+  - Busca por nome, e-mail, CPF/CNPJ ou histórico.
+  - Na lateral:
+    - Ações: Baixar selecionados, Alterar categorias, Imprimir agrupado por fornecedor ou cliente, Gerar recibos e Cancelar.
+    - Informações: quantidade e valor total.
+    - Ferramentas de apoio: Gerenciar pagamentos, Gerenciar contas recorrentes, Gerenciar categorias e Importação de registros financeiros.
+- **Formulário no padrão Bling**:
+  - Fornecedor (com **+** para cadastrar na hora) e Valor; Emissão, Competência e Vencimento.
+  - Histórico com contador de caracteres.
+  - Abas Pagamento, Ocorrência e Anexos.
+  - Rodapé Cancelar · Salvar e dar baixa · Salvar.
+- **Lançar NF do fornecedor**:
+  - Escolha o XML da NF-e (um ou vários). Cada duplicata (boleto) vira uma conta a pagar com vencimento e valor, no formato "Ref. a NF nº 017285" e documento "017285/02".
+  - O fornecedor é achado pelo CNPJ ou cadastrado.
+  - A prévia permite ajustar vencimentos e avisa se a NF foi emitida para outro CNPJ.
+  - Importar de novo não duplica.
+- **Ler boleto** no formulário: pela linha digitável ou pelo código de barras, preenche valor, vencimento e forma "Boleto", conferindo o dígito verificador. Conta de consumo traz o valor.
+### Técnico
+- `server/fin-import.js`: `POST /finance/nfe/preview`, `POST /finance/nfe/import` (chave de importação `nfe:<chave>:<parcela>`) e `POST /finance/boleto/parse`. A leitura é feita no próprio servidor, sem serviço externo.
+- `GET /finance/entries` ganhou os filtros `account=none`, `group`, `amount`, `document` e `seller`, e a busca por e-mail e CPF/CNPJ. Sem migration.
+- Testes em `tests/fin-import.test.js`.
 ## [0.87.0] · 05/12/2026 · Oficina: fila de trabalho e pátio
 ### Adicionado
 - **Fila de trabalho no Hoje da oficina**:

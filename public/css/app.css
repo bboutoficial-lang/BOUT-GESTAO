@@ -944,3 +944,20 @@ details.mb-more summary svg{width:16px;height:16px;color:var(--muted-foreground)
 .yd-h{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px}
 .yd-card{background:var(--card);border:1px solid var(--border);border-radius:10px;padding:10px;margin-bottom:8px;cursor:pointer}
 @media (max-width:600px){.q-list{grid-template-columns:minmax(0,1fr)}.q-act .btn{flex:1 1 100%;justify-content:center;min-height:46px;font-size:15px}}
+/* financeiro: contas a pagar e a receber no padrão Bling */
+.fin-lhead{display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin-bottom:12px}
+.fin-lhead h3{margin:0;font-size:21px;font-weight:650;letter-spacing:-.02em}
+.fin-acsel{position:relative}
+.fin-acbtn{display:inline-flex;align-items:center;gap:6px;background:none;border:0;padding:4px 6px;border-radius:8px;font:inherit;font-weight:600;color:var(--accent-text, var(--foreground));cursor:pointer}
+.fin-acbtn:hover{background:var(--muted)}
+.fin-acpop{position:absolute;top:calc(100% + 4px);left:0;z-index:40;width:290px;background:var(--card);border:1px solid var(--border);border-radius:12px;padding:8px;box-shadow:0 12px 32px color-mix(in srgb,var(--foreground) 16%,transparent)}
+.fin-acpop #acL{max-height:300px;overflow:auto;margin-top:6px}
+.fin-acpop #acL button,.fin-rm button{display:flex;align-items:center;gap:8px;width:100%;text-align:left;padding:8px 10px;border:0;background:none;border-radius:8px;font:inherit;color:inherit;cursor:pointer}
+.fin-acpop #acL button:hover,.fin-rm button:hover{background:var(--muted)}
+.fin-acpop #acL button.on{background:var(--accent-soft);font-weight:600}
+.fin-rm{position:fixed;z-index:60;min-width:200px;background:var(--card);border:1px solid var(--border);border-radius:10px;padding:6px;box-shadow:0 12px 32px color-mix(in srgb,var(--foreground) 16%,transparent)}
+.fin-r2{display:grid;grid-template-columns:2fr 1fr;gap:12px}
+.fin-r3{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+.fin-sup{display:flex;gap:6px;align-items:center}.fin-sup .input{flex:1}
+@media (max-width:600px){.fin-r2,.fin-r3{grid-template-columns:minmax(0,1fr)}}
+.fin-bl .c-who{min-width:210px}.fin-bl .c-hist{min-width:200px}.fin-bl td{vertical-align:middle}

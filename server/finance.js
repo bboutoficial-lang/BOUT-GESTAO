@@ -265,10 +265,16 @@ function register(on) {
     if (from) { if (!isDate(from)) fail(400, 'Data inicial inválida'); where += ` AND ${dateCol} >= ?`; args.push(from); }
     if (to) { if (!isDate(to)) fail(400, 'Data final inválida'); where += ` AND ${dateCol} <= ?`; args.push(to); }
     for (const [p, col] of [['account', 'account_id'], ['category', 'category_id'], ['cost_center', 'cost_center_id'], ['customer', 'customer_id'], ['method', 'payment_method']]) {
-      const v = q.get(p); if (v) { where += ` AND e.${col}=?`; args.push(v); }
+      const v = q.get(p); if (v && v !== 'none') { where += ` AND e.${col}=?`; args.push(v); }
     }
+    // padrão Bling: "Sem conta financeira", tipo (única, parcelada, recorrente), valor exato, nº do documento e vendedor
+    if (q.get('account') === 'none') where += ' AND e.account_id IS NULL';
+    const grp = q.get('group'); if (grp === 'single') where += ' AND e.group_kind IS NULL'; else if (grp === 'installment' || grp === 'recurrence') { where += ' AND e.group_kind=?'; args.push(grp); }
+    const amt = q.get('amount'); if (amt) { const n = Number(amt); if (!Number.isInteger(n) || n <= 0) fail(400, 'Valor inválido'); where += ' AND e.amount_cents=?'; args.push(n); }
+    const docq = (q.get('document') || '').trim().slice(0, 60); if (docq) { where += ' AND e.document LIKE ?'; args.push(`%${docq}%`); }
+    const sel = q.get('seller'); if (sel) { where += ' AND e.seller_user_id=?'; args.push(sel); }
     const term = (q.get('q') || '').trim().slice(0, 80);
-    if (term) { where += ' AND (e.description LIKE ? OR e.document LIKE ? OR cu.name LIKE ?)'; args.push(`%${term}%`, `%${term}%`, `%${term}%`); }
+    if (term) { const dg = term.replace(/\D/g, ''); where += ` AND (e.description LIKE ? OR e.document LIKE ? OR cu.name LIKE ? OR cu.email LIKE ?${dg.length >= 3 ? " OR replace(replace(replace(COALESCE(cu.document,''),'.',''),'-',''),'/','') LIKE ?" : ''})`; args.push(`%${term}%`, `%${term}%`, `%${term}%`, `%${term}%`, ...(dg.length >= 3 ? [`%${dg}%`] : [])); }
     const exportAll = q.get('export') === '1';
     const page = Math.max(1, parseInt(q.get('page'), 10) || 1), size = exportAll ? 5000 : 50;
     const from_ = `FROM fin_entries e LEFT JOIN customers cu ON cu.id=e.customer_id WHERE ${where}`;
