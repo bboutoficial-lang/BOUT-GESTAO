@@ -18,7 +18,7 @@ const ENVS = { homologacao: 'Homologação (testes, sem valor fiscal)', producao
 const KINDS = { nfe: 'NF-e', nfce: 'NFC-e', nfse: 'NFS-e' };
 const KIND_HINT = { nfe: 'Nota de produtos (venda para CPF ou CNPJ, com endereço)', nfce: 'Cupom fiscal eletrônico do balcão (consumidor final)', nfse: 'Nota de serviço da prefeitura' };
 const STATUS = { processing: 'Em processamento', authorized: 'Autorizada', error: 'Com erro', canceled: 'Cancelada' };
-const ORIGINS = { manual: 'Avulsa', pdv: 'Venda do PDV', os: 'Ordem de serviço' };
+const ORIGINS = { manual: 'Avulsa', pdv: 'Venda do PDV', os: 'Ordem de serviço', order: 'Pedido de venda' };
 const REGIMES = { 1: 'Simples Nacional', 2: 'Simples Nacional (excesso de sublimite)', 3: 'Regime normal' };
 const ICMS_SN = { 101: '101 · Tributada com permissão de crédito', 102: '102 · Tributada sem permissão de crédito', 103: '103 · Isenção do ICMS para faixa de receita', 300: '300 · Imune', 400: '400 · Não tributada', 500: '500 · ICMS cobrado anteriormente por ST', 900: '900 · Outros' };
 const ICMS_N = { '00': '00 · Tributada integralmente', 40: '40 · Isenta', 41: '41 · Não tributada' };
@@ -293,6 +293,27 @@ async function build(ctx, S, kind, b) {
     const lines = items.map(i => ({ p: i, qty_m: i.qty_m, unit_cents: i.unit_price_cents, gross_cents: i.total_cents }));
     const pays = D.all('SELECT method, amount_cents FROM pdv_payments WHERE sale_id=?', s.id);
     return { ...productNote(S, kind, lines, s.discount_cents, customer, pays, '1'), customer, origin, origin_id: s.id, origin_label: `Venda nº ${s.number}` };
+  }
+  if (origin === 'order') {
+    if (kind !== 'nfe') fail(400, 'Pedido de venda gera NF-e');
+    const o = D.get("SELECT * FROM sal_orders WHERE id=? AND company_id=? AND kind='order'", String(b.origin_id || ''), cid) || fail(404, 'Pedido não encontrado');
+    if (o.status === 'canceled') fail(409, 'Pedido cancelado não gera nota');
+    const items = D.all(`SELECT i.qty_m, i.unit_price_cents, i.discount_cents, ${PROD_COLS} FROM sal_order_items i JOIN stk_products p ON p.id=i.product_id WHERE i.order_id=? ORDER BY i.position`, o.id);
+    const customer = customerOf(cid, o.customer_id);
+    const lines = items.map(i => ({ p: i, qty_m: i.qty_m, unit_cents: i.unit_price_cents, gross_cents: Math.round(i.qty_m * i.unit_price_cents / 1000) }));
+    const discount = items.reduce((a, i) => a + i.discount_cents, 0) + o.discount_cents;
+    const FM = { pix: 'pix', boleto: 'boleto', cash: 'cash', credit_card: 'credit', debit_card: 'debit' };
+    let inst = []; try { inst = JSON.parse(o.installments_json || '[]'); } catch (_) {}
+    const pays = (inst.length ? inst : [{ method: o.payment_method, amount_cents: o.total_cents }]).map(x => ({ method: FM[x.method || o.payment_method] || 'other', amount_cents: x.amount_cents }));
+    const note = productNote(S, kind, lines, discount, customer, pays, null);
+    if (o.freight_cents) {   // frete do pedido: rateado nos itens e somado ao total da nota
+      const fr = spread(lines.map(l => l.gross_cents), o.freight_cents);
+      note.payload.items.forEach((it, i) => { if (fr[i]) it.valor_frete = reais(fr[i]); });
+      note.total_cents += o.freight_cents;
+      Object.assign(note.payload, { valor_frete: reais(o.freight_cents), valor_total: reais(note.total_cents), formas_pagamento: payForms(pays, note.total_cents) });
+    }
+    note.payload.modalidade_frete = o.freight_mode === 'sender' ? 0 : o.freight_mode === 'recipient' ? 1 : 9;
+    return { ...note, customer, origin, origin_id: o.id, origin_label: `Pedido de venda nº ${o.number}` };
   }
   if (origin === 'os') {
     if (kind !== 'nfse') fail(400, 'Ordem de serviço gera NFS-e');

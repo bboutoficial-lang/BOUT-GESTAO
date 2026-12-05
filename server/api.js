@@ -1043,6 +1043,7 @@ require('./budgets').register(on);
 require('./yard').register(on);
 require('./fin-import').register(on);
 require('./nfe-entry').register(on);
+require('./sales-orders').register(on);
 require('./apparel').register(on);
 require('./marketing').register(on);
 require('./consulting').register(on);

@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.92.0] · 05/12/2026 · Pedidos de venda, propostas comerciais e NF de saída no PDV
+### Adicionado
+- **Pedidos de venda** (PDV, aba nova), no padrão Bling e sem unidade de negócio:
+  - Cliente (com cadastro rápido no +), vendedor, data da venda e data prevista.
+  - Itens do estoque com quantidade, preço e desconto por item; adicionar por nome, SKU ou leitor de código de barras.
+  - Desconto no total, frete e total.
+  - Comissão do vendedor (vem a dele ou a padrão; pode ajustar) com o valor calculado sobre o total sem o frete.
+  - Pagamento: forma, condição em dias ("30 60 90") com "Gerar parcelas", parcelas editáveis e categoria do Financeiro.
+  - Transportador, frete por conta (CIF/FOB), observações (saem na impressão) e observações internas.
+- **Menu ⋮ do pedido**, só com o que funciona de verdade: editar, gerar NF-e, lançar/estornar estoque, lançar/estornar contas a receber (uma por parcela), marcar como atendido, clonar, imprimir, enviar por WhatsApp e cancelar (estorna o que estava lançado).
+- **Propostas comerciais** (PDV, aba nova): o mesmo formulário com validade; o ⋮ gera o pedido de venda (uma vez só), marca como não aprovada, clona, imprime e envia por WhatsApp.
+- **Notas fiscais de saída** (PDV, aba nova, com o Fiscal ligado): a lista de notas emitidas, a mesma do Fiscal.
+- **NF-e do pedido de venda**: o pedido vira origem no Fiscal, com o frete rateado nos itens e a modalidade do frete; uma NF-e válida por pedido.
+- **Menu ⋮ na lista de Vendas do PDV**: abrir, imprimir comprovante, emitir NFC-e ou NF-e, troca/devolução e cancelar.
 ## [0.91.0] · 05/12/2026 · Cadastros: clientes, vendedores e produtos
 ### Adicionado
 - **Cadastros**: com o PDV ou o Estoque ligados, o menu Clientes vira Cadastros, com as abas Clientes, Vendedores e Produtos (cada aba só aparece para quem tem acesso ao módulo).

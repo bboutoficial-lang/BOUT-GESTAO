@@ -76,3 +76,4 @@ export function printReceipts(rows, company) {
     <p>${esc(company || '')}</p><div class="sig">${r.kind === 'income' ? esc(company || 'Assinatura') : esc(r.customer || 'Assinatura')}</div></div>`).join(''));
   return true;
 }
+export { page as printPage };

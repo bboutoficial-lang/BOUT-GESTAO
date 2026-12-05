@@ -562,3 +562,9 @@ Usa as mesmas tabelas: `cm_channels` (`ext_user_id` = selling_partner_id), `cm_o
 
 ## Cadastros: vendedores (v0.91.0, migration 082)
 - `pdv_sellers`: por pessoa da equipe, `commission_bp` (comissão própria; NULL usa a padrão do PDV), `goal_cents` (meta de vendas do mês) e `active` (0 = não aparece como vendedor no caixa). A comissão de cada venda continua gravada em `pdv_sales.commission_bp` no momento da venda.
+
+## PDV: pedidos de venda e propostas (v0.92.0, migrations 083 e 084)
+- `sal_orders`: pedido (`kind = order`) ou proposta (`quote`), com numeração própria por tipo. Cliente, vendedor, unidade do estoque, datas (venda, prevista, validade), situação (open, attended, approved, rejected, canceled), itens/desconto/frete/total em centavos, `commission_bp`, forma e condição de pagamento, `installments_json` (parcelas que somam o total), categoria, transportador e `freight_mode`, observações, `stock_applied_at` e `fin_applied_at` (o que está lançado), `source_id` (proposta de origem ou pedido clonado) e `converted_order_id`.
+- `sal_order_items`: itens (sempre produtos do estoque) com quantidade, preço, desconto e total.
+- `sal_order_entries`: contas a receber geradas pelo pedido (estornar cancela as que não foram recebidas).
+- `fiscal_notes.origin` aceita `order` (migration 084 refaz a tabela só para o CHECK novo; notas e eventos preservados). Estoque do pedido: movimentos `sale`/`return` com `ref_type = sal_order`.

@@ -37,7 +37,8 @@ export default async function render({ root, query, app, route }) {
   try { ST = await get('/pdv/state'); } catch (e) { root.innerHTML = errorBox(e, false); return; }
   const M = ST.can.manage;
   const VT = ST.profile === 'vestuario' ? await import('./vestuario.js') : null;   // perfil Lojista de vestuário
-  const TABS = [...(VT ? [['hoje', 'Hoje', 'calendar']] : []), ['vender', 'Vender', 'scan-barcode'], ...(VT ? [['grade', 'Grade de produtos', 'layers'], ['trocas', 'Trocas', 'rotate-ccw']] : []), ['vendas', 'Vendas', 'file-text'], ['caixas', 'Caixas', 'wallet'], ...(M ? [['relatorios', 'Relatórios', 'bar-chart'], ['config', 'Configurar', 'settings']] : [])];
+  const NF = app.moduleActive('fiscal') && app.can('fiscal.view');
+  const TABS = [...(VT ? [['hoje', 'Hoje', 'calendar']] : []), ['vender', 'Vender', 'scan-barcode'], ...(VT ? [['grade', 'Grade de produtos', 'layers'], ['trocas', 'Trocas', 'rotate-ccw']] : []), ['vendas', 'Vendas', 'file-text'], ['pedidos', 'Pedidos de venda', 'shopping-bag'], ['propostas', 'Propostas comerciais', 'file-text'], ...(NF ? [['notas', 'Notas fiscais de saída', 'receipt']] : []), ['caixas', 'Caixas', 'wallet'], ...(M ? [['relatorios', 'Relatórios', 'bar-chart'], ['config', 'Configurar', 'settings']] : [])];
   const st = { tab: TABS.some(t => t[0] === query.get('aba')) ? query.get('aba') : VT ? 'hoje' : 'vender', cart: [], discount: 0, pays: [], customer: null, seller: app.S.boot.user.id, date: localToday() };
   const VX = VT && { state: {}, go: tab => { st.tab = tab; box.innerHTML = skeleton(5); show(); }, refresh: () => show(), refreshState: () => refreshState(), openSale: id => openSale(id).catch(toastError) };
   root.innerHTML = `<div class="ph"><div><h2>${esc(app.label(route))}</h2><p>Vendas no balcão com baixa no estoque e entrada no financeiro.</p></div><div class="actions" id="regBar"></div></div>
@@ -53,7 +54,11 @@ export default async function render({ root, query, app, route }) {
     $$('[data-tab]', root).forEach(b => b.classList.toggle('on', b.dataset.tab === st.tab));
     history.replaceState(null, '', `#/${route.path}?aba=${st.tab}`);
     drawBar();
-    try { if (VT && ['hoje', 'grade', 'trocas'].includes(st.tab)) await VT[st.tab](box, VX); else await ({ vender, vendas, caixas, relatorios, config })[st.tab](); } catch (e) { box.innerHTML = errorBox(e); const r = $('[data-retry]', box); if (r) r.onclick = show; }
+    if (LV) { LV.destroy(); LV = null; }
+    try { if (VT && ['hoje', 'grade', 'trocas'].includes(st.tab)) await VT[st.tab](box, VX);
+      else if (st.tab === 'pedidos' || st.tab === 'propostas') LV = await (await import('./pedidos.js')).ordersPanel(box, app, st.tab === 'pedidos' ? 'order' : 'quote');
+      else if (st.tab === 'notas') LV = await (await import('./fiscal.js')).notesPanel(box);
+      else await ({ vender, vendas, caixas, relatorios, config })[st.tab](); } catch (e) { box.innerHTML = errorBox(e); const r = $('[data-retry]', box); if (r) r.onclick = show; }
   }
 
   /* ----- vender ----- */
@@ -159,9 +164,9 @@ export default async function render({ root, query, app, route }) {
         const r = await get(`/pdv/sales?from=${L.from || localToday()}&to=${L.to || L.from || localToday()}`), q = L.q.toLowerCase();
         shown = r.rows.filter(s => (!L.status || s.status === L.status) && (!L.method || (s.methods || '').split(',').includes(L.method))
           && (!q || String(s.number) === q || (s.customer || '').toLowerCase().includes(q) || (s.seller || '').toLowerCase().includes(q)));
-        const ok = shown.filter(s => s.status === 'completed'), tot = ok.reduce((x, s) => x + s.total_cents, 0);
+        box._sales = shown; const ok = shown.filter(s => s.status === 'completed'), tot = ok.reduce((x, s) => x + s.total_cents, 0);
         const html = shown.length ? `<div class="table-wrap"><table class="t"><thead><tr><th>Nº</th><th>Quando</th><th class="hm">Cliente</th><th class="hm">Vendedor</th><th class="hm">Pagamento</th><th class="r">Total</th><th></th></tr></thead><tbody>
-          ${shown.map(s => `<tr class="click" data-sale="${s.id}"><td class="num">${s.number}</td><td class="sub">${L.from === L.to ? new Date(s.created_at).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) : fmtDateTime(s.created_at)}</td><td class="sub hm">${esc(s.customer || '—')}</td><td class="sub hm">${esc(s.seller || '')}</td><td class="sub hm">${(s.methods || '').split(',').filter(Boolean).map(m => MN[m]).join(', ')}</td><td class="r num">${brl(s.total_cents)}</td><td>${s.status === 'canceled' ? badge('Cancelada', 'muted') : ''}</td></tr>`).join('')}</tbody></table></div>`
+          ${shown.map(s => `<tr class="click" data-sale="${s.id}"><td class="num">${s.number}</td><td class="sub">${L.from === L.to ? new Date(s.created_at).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) : fmtDateTime(s.created_at)}</td><td class="sub hm">${esc(s.customer || '—')}</td><td class="sub hm">${esc(s.seller || '')}</td><td class="sub hm">${(s.methods || '').split(',').filter(Boolean).map(m => MN[m]).join(', ')}</td><td class="r num">${brl(s.total_cents)}</td><td class="r" style="white-space:nowrap">${s.status === 'canceled' ? badge('Cancelada', 'muted') : ''}<button class="icon-btn" data-sk="${s.id}" aria-label="Ações da venda">${icon('more-horizontal')}</button></td></tr>`).join('')}</tbody></table></div>`
           : empty('file-text', 'Nenhuma venda encontrada', 'Mude o período ou os filtros.');
         return { html, rows: [], info: [['Vendas', shown.length], ['Total concluído', brl(tot)], ['Ticket médio', ok.length ? brl(Math.round(tot / ok.length)) : '—'], ['Canceladas', shown.length - ok.length], ...(r.rows.length >= 300 ? [['Atenção', 'mostrando as 300 vendas mais recentes do período']] : [])] };
       },
@@ -172,7 +177,27 @@ export default async function render({ root, query, app, route }) {
     });
     await LV.reload();
   }
-  async function openSale(id) {
+  // ⋮ da venda: só o que existe de verdade
+  function saleMenu(btn) {
+    document.querySelectorAll('.fin-rm').forEach(x => x.remove());
+    const s = (box._sales || []).find(x => x.id === btn.dataset.sk); if (!s) return;
+    const ok = s.status === 'completed', fis = app.moduleActive('fiscal') && app.can('fiscal.emit'), it = (k, ic, t) => `<button role="menuitem" data-a="${k}">${icon(ic)}${t}</button>`;
+    const m = document.createElement('div'); m.className = 'fin-rm'; m.setAttribute('role', 'menu');
+    m.innerHTML = [it('open', 'file-text', 'Abrir venda'), it('print', 'printer', 'Imprimir comprovante'), ok && fis ? it('nfce', 'receipt', 'Emitir NFC-e') + it('nfe', 'receipt', 'Emitir NF-e') : '',
+      ok && M ? '<div style="border-top:1px solid var(--border);margin:4px 0"></div>' + it('return', 'rotate-ccw', 'Troca / devolução') + it('cancel', 'x', 'Cancelar venda') : ''].join('');
+    document.body.appendChild(m); const r = btn.getBoundingClientRect();
+    m.style.top = `${Math.max(8, Math.min(window.innerHeight - m.offsetHeight - 8, r.bottom + 4))}px`; m.style.left = `${Math.max(8, r.right - m.offsetWidth)}px`;
+    const close = ev => { if (!m.contains(ev.target)) { m.remove(); document.removeEventListener('click', close, true); } };
+    setTimeout(() => document.addEventListener('click', close, true), 0);
+    m.addEventListener('click', async ev => {
+      const b = ev.target.closest('[data-a]'); if (!b) return; m.remove(); document.removeEventListener('click', close, true);
+      const a = b.dataset.a;
+      if (a === 'nfce' || a === 'nfe') { location.hash = `#/fiscal?emitir=pdv:${s.id}:${a}`; return; }
+      if (a === 'print') { try { printReceipt(await get('/pdv/sales/' + s.id)); } catch (x) { toastError(x); } return; }
+      openSale(s.id, a).catch(toastError);
+    });
+  }
+  async function openSale(id, then) {
     const s = await get('/pdv/sales/' + id);
     const MN = { cash: 'Dinheiro', pix: 'Pix', debit: 'Débito', credit: 'Crédito', other: 'Outro' };
     const m = modal({ title: `Venda nº ${s.number}`, size: 'lg', body: `<div style="display:grid;gap:12px"><div style="display:flex;gap:8px;flex-wrap:wrap">${s.status === 'canceled' ? badge('Cancelada', 'muted') : badge('Concluída', 'success')}<span class="hint">${fmtDateTime(s.created_at)} · ${esc(s.unit_name)} · vendedor ${esc(s.seller || '')}${s.customer ? ' · cliente ' + esc(s.customer) : ''}</span></div>
@@ -203,6 +228,8 @@ export default async function render({ root, query, app, route }) {
         try { const r = await post(`/pdv/sales/${id}/return`, { kind: f.kind.value, refund_method: f.refund.value, items: its, note: f.note.value || null }); d.close(); toast(`Registrado. Valor: ${brl(r.amount_cents)}`, { tone: 'success' }); await refreshState(); changed(); show(); } catch (x) { toastError(x); }
       };
     };
+    if (then === 'return') { if (srb) srb.click(); else toast('Esta venda não aceita troca ou devolução', { tone: 'error' }); }
+    if (then === 'cancel') { if (sc) sc.click(); else toast('Venda com troca ou devolução não pode ser cancelada', { tone: 'error' }); }
   }
 
   /* ----- caixas ----- */
@@ -256,6 +283,7 @@ export default async function render({ root, query, app, route }) {
     const pr = e.target.closest('[data-prm]'); if (pr) { st.pays.splice(Number(pr.dataset.prm), 1); drawSide(); return; }
     if (e.target.closest('#go')) return finish();
     if (e.target.closest('#clr')) { if (await confirmDialog({ title: 'Limpar a venda?', message: 'Os itens do carrinho serão removidos.', confirm: 'Limpar' })) { st.cart = []; st.pays = []; st.discount = 0; st.customer = null; drawCart(); drawSide(); } return; }
+    const sk = e.target.closest('[data-sk]'); if (sk) { e.stopPropagation(); return saleMenu(sk); }
     const sl = e.target.closest('[data-sale]'); if (sl) return openSale(sl.dataset.sale).catch(toastError);
     const cs = e.target.closest('[data-cash]');
     if (cs) { const k = cs.dataset.cash; const m = modal({ title: k === 'supply' ? 'Suprimento (colocar dinheiro no caixa)' : 'Sangria (retirar dinheiro do caixa)', body: `<form id="csF" class="form-grid"><label class="field"><span>Valor (R$)</span><input class="input num" name="v" inputmode="decimal" required></label><label class="field"><span>Observação</span><input class="input" name="note" maxlength="300"></label></form>`, actions: '<button class="btn secondary" data-close>Cancelar</button><button class="btn primary" form="csF">Registrar</button>' });

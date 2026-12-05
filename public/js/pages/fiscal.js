@@ -194,6 +194,55 @@ export async function openEmit(preset = {}, onDone) {
 }
 
 /* ---------- página ---------- */
+// Lista de notas (também usada no PDV como "Notas fiscais de saída")
+export async function notesPanel(box) {
+  const S = SET = await get('/fiscal/setup'); let LV = null; const reload = () => LV && LV.reload({ keep: true });
+  const anyReady = ['nfe', 'nfce', 'nfse'].some(k => !S.ready[k].length);
+  box.innerHTML = `${S.environment === 'homologacao' ? `<div class="callout" style="margin-bottom:14px">${icon('info')}<span>Ambiente de <b>homologação</b>: as notas são de teste e não têm valor fiscal.${S.can.settings ? ' Troque para produção em Configurar quando os testes estiverem certos.' : ''}</span></div>` : ''}
+    ${!anyReady ? `<div class="callout warning" style="margin-bottom:14px">${icon('alert-triangle')}<span>Para emitir, conecte a Focus NFe e complete os dados do emitente${S.can.settings ? ' em <b>Configurar</b>' : ' (peça a quem administra a empresa)'}.</span></div>` : ''}<div id="fsl"></div>`;
+  LV = listView($('#fsl', box), {
+    filters: [
+      { id: 'status', label: 'Situação', type: 'radio', options: [['', 'Todas'], ...Object.entries(S.enums.statuses)], def: '' },
+      { id: 'kind', label: 'Tipo', type: 'select', options: [['', 'Todos os tipos'], ...Object.entries(S.enums.kinds)], def: '' },
+      { id: 'origin', label: 'Origem', type: 'select', options: [['', 'Todas as origens'], ...Object.entries(S.enums.origins)], def: '' },
+      { id: 'env', label: 'Ambiente', type: 'select', options: [['', 'Os dois ambientes'], ['producao', 'Produção'], ['homologacao', 'Homologação']], def: '' },
+    ],
+    search: { id: 'q', placeholder: 'Nº, destinatário, CPF/CNPJ, chave ou origem' },
+    period: { from: 'from', to: 'to', label: 'Emitidas', defFrom: day(-30), defTo: day(0) },
+    state: { page: 1 },
+    amount: n => (n.status === 'authorized' ? n.total_cents : 0),
+    load: async L => {
+      const p = new URLSearchParams({ page: L.page || 1 }); for (const k of ['status', 'kind', 'origin', 'env', 'q', 'from', 'to']) if (L[k]) p.set(k, L[k]);
+      const r = await get('/fiscal/notes?' + p), t = r.totals, filt = L.q || L.status || L.kind || L.origin || L.env;
+      const html = r.rows.length ? `<div class="table-wrap"><table class="t"><thead><tr><th>Nota</th><th>Destinatário</th><th>Situação</th><th class="r">Valor</th></tr></thead><tbody>
+        ${r.rows.map(n => `<tr class="click" data-id="${n.id}" tabindex="0"><td><b style="font-weight:550">${n.kind_label}${n.number ? ` nº ${esc(n.number)}` : ''}</b><div class="hint">${fmtDateTime(n.created_at)}${n.environment === 'homologacao' ? ' · homologação' : ''}</div></td>
+          <td>${esc(n.recipient_name || 'Consumidor não identificado')}<div class="hint">${esc(n.origin_label || 'Avulsa')}</div></td>
+          <td>${badge(n.status_label, TONE[n.status])}${n.status === 'error' && n.message ? `<div class="hint dn" style="max-width:320px;white-space:normal">${esc(n.message.slice(0, 140))}</div>` : ''}</td>
+          <td class="r num">${brl(n.total_cents)}</td></tr>`).join('')}</tbody></table></div>
+        ${r.pages > 1 ? `<div class="pager"><span>Página ${r.page} de ${r.pages}</span><button class="btn secondary sm" data-pg="-1" ${r.page <= 1 ? 'disabled' : ''}>Anterior</button><button class="btn secondary sm" data-pg="1" ${r.page >= r.pages ? 'disabled' : ''}>Próxima</button></div>` : ''}`
+        : empty('receipt', filt ? 'Nenhuma nota com esses filtros' : 'Nenhuma nota neste período', S.can.emit ? 'Emita a partir de uma venda do PDV, de uma ordem de serviço ou avulsa.' : '', S.can.emit && !filt ? `<button class="btn primary" id="fE2">${icon('plus')}Emitir nota</button>` : '');
+      return { html, rows: r.rows, info: [['Notas', t.count], ['Autorizadas', `${t.authorized} · ${brl(t.authorized_cents)}`], ['Em processamento', t.processing], ['Com erro', t.errors], ['Canceladas', t.canceled]] };
+    },
+    actions: [{ label: 'Atualizar situação', icon: 'rotate-ccw', when: n => n.status !== 'canceled', run: async ids => {
+      const r = await post('/fiscal/notes/bulk', { ids, action: 'refresh' });
+      return `${r.done} nota${r.done === 1 ? '' : 's'} conferida${r.done === 1 ? '' : 's'}${r.skipped.length ? ` · ${r.skipped.length} sem resposta (${r.skipped[0].reason})` : ''}`;
+    } }],
+    tools: [
+      { label: 'Exportar CSV da página', icon: 'download', run: () => { const rs = LV.rows(); if (!rs.length) return toast('Nada para exportar', { tone: 'error' }); downloadCsv(`notas-fiscais-${day(0)}.csv`, ['Tipo', 'Número', 'Série', 'Emitida em', 'Ambiente', 'Destinatário', 'Origem', 'Situação', 'Valor'], rs.map(n => [n.kind_label, n.number, n.series, fmtDateTime(n.created_at), n.environment === 'producao' ? 'Produção' : 'Homologação', n.recipient_name, n.origin_label || 'Avulsa', n.status_label, moneyVal(n.total_cents)])); } },
+      { label: 'Imprimir lista', icon: 'printer', run: () => printList('Notas fiscais', $('#fsl', box)) },
+    ],
+  });
+  const lvEl = $('#fsl', box);
+  lvEl.addEventListener('click', e => {
+    const pg = e.target.closest('[data-pg]'); if (pg) { LV.S.page = Math.max(1, (LV.S.page || 1) + Number(pg.dataset.pg)); LV.reload({ keep: true }); return; }
+    if (e.target.closest('#fE2')) { openEmit({}, reload); return; }
+    const tr = e.target.closest('tr[data-id]'); if (tr && !e.target.closest('input,button,label')) openNote(tr.dataset.id, reload);
+  });
+  lvEl.addEventListener('keydown', e => { const tr = e.target.closest('tr[data-id]'); if (tr && e.key === 'Enter') openNote(tr.dataset.id, reload); });
+  await LV.reload();
+  return LV;
+}
+
 export default async function render({ root, query, app, route }) {
   let S; try { S = SET = await get('/fiscal/setup'); } catch (e) { root.innerHTML = errorBox(e, false); return; }
   const TABS = [['notas', 'Notas fiscais', 'receipt'], ...(S.can.settings ? [['configurar', 'Configurar', 'settings']] : [])];
@@ -217,52 +266,7 @@ export default async function render({ root, query, app, route }) {
     // pedido de balcão das autopeças: abre a nota avulsa com os produtos entregues
     if (origin === 'balcao' && id) get(`/fiscal/sources?type=parts&id=${encodeURIComponent(id)}`).then(r => openEmit({ origin: 'manual', kind: kind === 'nfe' ? 'nfe' : 'nfce', customer_id: r.customer_id, lines: r.lines.map(l => ({ product_id: l.product_id, name: l.name, ncm: l.ncm, qty_m: l.qty_m, price_cents: l.price_cents })) }, reload)).catch(toastError); }
 
-  async function notas() {
-    const anyReady = ['nfe', 'nfce', 'nfse'].some(k => !S.ready[k].length);
-    box.innerHTML = `${S.environment === 'homologacao' ? `<div class="callout" style="margin-bottom:14px">${icon('info')}<span>Ambiente de <b>homologação</b>: as notas são de teste e não têm valor fiscal.${S.can.settings ? ' Troque para produção em Configurar quando os testes estiverem certos.' : ''}</span></div>` : ''}
-      ${!anyReady ? `<div class="callout warning" style="margin-bottom:14px">${icon('alert-triangle')}<span>Para emitir, conecte a Focus NFe e complete os dados do emitente${S.can.settings ? ' em <b>Configurar</b>' : ' (peça a quem administra a empresa)'}.</span></div>` : ''}<div id="fsl"></div>`;
-    LV = listView($('#fsl', box), {
-      filters: [
-        { id: 'status', label: 'Situação', type: 'radio', options: [['', 'Todas'], ...Object.entries(S.enums.statuses)], def: '' },
-        { id: 'kind', label: 'Tipo', type: 'select', options: [['', 'Todos os tipos'], ...Object.entries(S.enums.kinds)], def: '' },
-        { id: 'origin', label: 'Origem', type: 'select', options: [['', 'Todas as origens'], ...Object.entries(S.enums.origins)], def: '' },
-        { id: 'env', label: 'Ambiente', type: 'select', options: [['', 'Os dois ambientes'], ['producao', 'Produção'], ['homologacao', 'Homologação']], def: '' },
-      ],
-      search: { id: 'q', placeholder: 'Nº, destinatário, CPF/CNPJ, chave ou origem' },
-      period: { from: 'from', to: 'to', label: 'Emitidas', defFrom: day(-30), defTo: day(0) },
-      state: { page: 1 },
-      amount: n => (n.status === 'authorized' ? n.total_cents : 0),
-      load: async L => {
-        const p = new URLSearchParams({ page: L.page || 1 }); for (const k of ['status', 'kind', 'origin', 'env', 'q', 'from', 'to']) if (L[k]) p.set(k, L[k]);
-        const r = await get('/fiscal/notes?' + p), t = r.totals, filt = L.q || L.status || L.kind || L.origin || L.env;
-        const html = r.rows.length ? `<div class="table-wrap"><table class="t"><thead><tr><th>Nota</th><th>Destinatário</th><th>Situação</th><th class="r">Valor</th></tr></thead><tbody>
-          ${r.rows.map(n => `<tr class="click" data-id="${n.id}" tabindex="0"><td><b style="font-weight:550">${n.kind_label}${n.number ? ` nº ${esc(n.number)}` : ''}</b><div class="hint">${fmtDateTime(n.created_at)}${n.environment === 'homologacao' ? ' · homologação' : ''}</div></td>
-            <td>${esc(n.recipient_name || 'Consumidor não identificado')}<div class="hint">${esc(n.origin_label || 'Avulsa')}</div></td>
-            <td>${badge(n.status_label, TONE[n.status])}${n.status === 'error' && n.message ? `<div class="hint dn" style="max-width:320px;white-space:normal">${esc(n.message.slice(0, 140))}</div>` : ''}</td>
-            <td class="r num">${brl(n.total_cents)}</td></tr>`).join('')}</tbody></table></div>
-          ${r.pages > 1 ? `<div class="pager"><span>Página ${r.page} de ${r.pages}</span><button class="btn secondary sm" data-pg="-1" ${r.page <= 1 ? 'disabled' : ''}>Anterior</button><button class="btn secondary sm" data-pg="1" ${r.page >= r.pages ? 'disabled' : ''}>Próxima</button></div>` : ''}`
-          : empty('receipt', filt ? 'Nenhuma nota com esses filtros' : 'Nenhuma nota neste período', S.can.emit ? 'Emita a partir de uma venda do PDV, de uma ordem de serviço ou avulsa.' : '', S.can.emit && !filt ? `<button class="btn primary" id="fE2">${icon('plus')}Emitir nota</button>` : '');
-        return { html, rows: r.rows, info: [['Notas', t.count], ['Autorizadas', `${t.authorized} · ${brl(t.authorized_cents)}`], ['Em processamento', t.processing], ['Com erro', t.errors], ['Canceladas', t.canceled]] };
-      },
-      actions: [{ label: 'Atualizar situação', icon: 'rotate-ccw', when: n => n.status !== 'canceled', run: async ids => {
-        const r = await post('/fiscal/notes/bulk', { ids, action: 'refresh' });
-        return `${r.done} nota${r.done === 1 ? '' : 's'} conferida${r.done === 1 ? '' : 's'}${r.skipped.length ? ` · ${r.skipped.length} sem resposta (${r.skipped[0].reason})` : ''}`;
-      } }],
-      tools: [
-        { label: 'Exportar CSV da página', icon: 'download', run: () => { const rs = LV.rows(); if (!rs.length) return toast('Nada para exportar', { tone: 'error' }); downloadCsv(`notas-fiscais-${day(0)}.csv`, ['Tipo', 'Número', 'Série', 'Emitida em', 'Ambiente', 'Destinatário', 'Origem', 'Situação', 'Valor'], rs.map(n => [n.kind_label, n.number, n.series, fmtDateTime(n.created_at), n.environment === 'producao' ? 'Produção' : 'Homologação', n.recipient_name, n.origin_label || 'Avulsa', n.status_label, moneyVal(n.total_cents)])); } },
-        { label: 'Imprimir lista', icon: 'printer', run: () => printList('Notas fiscais', $('#fsl', box)) },
-      ],
-    });
-    const lvEl = $('#fsl', box);
-    lvEl.addEventListener('click', e => {
-      const pg = e.target.closest('[data-pg]'); if (pg) { LV.S.page = Math.max(1, (LV.S.page || 1) + Number(pg.dataset.pg)); LV.reload({ keep: true }); return; }
-      if (e.target.closest('#fE2')) { openEmit({}, reload); return; }
-      const tr = e.target.closest('tr[data-id]'); if (tr && !e.target.closest('input,button,label')) openNote(tr.dataset.id, reload);
-    });
-    lvEl.addEventListener('keydown', e => { const tr = e.target.closest('tr[data-id]'); if (tr && e.key === 'Enter') openNote(tr.dataset.id, reload); });
-    await LV.reload();
-  }
-
+  async function notas() { LV = await notesPanel(box); }
   async function configurar() {
     const E = S.emitter, Df = S.defaults, en = S.enums, sug = S.suggest || {};
     const tokRow = env => { const t = S.tokens[env]; return `<div class="card" style="padding:14px;display:flex;flex-direction:column;gap:8px">

@@ -152,3 +152,16 @@ test('NFS-e: da OS concluída (autorizada) e avulsa com erro da prefeitura, emit
   assert.equal(bk.done, 1); assert.equal(bk.skipped[0].reason, 'Nota não encontrada');
   assert.equal((await other.get('/fiscal/notes')).data.totals.count, 0, 'a outra empresa não vê as notas');
 });
+
+test('NF-e do pedido de venda: frete rateado nos itens e somado ao total, uma nota válida por pedido', async () => {
+  const o = (await own.post('/sales/orders', { customer_id: CUST_PF, items: [{ product_id: PROD, qty_m: 2000, unit_price_cents: 8990, discount_cents: 0 }], discount_cents: 980, freight_cents: 1500, freight_mode: 'recipient', payment_method: 'pix' })).data;
+  assert.ok(o.id, JSON.stringify(o));
+  assert.equal((await own.post('/fiscal/notes', { kind: 'nfce', origin: 'order', origin_id: o.id })).status, 400, 'pedido gera NF-e');
+  const r = await own.post('/fiscal/notes', { kind: 'nfe', origin: 'order', origin_id: o.id });
+  assert.equal(r.status, 200, JSON.stringify(r.data)); assert.equal(r.data.total_cents, 17980 - 980 + 1500);
+  const sent = SEEN.filter(x => x.method === 'POST' && x.path === '/v2/nfe').pop();
+  assert.equal(sent.body.valor_frete, 15); assert.equal(sent.body.items[0].valor_frete, 15); assert.equal(sent.body.valor_total, 185); assert.equal(sent.body.modalidade_frete, 1);
+  assert.deepEqual(sent.body.formas_pagamento.map(f => [f.forma_pagamento, f.valor_pagamento]), [['17', 185]]);
+  assert.equal((await own.post('/fiscal/notes', { kind: 'nfe', origin: 'order', origin_id: o.id })).status, 409, 'uma NF-e válida por pedido');
+  assert.equal((await own.get(`/sales/orders/${o.id}`)).data.notes_fiscal[0].kind, 'nfe');
+});
