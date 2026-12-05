@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.93.0] · 05/12/2026 · Logística reversa no PDV
+### Adicionado
+- **Logística reversa** (PDV, aba nova): devolução de itens de um pedido de venda.
+  - Nasce no ⋮ do pedido ("Gerar logística reversa"), com motivo, quanto volta de cada item, transportadora e código de postagem/rastreio.
+  - Nunca devolve mais do que foi vendido; o valor é o líquido do item (já com o desconto).
+  - Situações: solicitada → em trânsito → recebida → finalizada (ou cancelada antes de receber).
+  - Ao receber, os itens voltam ao estoque (se o pedido tinha dado baixa e a pessoa marcar).
+  - Ao finalizar, o reembolso (Pix, transferência, dinheiro ou estorno no cartão) vira uma conta a pagar para o cliente; vale-crédito fica registrado na devolução.
+  - Menu ⋮ da devolução: rastreio, marcar como recebida, finalizar, imprimir e cancelar.
 ## [0.92.0] · 05/12/2026 · Pedidos de venda, propostas comerciais e NF de saída no PDV
 ### Adicionado
 - **Pedidos de venda** (PDV, aba nova), no padrão Bling e sem unidade de negócio:

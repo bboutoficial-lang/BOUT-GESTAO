@@ -38,7 +38,7 @@ export default async function render({ root, query, app, route }) {
   const M = ST.can.manage;
   const VT = ST.profile === 'vestuario' ? await import('./vestuario.js') : null;   // perfil Lojista de vestuário
   const NF = app.moduleActive('fiscal') && app.can('fiscal.view');
-  const TABS = [...(VT ? [['hoje', 'Hoje', 'calendar']] : []), ['vender', 'Vender', 'scan-barcode'], ...(VT ? [['grade', 'Grade de produtos', 'layers'], ['trocas', 'Trocas', 'rotate-ccw']] : []), ['vendas', 'Vendas', 'file-text'], ['pedidos', 'Pedidos de venda', 'shopping-bag'], ['propostas', 'Propostas comerciais', 'file-text'], ...(NF ? [['notas', 'Notas fiscais de saída', 'receipt']] : []), ['caixas', 'Caixas', 'wallet'], ...(M ? [['relatorios', 'Relatórios', 'bar-chart'], ['config', 'Configurar', 'settings']] : [])];
+  const TABS = [...(VT ? [['hoje', 'Hoje', 'calendar']] : []), ['vender', 'Vender', 'scan-barcode'], ...(VT ? [['grade', 'Grade de produtos', 'layers'], ['trocas', 'Trocas', 'rotate-ccw']] : []), ['vendas', 'Vendas', 'file-text'], ['pedidos', 'Pedidos de venda', 'shopping-bag'], ['propostas', 'Propostas comerciais', 'file-text'], ...(NF ? [['notas', 'Notas fiscais de saída', 'receipt']] : []), ['reversa', 'Logística reversa', 'rotate-ccw'], ['caixas', 'Caixas', 'wallet'], ...(M ? [['relatorios', 'Relatórios', 'bar-chart'], ['config', 'Configurar', 'settings']] : [])];
   const st = { tab: TABS.some(t => t[0] === query.get('aba')) ? query.get('aba') : VT ? 'hoje' : 'vender', cart: [], discount: 0, pays: [], customer: null, seller: app.S.boot.user.id, date: localToday() };
   const VX = VT && { state: {}, go: tab => { st.tab = tab; box.innerHTML = skeleton(5); show(); }, refresh: () => show(), refreshState: () => refreshState(), openSale: id => openSale(id).catch(toastError) };
   root.innerHTML = `<div class="ph"><div><h2>${esc(app.label(route))}</h2><p>Vendas no balcão com baixa no estoque e entrada no financeiro.</p></div><div class="actions" id="regBar"></div></div>
@@ -58,6 +58,7 @@ export default async function render({ root, query, app, route }) {
     try { if (VT && ['hoje', 'grade', 'trocas'].includes(st.tab)) await VT[st.tab](box, VX);
       else if (st.tab === 'pedidos' || st.tab === 'propostas') LV = await (await import('./pedidos.js')).ordersPanel(box, app, st.tab === 'pedidos' ? 'order' : 'quote');
       else if (st.tab === 'notas') LV = await (await import('./fiscal.js')).notesPanel(box);
+      else if (st.tab === 'reversa') LV = (await import('./reversa.js')).returnsPanel(box, app);
       else await ({ vender, vendas, caixas, relatorios, config })[st.tab](); } catch (e) { box.innerHTML = errorBox(e); const r = $('[data-retry]', box); if (r) r.onclick = show; }
   }
 

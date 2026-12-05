@@ -69,6 +69,7 @@ function rowMenu(app, kind, btn, o, reload) {
     live && S.can.stock && !o.stock_applied_at ? it('stock1', 'package', 'Lançar estoque') : '', S.can.stock && o.stock_applied_at && M ? it('stock0', 'rotate-ccw', 'Estornar estoque') : '',
     live && S.can.finance && !o.fin_applied_at ? it('fin1', 'wallet', 'Lançar contas a receber') : '', S.can.finance && o.fin_applied_at && M ? it('fin0', 'rotate-ccw', 'Estornar contas') : '',
     o.status === 'open' ? it('attended', 'check', 'Marcar como atendido') : o.status === 'attended' ? it('reopen', 'rotate-ccw', 'Voltar para em aberto') : '',
+    live ? it('reverse', 'rotate-ccw', 'Gerar logística reversa') : '',
     sep, it('clone', 'copy', 'Clonar pedido'), it('print', 'printer', 'Imprimir pedido'), o.customer_phone ? it('wa', 'message-circle', 'Enviar por WhatsApp') : '',
     live && M ? sep + it('cancel', 'x', 'Cancelar pedido') : '',
   ] : [
@@ -87,6 +88,7 @@ function rowMenu(app, kind, btn, o, reload) {
     const b = ev.target.closest('[data-a]'); if (!b) return; m.remove(); document.removeEventListener('click', close, true);
     const a = b.dataset.a, base = `/sales/orders/${o.id}`, run = async (fn, msg) => { try { const x = await fn(); if (msg) toast(typeof msg === 'function' ? msg(x) : msg, { tone: 'success' }); reload(); return x; } catch (e) { toastError(e); } };
     if (a === 'open') return openOrderForm(app, kind, o.id, reload);
+    if (a === 'reverse') return (await import('./reversa.js')).openReturnForm(o.id, () => reload());
     if (a === 'stock1') return run(() => post(base + '/stock', { apply: true }), 'Estoque lançado: os itens saíram do saldo');
     if (a === 'stock0') { if (await confirmDialog({ title: 'Estornar estoque?', message: 'Os itens voltam para o saldo.', confirm: 'Estornar' })) run(() => post(base + '/stock', { apply: false }), 'Estoque estornado'); return; }
     if (a === 'fin1') return run(() => post(base + '/finance', { apply: true }), x => `${x.count} conta${x.count === 1 ? '' : 's'} a receber lançada${x.count === 1 ? '' : 's'}`);

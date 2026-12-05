@@ -568,3 +568,7 @@ Usa as mesmas tabelas: `cm_channels` (`ext_user_id` = selling_partner_id), `cm_o
 - `sal_order_items`: itens (sempre produtos do estoque) com quantidade, preço, desconto e total.
 - `sal_order_entries`: contas a receber geradas pelo pedido (estornar cancela as que não foram recebidas).
 - `fiscal_notes.origin` aceita `order` (migration 084 refaz a tabela só para o CHECK novo; notas e eventos preservados). Estoque do pedido: movimentos `sale`/`return` com `ref_type = sal_order`.
+
+## PDV: logística reversa (v0.93.0, migration 085)
+- `sal_returns`: devolução numerada por empresa, ligada ao pedido (`order_id`) e ao cliente, com motivo, situação (requested, in_transit, received, finished, canceled), transportadora e código de rastreio, valor, `restocked` (voltou ao estoque), reembolso (`refund_method`, `refund_cents`, `fin_entry_id` da conta a pagar) e as datas de cada etapa.
+- `sal_return_items`: itens devolvidos (`order_item_id`, produto, quantidade e valor líquido). A soma das devoluções não canceladas nunca passa da quantidade vendida. A volta ao estoque gera movimento `return` com `ref_type = sal_return`.
