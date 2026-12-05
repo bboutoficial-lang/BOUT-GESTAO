@@ -1,9 +1,10 @@
-// Clientes: cadastro único compartilhado entre módulos.
+// Cadastros: clientes (cadastro único compartilhado entre módulos) e, com PDV/Estoque ligados, vendedores e produtos.
 import { get, post, put } from '../api.js';
 import { $, esc, icon, empty, drawer, modal, toast, toastError, busy, opts, fmtDateFull, STATUS, confirmDialog } from '../ui.js';
 import { listView, downloadCsv, printList } from '../listview.js';
 import { delBtnText, bindDelete, bulkDelete } from '../trash.js';
 import { addressFields, bindAddressForm } from '../cep.js';
+import { sellersPanel, productsPanel } from './cadastros.js';
 
 let members = null;
 const changed = cb => { cb && cb(); window.dispatchEvent(new CustomEvent('bout:data')); };
@@ -53,14 +54,20 @@ export async function openCustomerForm(app, id = null, onSaved) {
 export default async function render({ root, query, app, route }) {
   const { can, S: AS } = app;
   const MG = can('customers.manage'), ms = await loadMembers();
-  root.innerHTML = `<div class="ph"><div><h2>${esc(app.label(route))}</h2><p>Cadastro único usado por todos os módulos.</p></div>
-    <div class="actions">${MG ? `<button class="btn primary" id="new">${icon('plus')}Novo cliente</button>` : ''}</div></div><div id="list"></div>`;
+  const custLabel = (AS.boot && AS.boot.labels && AS.boot.labels.customers) || 'Clientes';
+  const TABS = [['clientes', custLabel, 'users'], ...(app.moduleActive('pdv') && can('pdv.manage') ? [['vendedores', 'Vendedores', 'id-card']] : []), ...(app.moduleActive('stock') && can('stock.view') ? [['produtos', 'Produtos', 'package']] : [])];
+  const st = { tab: TABS.some(t => t[0] === query.get('aba')) ? query.get('aba') : 'clientes' };
+  root.innerHTML = `<div class="ph"><div><h2>${esc(app.label(route))}</h2><p>${TABS.length > 1 ? 'Cadastro único usado por todos os módulos: ' + TABS.map(t => t[1].toLowerCase()).join(', ') + '.' : 'Cadastro único usado por todos os módulos.'}</p></div>
+    <div class="actions" id="cdAct"></div></div>${TABS.length > 1 ? `<div class="seg fin-tabs" style="margin-bottom:18px">${TABS.map(([k, t, ic]) => `<button data-cdtab="${k}" class="${k === st.tab ? 'on' : ''}">${icon(ic)}${esc(t)}</button>`).join('')}</div>` : ''}<div id="list"></div>`;
+  const acts = () => { $('#cdAct', root).innerHTML = st.tab === 'clientes' && MG ? `<button class="btn primary" id="new">${icon('plus')}Novo ${custLabel === 'Clientes' ? 'cliente' : 'cadastro'}</button>` : ''; };
+  acts();
   const units = (AS.boot && AS.boot.units) || [];
   const bulk = async (ids, action, extra = {}) => {
     const r = await post('/customers/bulk', { ids, action, ...extra });
     return `${r.done} cliente${r.done === 1 ? '' : 's'} atualizado${r.done === 1 ? '' : 's'}${r.skipped.length ? ` · ${r.skipped.length} pulado${r.skipped.length > 1 ? 's' : ''} (${r.skipped[0].reason})` : ''}`;
   };
-  const LV = listView($('#list', root), {
+  let LV = null;
+  const mountClientes = () => listView($('#list', root), {
     filters: [
       { id: 'archived', label: 'Situação', type: 'radio', options: [['0', 'Ativos'], ['1', 'Arquivados']], def: '0' },
       { id: 'kind', label: 'Tipo', type: 'radio', options: [['', 'Todos'], ['pf', 'Pessoa física'], ['pj', 'Pessoa jurídica']], def: '' },
@@ -102,15 +109,26 @@ export default async function render({ root, query, app, route }) {
       { label: 'Imprimir lista', icon: 'printer', run: () => printList('Clientes', $('#list', root)) },
     ],
   });
+  const show = () => {
+    if (LV) LV.destroy();
+    const fresh = document.createElement('div'); fresh.id = 'list'; $('#list', root).replaceWith(fresh);
+    root.querySelectorAll('[data-cdtab]').forEach(b => b.classList.toggle('on', b.dataset.cdtab === st.tab));
+    history.replaceState(null, '', `#/${route.path}${st.tab === 'clientes' ? '' : '?aba=' + st.tab}`);
+    acts();
+    LV = st.tab === 'vendedores' ? sellersPanel(fresh) : st.tab === 'produtos' ? productsPanel(fresh, app) : mountClientes();
+    return LV;
+  };
   root.addEventListener('click', e => {
+    const tb = e.target.closest('[data-cdtab]'); if (tb) { if (tb.dataset.cdtab !== st.tab) { st.tab = tb.dataset.cdtab; const r = show(); if (st.tab === 'clientes') r.reload(); } return; }
+    if (st.tab !== 'clientes') return;
     if (e.target.closest('#new,[data-new]')) return openCustomerForm(app);
     const pg = e.target.closest('[data-pg]'); if (pg) { LV.S.page += Number(pg.dataset.pg); return LV.reload(); }
     const tr = e.target.closest('tr[data-id]'); if (tr) openCustomerForm(app, tr.dataset.id);
   });
-  root.addEventListener('keydown', e => { const tr = e.target.closest('tr[data-id]'); if (tr && e.key === 'Enter' && !e.target.closest('.lv-ck')) openCustomerForm(app, tr.dataset.id); });
-  const onData = () => LV.reload({ keep: true }); window.addEventListener('bout:data', onData);
-  await LV.reload();
+  root.addEventListener('keydown', e => { if (st.tab !== 'clientes') return; const tr = e.target.closest('tr[data-id]'); if (tr && e.key === 'Enter' && !e.target.closest('.lv-ck')) openCustomerForm(app, tr.dataset.id); });
+  const onData = () => LV && LV.reload({ keep: true }); window.addEventListener('bout:data', onData);
+  show(); if (st.tab === 'clientes') await LV.reload();
   if (query.get('novo') && MG) openCustomerForm(app);
   if (query.get('id')) openCustomerForm(app, query.get('id'));
-  return () => { window.removeEventListener('bout:data', onData); LV.destroy(); };
+  return () => { window.removeEventListener('bout:data', onData); if (LV) LV.destroy(); };
 }

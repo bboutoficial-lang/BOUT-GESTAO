@@ -67,7 +67,8 @@ let root, cleanup = null, renderSeq = 0;
 
 export const can = p => !!S.boot && (S.boot.permissions || []).includes(p);
 export const moduleActive = k => !!S.boot && (S.boot.modules || []).some(m => m.key === k && m.active);
-export const label = (r) => (r.module && S.boot.labels && S.boot.labels[r.module]) || r.title;
+const cadastrosPlus = () => (moduleActive('pdv') && can('pdv.manage')) || (moduleActive('stock') && can('stock.view'));   // Cadastros = clientes + vendedores/produtos
+export const label = (r) => (r.path === 'clientes' && S.boot && cadastrosPlus() ? 'Cadastros' : (r.module && S.boot.labels && S.boot.labels[r.module]) || r.title);
 const partnerSvcs = () => [['consulting', 'Consultoria'], ['legal', 'Jurídico'], ['accounting', 'Contábil']].filter(([m]) => moduleActive(m) && can(m + '.view'));
 export const routeOk = r => (r.work ? !!(S.boot && S.boot.work && S.boot.work[r.work]) : r.partners ? partnerSvcs().length > 0 : r.agendaPro ? !!(S.boot && S.boot.user.agendaPro) : r.partnerPro ? !!(S.boot && (S.boot.user.platformAdmin || S.boot.user.legalPro || S.boot.user.accountingPro)) : r.admin ? !!(S.boot && S.boot.user.platformAdmin) : r.fixed || ((!r.module || moduleActive(r.module)) && (!r.perm || can(r.perm) || (r.alt && can(r.alt)))));
 const routeBy = p => ROUTES.find(r => r.path === p);

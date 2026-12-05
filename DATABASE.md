@@ -559,3 +559,6 @@ Usa as mesmas tabelas: `cm_channels` (`ext_user_id` = selling_partner_id), `cm_o
 - `stk_nfe_items`: itens da NF com código do fornecedor, EAN, NCM, CFOP, unidade, quantidade (`qty_m`), custo unitário e total já com desconto. `action` diz o que fazer (`link` a um produto, `create` cadastra na entrada, `ignore` não entra) e `match_by` como o produto foi achado (supplier_code, barcode, sku ou manual).
 - `stk_supplier_codes`: código do produto em cada fornecedor (CNPJ) → produto da loja, aprendido a cada entrada; a próxima NF já vem ligada.
 - A entrada gera movimentos `purchase` com `ref_type = 'nfe_entry'` (atualiza o custo médio).
+
+## Cadastros: vendedores (v0.91.0, migration 082)
+- `pdv_sellers`: por pessoa da equipe, `commission_bp` (comissão própria; NULL usa a padrão do PDV), `goal_cents` (meta de vendas do mês) e `active` (0 = não aparece como vendedor no caixa). A comissão de cada venda continua gravada em `pdv_sales.commission_bp` no momento da venda.

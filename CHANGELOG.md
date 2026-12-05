@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.91.0] · 05/12/2026 · Cadastros: clientes, vendedores e produtos
+### Adicionado
+- **Cadastros**: com o PDV ou o Estoque ligados, o menu Clientes vira Cadastros, com as abas Clientes, Vendedores e Produtos (cada aba só aparece para quem tem acesso ao módulo).
+- **Vendedores**: as pessoas da equipe que vendem no PDV.
+  - Comissão própria por vendedor (em branco usa a comissão padrão do PDV); vale para as vendas feitas daqui em diante.
+  - Meta de vendas do mês com o quanto já foi atingido.
+  - Vendas, valor vendido e comissão do mês, e a data da última venda.
+  - "Aparece no caixa": quem fica fora não aparece na lista de vendedores do PDV, sem perder o acesso ao sistema.
+- **Produtos**: o mesmo cadastro do Estoque, com busca, novo produto e edição.
+### Alterado
+- O checkbox da NF de entrada usa o mesmo padrão dos outros formulários.
 ## [0.90.0] · 05/12/2026 · NF de entrada no Estoque
 ### Adicionado
 - **NF de entrada** (Estoque, aba nova): importe o XML da NF-e do fornecedor (um ou vários).

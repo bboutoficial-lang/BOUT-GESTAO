@@ -83,7 +83,7 @@ function register(on) {
     const S = settings(ctx), unit = qs(req).get('unit') || null, reg = openRegister(ctx, unit);
     return { today: today(), settings: { max_discount_bp: S.max_discount_bp, commission_bp: S.commission_bp, allow_negative_stock: !!S.allow_negative_stock, receipt_footer: S.receipt_footer, methods: S.methods },
       register: reg ? { ...reg, ...registerSummary(reg) } : null, units: D.all('SELECT id, name FROM units WHERE company_id=? AND archived_at IS NULL ORDER BY is_primary DESC, name', ctx.company.id),
-      sellers: D.all("SELECT u.id, u.name FROM memberships m JOIN users u ON u.id=m.user_id WHERE m.company_id=? AND m.status='active' ORDER BY u.name", ctx.company.id),
+      sellers: D.all("SELECT u.id, u.name FROM memberships m JOIN users u ON u.id=m.user_id LEFT JOIN pdv_sellers ps ON ps.company_id=m.company_id AND ps.user_id=m.user_id WHERE m.company_id=? AND m.status='active' AND (COALESCE(ps.active,1)=1 OR u.id=?) ORDER BY u.name", ctx.company.id, ctx.user.id),
       accounts: ctx.modules.active.has('finance') ? D.all('SELECT id, name FROM fin_accounts WHERE company_id=? AND archived_at IS NULL ORDER BY name', ctx.company.id) : [],
       profile: (D.get('SELECT profile_key FROM company_profiles WHERE company_id=?', ctx.company.id) || {}).profile_key || null,
       can: { manage: can(ctx, 'pdv.manage') }, methods: METHODS };
@@ -102,6 +102,31 @@ function register(on) {
       allow_negative_stock: V.bool(b.allow_negative_stock) ?? 0, receipt_footer: V.str(b.receipt_footer, { name: 'Rodapé', max: 300 }) };
     D.run('UPDATE pdv_settings SET max_discount_bp=?, commission_bp=?, allow_negative_stock=?, receipt_footer=?, methods_json=?, updated_at=? WHERE company_id=?', o.max_discount_bp, o.commission_bp, o.allow_negative_stock, o.receipt_footer, JSON.stringify(methods), D.now(), cid);
     LOG(ctx, req, 'update', 'pdv_settings', cid, audit.diff(S, o)); return { ok: true };
+  });
+
+  /* ----- cadastro de vendedores (Cadastros · Vendedores) ----- */
+  on('GET', '/pdv/sellers', ctx => {
+    need(ctx, 'pdv.manage'); const cid = ctx.company.id, S = settings(ctx), from = today().slice(0, 8) + '01';
+    const rows = D.all(`SELECT u.id, u.name, u.email, r.name AS role, m.status, ps.commission_bp, ps.goal_cents, COALESCE(ps.active,1) AS active,
+        (SELECT count(*) FROM pdv_sales s WHERE s.company_id=m.company_id AND s.seller_user_id=u.id AND s.status='completed' AND date(s.created_at,'-3 hours') >= ?) AS month_n,
+        (SELECT COALESCE(sum(s.total_cents),0) FROM pdv_sales s WHERE s.company_id=m.company_id AND s.seller_user_id=u.id AND s.status='completed' AND date(s.created_at,'-3 hours') >= ?) AS month_cents,
+        (SELECT COALESCE(sum(s.total_cents * s.commission_bp / 10000),0) FROM pdv_sales s WHERE s.company_id=m.company_id AND s.seller_user_id=u.id AND s.status='completed' AND date(s.created_at,'-3 hours') >= ?) AS month_commission_cents,
+        (SELECT max(s.created_at) FROM pdv_sales s WHERE s.company_id=m.company_id AND s.seller_user_id=u.id AND s.status='completed') AS last_sale_at
+      FROM memberships m JOIN users u ON u.id=m.user_id JOIN roles r ON r.id=m.role_id LEFT JOIN pdv_sellers ps ON ps.company_id=m.company_id AND ps.user_id=m.user_id
+      WHERE m.company_id=? ORDER BY m.status='active' DESC, COALESCE(ps.active,1) DESC, u.name`, from, from, from, cid);
+    return { rows, default_commission_bp: S.commission_bp, month_from: from, can_invite: can(ctx, 'team.manage') };
+  });
+  on('PUT', '/pdv/sellers/:user', async (ctx, req, P) => {
+    need(ctx, 'pdv.manage'); const cid = ctx.company.id, b = await readJson(req);
+    if (!D.get('SELECT 1 FROM memberships WHERE company_id=? AND user_id=?', cid, P.user)) fail(404, 'Pessoa não encontrada na equipe');
+    const pct = b.commission_pct === null || b.commission_pct === undefined || String(b.commission_pct).trim() === '' ? null : Number(String(b.commission_pct).replace(',', '.'));
+    if (pct !== null && !(pct >= 0 && pct <= 100)) fail(400, 'Comissão inválida (0 a 100%)');
+    const goal = b.goal_cents === null || b.goal_cents === undefined || b.goal_cents === '' ? null : cents(b.goal_cents, 'Meta');
+    const before = D.get('SELECT commission_bp, goal_cents, active FROM pdv_sellers WHERE company_id=? AND user_id=?', cid, P.user) || { commission_bp: null, goal_cents: null, active: 1 };
+    const o = { commission_bp: pct === null ? null : Math.round(pct * 100), goal_cents: goal, active: V.bool(b.active) ?? before.active };
+    D.run(`INSERT INTO pdv_sellers (company_id, user_id, commission_bp, goal_cents, active, updated_at) VALUES (?,?,?,?,?,?)
+      ON CONFLICT(company_id, user_id) DO UPDATE SET commission_bp=excluded.commission_bp, goal_cents=excluded.goal_cents, active=excluded.active, updated_at=excluded.updated_at`, cid, P.user, o.commission_bp, o.goal_cents, o.active, D.now());
+    LOG(ctx, req, 'update', 'pdv_seller', P.user, audit.diff(before, o)); return { ok: true };
   });
 
   /* ----- caixa ----- */
@@ -168,11 +193,14 @@ function register(on) {
     if (change > cashPaid) fail(400, 'Troco só é possível em dinheiro: o valor em cartão/Pix passa do total');
     let customer_id = b.customer_id || null; if (customer_id && !D.get('SELECT 1 FROM customers WHERE id=? AND company_id=?', customer_id, cid)) fail(400, 'Cliente inválido');
     const seller = b.seller_user_id || ctx.user.id; if (!D.get("SELECT 1 FROM memberships WHERE company_id=? AND user_id=? AND status='active'", cid, seller)) fail(400, 'Vendedor inválido');
+    const sp = D.get('SELECT commission_bp, active FROM pdv_sellers WHERE company_id=? AND user_id=?', cid, seller);
+    if (sp && !sp.active && seller !== ctx.user.id) fail(400, 'Este vendedor está fora da lista de vendedores');
+    const commissionBp = sp && sp.commission_bp !== null ? sp.commission_bp : S.commission_bp;
     const id = D.uuid(), t = D.now();
     const out = D.tx(() => {
       const number = D.get('SELECT COALESCE(max(number),0)+1 n FROM pdv_sales WHERE company_id=?', cid).n;
       D.run(`INSERT INTO pdv_sales (id, company_id, unit_id, register_id, number, customer_id, seller_user_id, subtotal_cents, discount_cents, total_cents, discount_authorized_by, commission_bp, created_by, created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
-        id, cid, reg.unit_id, reg.id, number, customer_id, seller, subtotal, discount, total, authorizer, S.commission_bp, ctx.user.id, t);
+        id, cid, reg.unit_id, reg.id, number, customer_id, seller, subtotal, discount, total, authorizer, commissionBp, ctx.user.id, t);
       for (const l of lines) {
         D.run('INSERT INTO pdv_sale_items (id, sale_id, product_id, description, qty_m, unit_price_cents, total_cents) VALUES (?,?,?,?,?,?,?)', D.uuid(), id, l.p.id, `${l.p.name} (${l.p.sku})`.slice(0, 200), l.q, l.price, l.total);
         St.move(ctx, { product_id: l.p.id, unit_id: reg.unit_id, kind: 'sale', qty_m: -l.q, unit_value_cents: l.price, ref_type: 'pdv_sale', ref_id: id, note: `Venda PDV nº ${number}`, allowNegative: !!S.allow_negative_stock });
