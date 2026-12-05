@@ -539,3 +539,10 @@ Usa as mesmas tabelas: `cm_channels` (`ext_user_id` = selling_partner_id), `cm_o
 ## Autopeças: pagamento na entrega do balcão (v0.85.0, migration 078)
 - `ap_requests`: `total_cents` (valor entregue), `payment` (`now` recebido na entrega, `later` a prazo, `none` sem cobrança), `payment_method` (mesmos valores do financeiro) e `fin_entry_id` (lançamento de receita gerado na entrega).
 - Exclusão de itens arquivados (v0.85.0, sem migration): `DELETE` só quando o item está arquivado e nenhuma outra tabela aponta para ele, exceto os filhos de configuração listados em `server/trash.js`. A auditoria guarda os dados do item excluído.
+
+## Oficina: orçamento antes da OS (v0.86.0, migration 079)
+- `ops_budgets`: orçamento com número próprio por empresa (não consome número de OS). Guarda `client_ref` (o mesmo aparelho não cria dois), cliente, veículo, `plate`, `car`, `km` e `km_previous` (leitura anterior, para conferir), queixa, prazo, validade e desconto. A situação vai de `draft` para `awaiting`, `approved`, `rejected` ou `canceled`. Também guarda `version`, o link preso à versão (`approval_token_hash`, `token_version`), a decisão (`decided_*`, `approved_total_cents`) e `order_id`. O índice único `ops_budgets_order` faz cada orçamento gerar uma única OS.
+- `ops_budget_items`: peças e serviços com aprovação por item (`pending`, `approved`, `declined`) e `order_item_id` (a linha copiada para a OS).
+- `ops_budget_photos`: fotos da chegada, registradas antes do envio (`pending` → `uploaded`). Têm `client_ref` único por orçamento (reenviar não duplica) e `attachment_id` (a cópia na OS, com estágio `entry`).
+- `ops_budget_events`: histórico imutável (criação, versões, envio, decisões com o retrato dos itens, conversão e complemento).
+- `ops_orders.budget_id`: de qual orçamento a OS veio.

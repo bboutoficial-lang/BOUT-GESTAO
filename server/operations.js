@@ -921,4 +921,4 @@ function dashboardData(ctx) {
   return { ...s, next };
 }
 
-module.exports = { register, publicApi, listRows, report, summary, dashboardData, totals, STATUS, METHODS, today, event, getOrder, chargeTotal, cashOf, parseSpoken };
+module.exports = { register, publicApi, listRows, report, summary, dashboardData, totals, STATUS, METHODS, today, event, getOrder, chargeTotal, cashOf, parseSpoken, readItem };

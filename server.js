@@ -471,6 +471,7 @@ http.createServer(async (req, res) => {
       if (p.startsWith('/api/public/midia/')) return await require('./server/marketing-media').publicApi(req, res, p);
       // Link público de aprovação de orçamento (BOUT Operations)
       if (p.startsWith('/api/public/os/')) return await require('./server/operations').publicApi(req, res, p);
+    if (p.startsWith('/api/public/orc/')) return await require('./server/budgets').publicApi(req, res, p);
       // Portal do paciente (BOUT Health)
       // BOUT Pet: acompanhamento, fotos e agendamento online
       if (/^\/api\/public\/(pet-foto|pet-avatar|acompanhar-pet|petshop)\//.test(p)) return await require('./server/pet').publicApi(req, res, p);
@@ -561,7 +562,7 @@ http.createServer(async (req, res) => {
     });
     // Página pública de agendamento de cada empresa: /agendar/<endereço>
     // Aprovação de orçamento: /os/<código>
-    const pubPage = /^\/agendar\/[a-z0-9-]{3,40}\/?$/.test(p) ? 'agendar.html' : /^\/os\/[A-Za-z0-9_-]{20,60}\/?$/.test(p) ? 'os.html' : /^\/paciente\/[A-Za-z0-9_-]{20,60}\/?$/.test(p) ? 'paciente.html' : /^\/anamnese\/[A-Za-z0-9_-]{20,60}\/?$/.test(p) ? 'anamnese.html' : /^\/treino\/[A-Za-z0-9_-]{20,60}\/?$/.test(p) ? 'treino.html' : /^\/plano\/[A-Za-z0-9_-]{20,60}\/?$/.test(p) ? 'plano.html' : /^\/tutor\/[A-Za-z0-9_-]{20,60}\/?$/.test(p) ? 'tutor.html' : /^\/cardapio\/[A-Za-z0-9_-]{16,40}\/?$/.test(p) ? 'cardapio.html' : /^\/acompanhar-pet\/[A-Za-z0-9_-]{16,40}\/?$/.test(p) ? 'acompanhar-pet.html' : /^\/petshop\/[a-z0-9-]{3,40}\/?$/.test(p) ? 'petshop.html' : null;
+    const pubPage = /^\/agendar\/[a-z0-9-]{3,40}\/?$/.test(p) ? 'agendar.html' : /^\/(os|orc)\/[A-Za-z0-9_-]{20,60}\/?$/.test(p) ? 'os.html' : /^\/paciente\/[A-Za-z0-9_-]{20,60}\/?$/.test(p) ? 'paciente.html' : /^\/anamnese\/[A-Za-z0-9_-]{20,60}\/?$/.test(p) ? 'anamnese.html' : /^\/treino\/[A-Za-z0-9_-]{20,60}\/?$/.test(p) ? 'treino.html' : /^\/plano\/[A-Za-z0-9_-]{20,60}\/?$/.test(p) ? 'plano.html' : /^\/tutor\/[A-Za-z0-9_-]{20,60}\/?$/.test(p) ? 'tutor.html' : /^\/cardapio\/[A-Za-z0-9_-]{16,40}\/?$/.test(p) ? 'cardapio.html' : /^\/acompanhar-pet\/[A-Za-z0-9_-]{16,40}\/?$/.test(p) ? 'acompanhar-pet.html' : /^\/petshop\/[a-z0-9-]{3,40}\/?$/.test(p) ? 'petshop.html' : null;
     if (pubPage) return fs.readFile(path.join(PUBLIC_DIR, pubPage), (e, data) => {
       if (e) return send(res, 404, 'not found', { 'content-type': 'text/plain' });
       res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-cache', ...SECURITY_HEADERS, 'x-robots-tag': 'noindex',

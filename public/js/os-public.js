@@ -5,7 +5,9 @@ const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': 
 const brl = c => (c / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 const fq = q => (q / 1000).toLocaleString('pt-BR', { maximumFractionDigits: 3 });
 const fd = d => (d ? d.split('-').reverse().join('/') : '');
-const API = '/api/public/os/' + token;
+// /os/:token = orçamento dentro da OS; /orc/:token = orçamento da oficina antes da OS (mesma página)
+const BUDGET = location.pathname.startsWith('/orc/');
+const API = (BUDGET ? '/api/public/orc/' : '/api/public/os/') + token;
 async function call(path, body) {
   let r; try { r = await fetch(path, body ? { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) } : {}); }
   catch (e) { throw new Error('Sem conexão. Verifique a internet e tente de novo.'); }
@@ -23,7 +25,7 @@ let typed = '', pick = null;   // itens que o cliente autoriza (todos marcados n
 const lineOf = i => Math.round(i.qty_m * i.price_cents / 1000);
 function draw(I, err = '') {
   brand(I.primary);
-  const head = `<div class="ag-head">${I.logo ? `<img src="${esc(I.logo)}" alt="">` : `<div class="mk">${esc((I.company || '?')[0])}</div>`}<div><h1>${esc(I.company)}</h1><div class="ag-intro" style="margin:2px 0 0">Orçamento da OS nº ${I.number}</div></div></div>`;
+  const head = `<div class="ag-head">${I.logo ? `<img src="${esc(I.logo)}" alt="">` : `<div class="mk">${esc((I.company || '?')[0])}</div>`}<div><h1>${esc(I.company)}</h1><div class="ag-intro" style="margin:2px 0 0">${BUDGET ? `Orçamento nº ${I.number}` : `Orçamento da OS nº ${I.number}`}</div></div></div>`;
   const done = MSG[I.status], open = I.status === 'awaiting' && !I.expired;
   if (!pick) pick = new Set(I.items.map(i => i.id));
   const sel = I.items.filter(i => pick.has(i.id)).reduce((a, i) => a + lineOf(i), 0), selTotal = Math.max(0, sel - (sel ? I.discount_cents : 0));

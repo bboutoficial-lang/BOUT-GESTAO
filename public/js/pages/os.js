@@ -2,6 +2,7 @@
 import { get, post, put } from '../api.js';
 import { listView, downloadCsv, printList } from '../listview.js';
 import { delBtn, bindDelete } from '../trash.js';
+import { budgetsPanel, openNewBudget } from './orcamento-oficina.js';
 import { $, $$, esc, icon, empty, errorBox, skeleton, drawer, modal, toast, toastError, busy, opts, badge, fmtDateFull, fmtDateTime, localToday, confirmDialog } from '../ui.js';
 
 const brl = c => (c === null || c === undefined ? '—' : (c / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }));
@@ -623,10 +624,10 @@ export default async function render({ root, query, app, route }) {
   let S; try { S = await setup(true); } catch (e) { root.innerHTML = errorBox(e, false); return; }
   const FILTERS = [['open', 'Em aberto'], ['notes', 'Para montar pedido'], ['awaiting', 'Aguardando aprovação'], ['in_progress', 'Em execução'], ['late', 'Atrasadas'], ['done', 'Concluídas'], ['delivered', 'Entregues'], ['canceled', 'Canceladas'], ['all', 'Todas']];
   const W = S.profile === 'oficina', aba = query.get('aba');
-  const TABS = [...(W ? [['hoje', 'calendar', 'Hoje'], ...(S.can.manage ? [['entrada', 'plus', 'Entrada de veículo']] : [])] : []), ['ordens', 'wrench', 'Ordens de serviço'], ['servicos', 'file-text', 'Serviços e preços'], ...(S.can.manage || S.can.close ? [['vendas', 'users', S.can.close ? 'Vendas por mecânico' : 'Minhas vendas']] : []), ...(S.can.close ? [['caixa', 'wallet', 'Caixa'], ['relatorio', 'bar-chart', 'Relatório']] : [])];
+  const TABS = [...(W ? [['hoje', 'calendar', 'Hoje'], ['orcamentos', 'file-text', 'Orçamentos'], ...(S.can.manage ? [['entrada', 'plus', 'Entrada de veículo']] : [])] : []), ['ordens', 'wrench', 'Ordens de serviço'], ['servicos', 'file-text', 'Serviços e preços'], ...(S.can.manage || S.can.close ? [['vendas', 'users', S.can.close ? 'Vendas por mecânico' : 'Minhas vendas']] : []), ...(S.can.close ? [['caixa', 'wallet', 'Caixa'], ['relatorio', 'bar-chart', 'Relatório']] : [])];
   const st = { tab: TABS.some(t => t[0] === aba) ? aba : W && !query.get('status') ? 'hoje' : 'ordens', status: FILTERS.some(f => f[0] === query.get('status')) ? query.get('status') : 'open', q: '', mine: false, page: 1 };
   root.innerHTML = `<div class="ph"><div><h2>${esc(app.label(route))}</h2><p>${W ? 'Entrada do veículo, pedido com serviços e peças, fotos, aprovação, execução, pagamento e entrega.' : 'Pedido com serviços e produtos, aprovação do cliente, execução, pagamento e entrega com histórico completo.'}</p></div>
-    <div class="actions">${S.can.manage ? `<button class="btn secondary" id="vO">${icon('mic')}Falar pedido</button><button class="btn primary" id="nO">${icon('plus')}${W ? 'Entrada de veículo' : 'Nova OS'}</button>` : ''}</div></div>
+    <div class="actions">${S.can.manage ? `<button class="btn secondary" id="vO">${icon('mic')}Falar pedido</button><button class="btn ${W ? 'secondary' : 'primary'}" id="nO">${icon('plus')}${W ? 'Entrada de veículo' : 'Nova OS'}</button>${W ? `<button class="btn primary" id="nB">${icon('file-text')}Novo orçamento</button>` : ''}` : ''}</div></div>
     <div class="grid g4" id="osK" style="margin-bottom:16px"></div>
     ${TABS.length > 1 ? `<div class="seg fin-tabs" style="margin-bottom:18px">${TABS.map(([k, ic, l]) => `<button data-tab="${k}">${icon(ic)}${l}</button>`).join('')}</div>` : ''}
     <div id="osB">${skeleton(6)}</div>`;
@@ -637,9 +638,9 @@ export default async function render({ root, query, app, route }) {
   kpis(S.summary);
   async function show() {
     $$('[data-tab]', root).forEach(b => b.classList.toggle('on', b.dataset.tab === st.tab));
-    $('#osK', root).hidden = ['hoje', 'entrada', 'servicos', 'caixa', 'vendas'].includes(st.tab);
+    $('#osK', root).hidden = ['hoje', 'orcamentos', 'entrada', 'servicos', 'caixa', 'vendas'].includes(st.tab);
     history.replaceState(null, '', `#/${route.path}?${st.tab === 'ordens' ? 'status=' + st.status : 'aba=' + st.tab}`);
-    try { if (st.tab === 'relatorio') await report(); else if (st.tab === 'hoje') await todayPanel(); else if (st.tab === 'entrada') await entry(); else if (st.tab === 'servicos') await services(); else if (st.tab === 'caixa') await cashPanel(); else if (st.tab === 'vendas') await salesPanel(); else await orders(); }
+    try { if (st.tab === 'orcamentos') { if (LV) { LV.destroy(); LV = null; } await budgetsPanel(box, app, id => openOrder(app, id, reload), S.can.manage); } else if (st.tab === 'relatorio') await report(); else if (st.tab === 'hoje') await todayPanel(); else if (st.tab === 'entrada') await entry(); else if (st.tab === 'servicos') await services(); else if (st.tab === 'caixa') await cashPanel(); else if (st.tab === 'vendas') await salesPanel(); else await orders(); }
     catch (e) { box.innerHTML = errorBox(e); const r = $('[data-retry]', box); if (r) r.onclick = show; }
   }
   let LV = null;
@@ -845,6 +846,8 @@ export default async function render({ root, query, app, route }) {
   async function reload() { try { kpis((await setup(true)).summary); } catch (_) {} if (st.tab === 'ordens') orders().catch(() => {}); if (st.tab === 'hoje') todayPanel().catch(() => {}); if (st.tab === 'caixa') cashPanel().catch(() => {}); }
   $$('[data-tab]', root).forEach(b => b.onclick = () => { st.tab = b.dataset.tab; show(); });
   const n = $('#nO', root); if (n) n.onclick = () => openNewOrder(app, reload);
+  // orçamento antes da OS: receber o carro, montar valores e gerar a OS depois da autorização
+  const nb = $('#nB', root); if (nb) nb.onclick = () => openNewBudget(app, () => { if (st.tab === 'orcamentos') show(); }, id => openOrder(app, id, reload));
   const vo = $('#vO', root); if (vo) vo.onclick = () => voiceOrder(app, reload);
   await show();
   if (query.get('novo') === '1' && S.can.manage) openNewOrder(app, reload);

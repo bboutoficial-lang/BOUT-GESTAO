@@ -1,5 +1,38 @@
 # Changelog
 
+## [0.86.0] · 05/12/2026 · Oficina: do orçamento à ordem de serviço
+### Adicionado
+- **Novo orçamento** na oficina (botão no topo das Ordens de serviço e nova aba **Orçamentos**). A abertura direta da OS ("Entrada de veículo") e o orçamento dentro de uma OS continuam iguais.
+- **Receber o carro** em 4 campos, nesta ordem:
+  - Nome do cliente, placa, quilometragem de entrada e carro.
+  - Os campos ficam guardados no aparelho até salvar: se a câmera ou a página fechar, eles voltam.
+  - A placa já cadastrada sugere o veículo e o cliente, com confirmação.
+  - Km menor que a última leitura fica sinalizado para conferência.
+  - Um nome igual não une clientes.
+- **Fotos do carro na chegada**, como última etapa:
+  - Várias fotos pela câmera do celular ou pela galeria, com prévia.
+  - A que falhar mostra "Enviar de novo". A que ficou pendente depois de reabrir mostra "Tirar de novo".
+  - As fotos ficam no orçamento e vão para a OS como fotos de entrada.
+- **Montar o orçamento**:
+  - Peças do estoque e serviços do catálogo, com quantidade, preço, prazo, validade e desconto.
+  - O total aparece na hora e dá para salvar como rascunho.
+  - O orçamento tem número próprio e aparece em Orçamentos enquanto aguarda resposta.
+- **Autorização**:
+  - Envio por WhatsApp (pede o telefone se faltar) ou por link. O link reaproveita a página de aceite da OS, em `/orc/...`.
+  - O cliente autoriza item por item.
+  - Também dá para registrar o aceite presencial ou por telefone, com quem autorizou.
+  - Mudar um item ou valor cria uma versão nova, e o link antigo deixa de valer.
+  - Cada decisão guarda a versão, os itens, o valor, quem autorizou, o canal e a data.
+- **Gerar OS** depois do aceite, ou "Registrar autorização e gerar OS" numa ação só:
+  - Só as linhas autorizadas vão para a OS, com o valor da versão aceita, mais cliente, veículo, placa, km de entrada e as fotos da chegada.
+  - O orçamento mostra "Abrir OS nº …" e a OS mostra de qual orçamento veio.
+  - Dois cliques, duas pessoas ou uma nova tentativa devolvem a mesma OS.
+  - Um item que ficou pendente e é autorizado depois entra como complemento na mesma OS.
+- Rascunho, envio e recusa não iniciam execução nem cobrança.
+### Técnico
+- Migration 079: `ops_budgets` (número próprio, versão, decisão e vínculo único com a OS), `ops_budget_items`, `ops_budget_photos` e `ops_budget_events`, e `ops_orders.budget_id`.
+- Rotas `/workshop/budgets` e página pública `/orc/:token`, que reaproveita a página e o `os-public.js`.
+- Mapa do que existe e do que falta: `docs/AUTOMOTIVO_MAPA.md`. Testes: `tests/budgets.test.js`, com o roteiro de conferência.
 ## [0.85.0] · 05/12/2026 · Voltar, excluir arquivados e autopeças sem buracos
 ### Adicionado
 - **Seta para voltar** no topo, ao lado do nome da página:
