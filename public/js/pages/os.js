@@ -4,7 +4,7 @@ import { listView, downloadCsv, printList } from '../listview.js';
 import { delBtn, bindDelete } from '../trash.js';
 import { budgetsPanel, openNewBudget } from './orcamento-oficina.js';
 import { queuePanel, yardPanel, taskControls, bindTaskControls, orderYard } from './patio.js';
-import { $, $$, esc, icon, empty, errorBox, skeleton, drawer, modal, toast, toastError, busy, opts, badge, fmtDateFull, fmtDateTime, localToday, confirmDialog } from '../ui.js';
+import { $, $$, esc, icon, empty, errorBox, skeleton, drawer, modal, toast, toastError, busy, opts, badge, fmtDateFull, fmtDateTime, localToday, confirmDialog, actionMenu } from '../ui.js';
 
 const brl = c => (c === null || c === undefined ? '—' : (c / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }));
 function parseMoney(v) {
@@ -266,7 +266,7 @@ function attachNote(app, onSaved, text, r, fresh) {
 }
 
 /* ---------- detalhe da OS ---------- */
-export async function openOrder(app, id, onChange) {
+export async function openOrder(app, id, onChange, then) {
   let S; try { S = await setup(true); } catch (e) { return toastError(e); }
   const d = drawer({ title: 'Ordem de serviço', body: skeleton(6) });
   let otab = 'pedido', ptab = 'service';
@@ -419,6 +419,8 @@ export async function openOrder(app, id, onChange) {
       if (a === 'archive') { await act(() => post(base + '/archive'), 'OS arquivada', b); d.close(); }
       if (a === 'print') printOrder(o);
     });
+    // aberta pelo ⋮ da lista: já dispara a ação escolhida (mesmas regras e janelas da OS)
+    if (then) { const tb = $(`[data-a="${then}"]`, body); then = null; if (tb) tb.click(); }
     // Aprovação registrada pela equipe: o cliente pode autorizar só parte do orçamento
     function approveModal(o) {
       const line = i => Math.round(i.qty_m * i.price_cents / 1000);
@@ -660,6 +662,28 @@ export default async function render({ root, query, app, route }) {
     return `${r.done} OS atualizada${r.done === 1 ? '' : 's'}${r.skipped.length ? ` · ${r.skipped.length} pulada${r.skipped.length > 1 ? 's' : ''} (${r.skipped[0].reason})` : ''}`;
   };
   const OPEN_ST = ['quote', 'awaiting', 'approved', 'rejected', 'in_progress', 'done'];
+  // ⋮ da OS: só o que a OS aceita agora, com as mesmas permissões da tela da OS
+  function osMenu(btn) {
+    const o = LV && LV.rows().find(r => r.id === btn.dataset.om); if (!o) return;
+    const M = S.can.manage, C = S.can.close, s = o.status, ask = ['quote', 'rejected', 'awaiting'].includes(s), fis = app.moduleActive && app.moduleActive('fiscal') && app.can('fiscal.emit');
+    actionMenu(btn, [['open', 'file-text', 'Abrir OS'],
+      M && ask && ['send', 'link', s === 'awaiting' ? 'Gerar novo link de aprovação' : 'Enviar para aprovação'],
+      M && ask && ['approve', 'check-square', 'Registrar aprovação'],
+      M && s === 'approved' && ['in_progress', 'wrench', 'Iniciar serviço'],
+      M && ['approved', 'in_progress'].includes(s) && ['done', 'badge-check', 'Concluir'],
+      C && s === 'done' && ['delivered', 'handshake', 'Entregar ao cliente'],
+      fis && ['done', 'delivered'].includes(s) && ['nfse', 'receipt', 'Emitir NFS-e'],
+      ['print', 'printer', 'Imprimir OS'],
+      '-',
+      M && ['rejected', 'canceled'].includes(s) && ['reopen', 'rotate-ccw', 'Reabrir como orçamento'],
+      C && OPEN_ST.includes(s) && ['cancel', 'x', 'Cancelar OS'],
+      C && ['delivered', 'canceled'].includes(s) && ['archive', 'archive', 'Arquivar'],
+    ], async a => {
+      if (a === 'nfse') { location.hash = `#/fiscal?emitir=os:${o.id}:nfse`; return; }
+      if (a === 'print') { try { printOrder(await get('/operations/orders/' + o.id)); } catch (x) { toastError(x); } return; }
+      openOrder(app, o.id, reload, a === 'open' ? null : a);
+    });
+  }
   async function orders() {
     if (LV) LV.destroy();
     box.innerHTML = '<div id="osl"></div>';
@@ -674,9 +698,9 @@ export default async function render({ root, query, app, route }) {
       amount: o => o.total_cents,
       load: async L => {
         const r = await get(`/operations/orders?status=${L.status}&q=${encodeURIComponent(L.q)}&mine=${L.mine ? 1 : 0}&page=${L.page}`);
-        const html = r.rows.length ? `<div class="table-wrap"><table class="t"><thead><tr><th>Nº</th><th>Serviço</th><th class="hm">Cliente</th><th class="hm">Responsável</th><th>Prazo</th><th>Situação</th><th class="r">Total</th></tr></thead><tbody>
+        const html = r.rows.length ? `<div class="table-wrap"><table class="t"><thead><tr><th>Nº</th><th>Serviço</th><th class="hm">Cliente</th><th class="hm">Responsável</th><th>Prazo</th><th>Situação</th><th class="r">Total</th><th></th></tr></thead><tbody>
           ${r.rows.map(o => `<tr class="click" data-id="${o.id}" tabindex="0"><td class="num">${o.number}</td><td><b style="font-weight:550">${esc(o.title)}</b>${o.equipment ? `<div class="hint">${esc(o.equipment)}</div>` : ''}</td><td class="hm">${esc(o.customer)}</td><td class="hm">${esc(o.assigned || '—')}</td>
-            <td class="${o.late ? 'dn' : ''}">${o.due_date ? fmtDateFull(o.due_date) : '—'}</td><td>${stBadge(o)}</td><td class="r num">${brl(o.total_cents)}</td></tr>`).join('')}</tbody></table></div>
+            <td class="${o.late ? 'dn' : ''}">${o.due_date ? fmtDateFull(o.due_date) : '—'}</td><td>${stBadge(o)}</td><td class="r num">${brl(o.total_cents)}</td><td class="r"><button class="icon-btn" data-om="${o.id}" aria-label="Ações da OS">${icon('more-horizontal')}</button></td></tr>`).join('')}</tbody></table></div>
           ${r.pages > 1 ? `<div class="pager"><span>Página ${r.page} de ${r.pages}</span><button class="btn secondary sm" data-pg="-1" ${r.page <= 1 ? 'disabled' : ''}>Anterior</button><button class="btn secondary sm" data-pg="1" ${r.page >= r.pages ? 'disabled' : ''}>Próxima</button></div>` : ''}`
           : empty('wrench', L.q || L.status !== 'open' ? 'Nenhuma OS encontrada' : 'Nenhuma ordem de serviço em aberto', 'Abra uma OS, monte o orçamento e envie o link para o cliente aprovar.', S.can.manage && !L.q ? `<button class="btn primary" id="nO2">${icon('plus')}Nova OS</button>` : '');
         const late = r.rows.filter(o => o.late).length;
@@ -701,9 +725,10 @@ export default async function render({ root, query, app, route }) {
     el.addEventListener('click', e => {
       const pg = e.target.closest('[data-pg]'); if (pg) { LV.S.page += Number(pg.dataset.pg); return LV.reload(); }
       if (e.target.closest('#nO2')) return openNewOrder(app, reload);
+      const om = e.target.closest('[data-om]'); if (om) { e.stopPropagation(); return osMenu(om); }
       const tr = e.target.closest('tr[data-id]'); if (tr) openOrder(app, tr.dataset.id, reload);
     });
-    el.addEventListener('keydown', e => { const tr = e.target.closest('tr[data-id]'); if (tr && e.key === 'Enter' && !e.target.closest('.lv-ck')) openOrder(app, tr.dataset.id, reload); });
+    el.addEventListener('keydown', e => { const tr = e.target.closest('tr[data-id]'); if (tr && e.key === 'Enter' && !e.target.closest('.lv-ck, [data-om]')) openOrder(app, tr.dataset.id, reload); });
     await LV.reload();
   }
   /* ----- Vendas por mecânico (cada um com o próprio login vê as suas) ----- */

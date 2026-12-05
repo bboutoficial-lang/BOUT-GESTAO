@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.94.0] · 05/12/2026 · Menu ⋮ nos pedidos da OS e de Vendas online
+### Adicionado
+- **Ordens de serviço**: menu ⋮ em cada OS da lista, só com o que a OS aceita naquele momento e com as mesmas permissões da tela da OS.
+  - Abrir, enviar para aprovação (ou gerar novo link), registrar aprovação, iniciar serviço, concluir, entregar ao cliente, emitir NFS-e (com o Fiscal), imprimir, reabrir como orçamento, cancelar e arquivar.
+  - As ações com janela (aprovação, entrega, cancelamento) abrem a OS já com a janela da ação.
+- **Vendas online**: menu ⋮ em cada pedido da lista.
+  - Abrir, marcar como pago, enviado (com transportadora e rastreio) ou entregue, dar baixa no estoque pendente, imprimir o pedido, copiar o código de rastreio, cancelar e registrar devolução.
+- Menu ⋮ de lista reaproveitável (`actionMenu` em `ui.js`), com Esc para fechar.
 ## [0.93.0] · 05/12/2026 · Logística reversa no PDV
 ### Adicionado
 - **Logística reversa** (PDV, aba nova): devolução de itens de um pedido de venda.

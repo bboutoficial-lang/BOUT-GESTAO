@@ -2,7 +2,8 @@
 // e canais (taxas e conexão oficial com o Mercado Livre). Importação de pedidos por planilha.
 import { get, post, put } from '../api.js';
 import { listView, downloadCsv, printList } from '../listview.js';
-import { $, $$, esc, icon, empty, errorBox, skeleton, drawer, modal, toast, toastError, busy, opts, badge, fmtDateFull, fmtDateTime, localToday, confirmDialog } from '../ui.js';
+import { $, $$, esc, icon, empty, errorBox, skeleton, drawer, modal, toast, toastError, busy, opts, badge, fmtDateFull, fmtDateTime, localToday, confirmDialog, actionMenu } from '../ui.js';
+import { printPage } from './fin-nf.js';
 
 const brl = c => (c === null || c === undefined ? '—' : (c / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }));
 function parseMoney(v) {
@@ -17,6 +18,9 @@ const pctVal = b => (b === null || b === undefined ? '' : (b / 100).toLocaleStri
 const pct = b => (b === null || b === undefined ? '—' : `${(b / 100).toLocaleString('pt-BR', { maximumFractionDigits: 1 })}%`);
 const TONE = { pending: 'neutral', paid: 'warning', shipped: 'neutral', delivered: 'success', canceled: 'muted', returned: 'destructive' };
 const tone = s => TONE[s];
+// ⋮ do pedido: próximos passos que o servidor aceita (mesma regra de commerce.js)
+const NEXT_UI = { pending: ['paid', 'canceled'], paid: ['shipped', 'canceled', 'returned'], shipped: ['delivered', 'returned'], delivered: ['returned'] };
+const STEP = { paid: ['check', 'Marcar como pago'], shipped: ['package', 'Marcar como enviado'], delivered: ['check-square', 'Marcar como entregue'] };
 const changed = () => window.dispatchEvent(new CustomEvent('bout:data'));
 const COSTS = [['commission_cents', 'Comissão do canal'], ['fees_cents', 'Tarifas'], ['shipping_cost_cents', 'Frete pago pelo vendedor'], ['tax_cents', 'Impostos'], ['packaging_cents', 'Embalagem'], ['ads_cents', 'Publicidade']];
 let S = null;
@@ -137,6 +141,13 @@ function changeStatus(o, to, done) {
     const btn = $('#sS', m.el); busy(btn, true);
     try { const r = await post(`/commerce/orders/${o.id}/status`, b); m.close(); toast('Pedido atualizado', { tone: 'success' }); (r.warnings || []).forEach(w => toast(w, { tone: 'error' })); done(); } catch (x) { toastError(x); } finally { busy(btn, false); }
   };
+}
+
+function printOnline(o) {
+  printPage(`Pedido nº ${o.number}`, `<h1>Pedido nº ${o.number} · ${esc(o.channel_name)}</h1><p>${fmtDateFull(o.order_date)}${o.external_id ? ' · nº no canal ' + esc(o.external_id) : ''} · ${esc(o.status_label)}</p>
+    ${o.customer_name ? `<p><b>Cliente:</b> ${esc(o.customer_name)}</p>` : ''}${o.carrier || o.tracking_code ? `<p><b>Envio:</b> ${esc([o.carrier, o.tracking_code].filter(Boolean).join(' · '))}</p>` : ''}
+    <table><thead><tr><th>Item</th><th>SKU</th><th class="r">Qtd.</th><th class="r">Unitário</th><th class="r">Total</th></tr></thead><tbody>${o.items.map(i => `<tr><td>${esc(i.title)}</td><td>${esc(i.sku || '')}</td><td class="r">${i.qty}</td><td class="r">${brl(i.unit_price_cents)}</td><td class="r">${brl(i.qty * i.unit_price_cents)}</td></tr>`).join('')}</tbody></table>
+    <p class="r">Produtos ${brl(o.items_cents)}${o.shipping_charged_cents ? ` · Frete ${brl(o.shipping_charged_cents)}` : ''}${o.discount_cents ? ` · Desconto − ${brl(o.discount_cents)}` : ''}</p>${o.notes ? `<p><b>Observações:</b> ${esc(o.notes)}</p>` : ''}`);
 }
 
 /* ---------- canal ---------- */
@@ -390,6 +401,27 @@ export default async function render({ root, query, app, route }) {
   const noChannel = () => empty('shopping-bag', 'Cadastre seu primeiro canal de venda', 'Mercado Livre, Shopee, Amazon, TikTok Shop ou loja própria, com comissão, tarifas e impostos para calcular o lucro de cada pedido.', S.can.settings ? `<button class="btn primary" id="goCh">${icon('plus')}Cadastrar canal</button>` : '');
 
   let LV = null;
+  // ⋮ do pedido on-line: só as ações que o pedido aceita agora
+  function orderMenu(btn) {
+    const o = LV && LV.rows().find(r => r.id === btn.dataset.vm); if (!o) return;
+    const M = S.can.manage, nx = NEXT_UI[o.status] || [], again = () => { changed(); LV.reload(); };
+    actionMenu(btn, [['open', 'file-text', 'Abrir pedido'],
+      ...(M ? nx.filter(k => STEP[k]).map(k => [k, ...STEP[k]]) : []),
+      M && o.stock_pending && ['stock', 'package', 'Dar baixa no estoque'],
+      ['print', 'printer', 'Imprimir pedido'],
+      o.tracking_code && ['track', 'copy', 'Copiar código de rastreio'],
+      '-',
+      ...(M ? nx.filter(k => !STEP[k]).map(k => (k === 'canceled' ? [k, 'x', 'Cancelar pedido'] : [k, 'rotate-ccw', 'Registrar devolução'])) : []),
+    ], async a => {
+      if (a === 'open') return openOrder(o.id, show);
+      if (a === 'track') { try { await navigator.clipboard.writeText(o.tracking_code); toast('Código de rastreio copiado'); } catch (_) { toast('Rastreio: ' + o.tracking_code); } return; }
+      if (a === 'stock') { try { await post(`/commerce/orders/${o.id}/stock`, {}); toast('Baixa feita no estoque', { tone: 'success' }); again(); } catch (x) { toastError(x); } return; }
+      let full; try { full = await get('/commerce/orders/' + o.id); } catch (x) { return toastError(x); }
+      if (a === 'print') return printOnline(full);
+      if (!full.next.some(n => n.key === a)) return toast('O pedido mudou de situação: atualize a lista', { tone: 'error' });
+      changeStatus(full, a, again);
+    });
+  }
   async function pedidos() {
     if (!S.channels.length) { box.innerHTML = noChannel(); return; }
     if (LV) LV.destroy();
@@ -411,11 +443,11 @@ export default async function render({ root, query, app, route }) {
       amount: o => o.revenue_cents,
       load: async L => {
         const r = await get(`/commerce/orders?status=${L.status}&channel=${L.channel || ''}&q=${encodeURIComponent(L.q)}&page=${L.page}`);
-        const html = r.rows.length ? `<div class="table-wrap"><table class="t"><thead><tr><th>Pedido</th><th>Itens</th><th>Situação</th><th class="r">Venda</th><th class="r">Lucro</th></tr></thead><tbody>
+        const html = r.rows.length ? `<div class="table-wrap"><table class="t"><thead><tr><th>Pedido</th><th>Itens</th><th>Situação</th><th class="r">Venda</th><th class="r">Lucro</th><th></th></tr></thead><tbody>
           ${r.rows.map(o => `<tr class="click" data-id="${o.id}" tabindex="0"><td><b style="font-weight:550">nº ${o.number}</b><div class="hint">${fmtDateFull(o.order_date)} · ${esc(o.channel_name)}${o.external_id ? ' · ' + esc(o.external_id) : ''}</div></td>
             <td>${esc(o.items_text || '')}<div class="hint">${esc(o.customer_name || '')}${o.tracking_code ? ' · rastreio ' + esc(o.tracking_code) : ''}</div></td>
             <td>${badge(o.status_label, tone(o.status))}${o.stock_pending ? `<div class="hint dn">${icon('alert-triangle')} sem baixa no estoque</div>` : ''}</td>
-            <td class="r num">${brl(o.revenue_cents)}</td><td class="r num ${['canceled', 'returned'].includes(o.status) ? '' : o.profit_cents < 0 ? 'dn' : 'up'}">${['canceled', 'returned'].includes(o.status) ? '—' : `${brl(o.profit_cents)}<div class="hint">${pct(o.margin_bp)}</div>`}</td></tr>`).join('')}</tbody></table></div>
+            <td class="r num">${brl(o.revenue_cents)}</td><td class="r num ${['canceled', 'returned'].includes(o.status) ? '' : o.profit_cents < 0 ? 'dn' : 'up'}">${['canceled', 'returned'].includes(o.status) ? '—' : `${brl(o.profit_cents)}<div class="hint">${pct(o.margin_bp)}</div>`}</td><td class="r"><button class="icon-btn" data-vm="${o.id}" aria-label="Ações do pedido">${icon('more-horizontal')}</button></td></tr>`).join('')}</tbody></table></div>
           ${r.pages > 1 ? `<div class="pager"><span>Página ${r.page} de ${r.pages}</span><button class="btn secondary sm" data-pg="-1" ${r.page <= 1 ? 'disabled' : ''}>Anterior</button><button class="btn secondary sm" data-pg="1" ${r.page >= r.pages ? 'disabled' : ''}>Próxima</button></div>` : ''}`
           : empty('shopping-bag', L.q || L.status !== 'open' ? 'Nenhum pedido encontrado' : 'Nenhum pedido em aberto', 'Lance os pedidos à mão, importe a planilha do canal ou conecte o canal na aba Canais.');
         const live = r.rows.filter(o => !['canceled', 'returned'].includes(o.status));
@@ -526,6 +558,7 @@ export default async function render({ root, query, app, route }) {
     if (t.dataset.st !== undefined) { st.status = t.dataset.st; st.page = 1; return show(); }
     if (t.dataset.pg) { if (LV && st.tab === 'pedidos') { LV.S.page += Number(t.dataset.pg); return LV.reload(); } st.page += Number(t.dataset.pg); return show(); }
     if (t.dataset.rg) { st.range = t.dataset.rg; return show(); }
+    if (t.dataset.vm) return orderMenu(t);
     if (t.dataset.id) return openOrder(t.dataset.id, show);
     if (t.dataset.lid) { try { const l = (await get('/commerce/listings')).rows.find(x => x.id === t.dataset.lid) || (await get('/commerce/listings?archived=1')).rows.find(x => x.id === t.dataset.lid); if (l && S.can.manage) openListing(l, show); } catch (x) { toastError(x); } return; }
     if (t.dataset.ed) return openChannel(S.channels.find(c => c.id === t.dataset.ed), refresh);

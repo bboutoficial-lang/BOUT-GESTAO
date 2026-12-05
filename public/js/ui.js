@@ -196,3 +196,20 @@ export const setPrintBrand = b => { PB = b || {}; };
 export const printLogo = () => (PB.hide_bout && PB.report_logo && PB.logo && /^data:image\/(png|jpeg|webp|svg\+xml);base64,/.test(PB.logo) ? `<img src="${esc(PB.logo)}" alt="" style="max-height:44px;max-width:180px;display:block;margin-bottom:12px">` : '');
 export const printFooter = () => { const d = new Date().toLocaleString('pt-BR'); return PB.hide_bout ? `${PB.report_footer ? esc(PB.report_footer) + ' · ' : ''}Gerado em ${d}` : `Gerado no BOUT Business em ${d}`; };
 export const badge = (text, tone = 'neutral') => `<span class="badge ${tone}">${esc(text)}</span>`;
+
+// Menu ⋮ de uma linha de lista. items: [chave, ícone, texto] | '-' (separador) | falso (some). onPick(chave)
+export function actionMenu(btn, items, onPick) {
+  document.querySelectorAll('.fin-rm').forEach(x => x.remove());
+  const L = []; for (const x of items) { if (!x) continue; if (x === '-') { if (L.length && L[L.length - 1] !== '-') L.push('-'); } else L.push(x); }
+  if (L[L.length - 1] === '-') L.pop();
+  const m = document.createElement('div'); m.className = 'fin-rm'; m.setAttribute('role', 'menu');
+  m.innerHTML = L.map(x => (x === '-' ? '<div style="border-top:1px solid var(--border);margin:4px 0"></div>' : `<button role="menuitem" data-a="${esc(x[0])}">${icon(x[1])}${esc(x[2])}</button>`)).join('');
+  document.body.appendChild(m); const r = btn.getBoundingClientRect();
+  m.style.top = `${Math.max(8, Math.min(window.innerHeight - m.offsetHeight - 8, r.bottom + 4))}px`; m.style.left = `${Math.max(8, r.right - m.offsetWidth)}px`;
+  const done = () => { m.remove(); document.removeEventListener('click', close, true); };
+  const close = ev => { if (!m.contains(ev.target)) done(); };
+  setTimeout(() => document.addEventListener('click', close, true), 0);
+  m.addEventListener('keydown', ev => { if (ev.key === 'Escape') { done(); btn.focus(); } });
+  m.addEventListener('click', ev => { const b = ev.target.closest('[data-a]'); if (!b) return; done(); onPick(b.dataset.a); });
+  const f = m.querySelector('button'); if (f) f.focus();
+}
