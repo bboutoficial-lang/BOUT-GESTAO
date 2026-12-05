@@ -391,7 +391,7 @@ const MODULE_SECTIONS = {
     ['comissoes', 'Comissões', 'users'], ['fluxo', 'Fluxo de caixa', 'activity'], ['dre', 'DRE', 'bar-chart'], ['contas', 'Contas e categorias', 'wallet']],
   schedule: [['agenda', 'Agenda', 'calendar'], ['espera', 'Lista de espera', 'clock']],
   stock: [['hoje', 'Hoje', 'calendar', 'autopecas'], ['balcao', 'Balcão', 'handshake', 'autopecas'], ['aplicacoes', 'Aplicações', 'search', 'autopecas'], ['grade', 'Grade de produtos', 'layers', 'vestuario'],
-    ['produtos', 'Produtos', 'package'], ['movimentos', 'Movimentações', 'history'], ['compras', 'Compras', 'shopping-bag'], ['inventario', 'Inventário', 'check-square'], ['relatorios', 'Relatórios', 'bar-chart'], ['cadastros', 'Fornecedores e categorias', 'layers']],
+    ['produtos', 'Produtos', 'package'], ['movimentos', 'Movimentações', 'history'], ['compras', 'Compras', 'shopping-bag'], ['nfe', 'NF de entrada', 'receipt'], ['inventario', 'Inventário', 'check-square'], ['relatorios', 'Relatórios', 'bar-chart'], ['cadastros', 'Fornecedores e categorias', 'layers']],
   crm: [['funil', 'Funil', 'kanban'], ['lista', 'Lista', 'file-text'], ['followups', 'Follow-ups', 'clock'], ['relatorios', 'Relatórios', 'bar-chart']],
   inbox: [['conversas', 'Conversas', 'inbox'], ['ia', 'Funcionário IA', 'sparkles'], ['indicadores', 'Indicadores', 'bar-chart']],
   barber: [['fila', 'Fila de hoje', 'scissors'], ['comandas', 'Comandas', 'file-text'], ['clube', 'Clube', 'star'], ['retorno', 'Clientes sumidos', 'history'], ['comissoes', 'Comissões', 'dollar-sign'], ['indicadores', 'Indicadores', 'bar-chart'], ['barbeiros', 'Barbeiros', 'id-card']],

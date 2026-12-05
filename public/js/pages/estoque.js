@@ -2,6 +2,7 @@
 import { get, post, put } from '../api.js';
 import { listView, downloadCsv, printList } from '../listview.js';
 import { delBtn, delBtnText, bindDelete, bulkDelete } from '../trash.js';
+import { nfeEntryPanel } from './nfe-entrada.js';
 import { $, $$, esc, icon, empty, errorBox, skeleton, drawer, modal, toast, toastError, busy, opts, badge, fmtDateFull, fmtDateTime, localToday, confirmDialog } from '../ui.js';
 
 const brl = c => (c === null || c === undefined ? '—' : (c / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }));
@@ -162,7 +163,7 @@ export default async function render({ root, query, app, route }) {
   const VX = VT && { state: {}, go: () => {}, refresh: () => show(), openSale: () => {} };
   // Monte seu app: só as partes que a empresa deixou ligadas
   const TABS = app.area.visible('stock', [...(AP ? [['hoje', 'Hoje', 'calendar'], ['balcao', 'Balcão', 'handshake'], ['aplicacoes', 'Aplicações', 'search']] : []), ...(VT ? [['grade', 'Grade de produtos', 'layers']] : []),
-    ...(full ? [['produtos', AP ? 'Estoque' : 'Produtos', 'package'], ['movimentos', 'Movimentações', 'history'], ['compras', 'Compras', 'shopping-bag'], ['inventario', 'Inventário', 'check-square'], ['relatorios', 'Relatórios', 'bar-chart'], ['cadastros', 'Fornecedores e categorias', 'layers']] : [])]);
+    ...(full ? [['produtos', AP ? 'Estoque' : 'Produtos', 'package'], ['movimentos', 'Movimentações', 'history'], ['compras', 'Compras', 'shopping-bag'], ['nfe', 'NF de entrada', 'receipt'], ['inventario', 'Inventário', 'check-square'], ['relatorios', 'Relatórios', 'bar-chart'], ['cadastros', 'Fornecedores e categorias', 'layers']] : [])]);
   const st = { tab: TABS.some(t => t[0] === query.get('aba')) ? query.get('aba') : (TABS.find(t => t[0] === (AP ? 'hoje' : VT ? 'grade' : 'produtos')) || TABS[0] || ['produtos'])[0], q: '', unit: '', low: false, page: 1, pst: 'ordered', kind: '', range: '90' };
   const APX = AP && { state: {}, find: {}, go: (tab, params) => { if (params) APX.find = params; st.tab = tab; show(); }, refresh: () => show(), remember: q => { APX.find = q; } };
   root.innerHTML = `<div class="ph"><div><h2>${esc(app.label(route))}</h2><p>${AP ? 'Balcão com código equivalente, aplicação confirmada e saldo; reservas, reposição e conciliação com os canais.' : 'Produtos, saldos, compras e inventário com histórico que não pode ser alterado.'}</p></div>
@@ -175,6 +176,7 @@ export default async function render({ root, query, app, route }) {
     window.dispatchEvent(new CustomEvent('bout:subnav'));
     if (LV) { LV.destroy(); LV = null; }
     try { if (VT && st.tab === 'grade') await VT.grade(box, VX); else if (AP && st.tab === 'hoje') await AP.hoje(box, APX); else if (AP && st.tab === 'balcao') await AP.balcao(box, APX); else if (AP && st.tab === 'aplicacoes') await AP.aplicacoes(box, APX, APX.find);
+      else if (st.tab === 'nfe') LV = nfeEntryPanel(box, S, () => changed());
       else await ({ produtos, movimentos, compras, inventario, relatorios, cadastros })[st.tab](); }
     catch (e) { box.innerHTML = errorBox(e); const r = $('[data-retry]', box); if (r) r.onclick = show; }
   }

@@ -553,3 +553,9 @@ Usa as mesmas tabelas: `cm_channels` (`ext_user_id` = selling_partner_id), `cm_o
 - `ops_promises`: histórico da promessa de entrega (`old_value`, `new_value`, `reason`, quem e quando).
 - `ops_items`: `work_state` (todo, doing, paused, done), `work_started_at`, `run_since` (desde quando está ativa), `active_ms` (tempo produtivo acumulado) e `pause_reason`.
 - `ops_item_logs`: cada início, pausa (com motivo), retomada, conclusão e desfazer de uma tarefa, com o horário (`at`, que pode vir do aparelho dentro de 24 h) e o tempo acumulado. Nunca é alterado.
+
+## Estoque: NF de entrada (v0.90.0, migration 081)
+- `stk_nfe_entries`: NF-e de compra importada pelo XML. Guarda `chave` (única por empresa: a mesma NF não entra duas vezes), número, série, emissão, fornecedor (`supplier_id`, nome, CNPJ/CPF), total, unidade de entrada e o XML. A situação vai de `pending` para `received` (com `received_at`/`received_by`) ou `canceled` (com `cancel_reason`). `payables_created` conta as duplicatas lançadas em contas a pagar.
+- `stk_nfe_items`: itens da NF com código do fornecedor, EAN, NCM, CFOP, unidade, quantidade (`qty_m`), custo unitário e total já com desconto. `action` diz o que fazer (`link` a um produto, `create` cadastra na entrada, `ignore` não entra) e `match_by` como o produto foi achado (supplier_code, barcode, sku ou manual).
+- `stk_supplier_codes`: código do produto em cada fornecedor (CNPJ) → produto da loja, aprendido a cada entrada; a próxima NF já vem ligada.
+- A entrada gera movimentos `purchase` com `ref_type = 'nfe_entry'` (atualiza o custo médio).

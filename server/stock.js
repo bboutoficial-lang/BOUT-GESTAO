@@ -57,7 +57,7 @@ function reserve(ctx, product_id, unit_id, delta_m) {
 const incomingSql = `COALESCE((SELECT sum(i.qty_m) FROM stk_purchase_items i JOIN stk_purchases pu ON pu.id=i.purchase_id WHERE i.product_id=p.id AND pu.status='ordered'),0)`;
 function productRows(cid, { unit = null, q = '', category = null, supplier = null, archived = false, low = false, limit = 50, offset = 0 } = {}) {
   let where = `p.company_id=? AND p.archived_at IS ${archived ? 'NOT ' : ''}NULL`; const args = [cid];
-  if (q) { where += ' AND (p.name LIKE ? OR p.sku LIKE ? OR p.barcode = ?)'; args.push(`%${q}%`, `%${q}%`, q); }
+  if (q) { where += ' AND (bout_fold(p.name) LIKE ? OR p.sku LIKE ? OR p.barcode = ?)'; args.push(`%${D.fold(q)}%`, `%${q}%`, q); }
   if (category) { where += ' AND p.category_id=?'; args.push(category); }
   if (supplier) { where += ' AND p.supplier_id=?'; args.push(supplier); }
   const balJoin = unit ? 'AND b.unit_id=?' : '';

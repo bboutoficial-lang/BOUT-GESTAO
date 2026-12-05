@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.90.0] · 05/12/2026 · NF de entrada no Estoque
+### Adicionado
+- **NF de entrada** (Estoque, aba nova): importe o XML da NF-e do fornecedor (um ou vários).
+  - Cada item vem com quantidade e custo da nota, já com desconto.
+  - O produto é sugerido sozinho: pelo código que aquele fornecedor usou antes, pelo código de barras ou pelo SKU.
+  - Para cada item: ligar a um produto (com busca), cadastrar produto novo ou ignorar (brinde, uso interno).
+  - "Dar entrada no estoque" soma o saldo com o custo da nota e atualiza o custo médio.
+  - Produtos novos são cadastrados com nome, código, código de barras, unidade e NCM da nota (o preço de venda você define depois).
+  - O código do fornecedor fica aprendido: a próxima NF já vem ligada.
+  - Opcional: as duplicatas da nota viram contas a pagar na mesma hora (com categoria).
+  - A mesma NF não entra duas vezes e repetir a entrada não soma de novo; a NF pode ser cancelada com motivo antes da entrada.
+  - Fornecedor novo é cadastrado pelo CNPJ da nota.
+### Corrigido
+- A busca de produtos do Estoque agora ignora acento ("oleo" acha "Óleo").
 ## [0.89.0] · 05/12/2026 · Listas compactas e Comissões no Financeiro
 ### Alterado
 - **Listas no padrão mais compactas e alinhadas**:
