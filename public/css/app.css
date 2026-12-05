@@ -961,3 +961,30 @@ details.mb-more summary svg{width:16px;height:16px;color:var(--muted-foreground)
 .fin-sup{display:flex;gap:6px;align-items:center}.fin-sup .input{flex:1}
 @media (max-width:600px){.fin-r2,.fin-r3{grid-template-columns:minmax(0,1fr)}}
 .fin-bl .c-who{min-width:210px}.fin-bl .c-hist{min-width:200px}.fin-bl td{vertical-align:middle}
+/* listas no padrão (Bling): compactas, alinhadas, sem espaço sobrando e cabendo no quadro (pedido de 05/12/2026) */
+.page:has(.lv){max-width:none}
+.lv{gap:10px}
+.lv-filt{flex-basis:200px}.lv-side{flex-basis:228px}
+.lv-filt,.lv-side{overflow-x:hidden;font-size:12.5px}
+.lv-ph{padding:6px 6px 6px 12px}.lv-ph b{font-size:12.5px;gap:6px}.lv-ph .btn{height:26px;padding:0 6px}
+.lv-fb section,.lv-sb section{padding:8px 12px}
+.lv-fb h4,.lv-sb h4{font-size:10.5px;margin:0 0 5px;letter-spacing:.05em}
+.lv-fb .select,.lv-fb .input,.lv-top .input,.lv-top .select{height:32px;font-size:12.5px;padding-left:10px;border-radius:8px}
+.lv-fb .select,.lv-top .select{background-position:calc(100% - 15px) 13px,calc(100% - 10px) 13px;padding-right:26px}
+.lv-opts{gap:3px}.lv-opts .check{font-size:12.5px}
+.lv-top{gap:6px;margin-bottom:8px}.lv-top .btn{height:32px;font-size:12.5px;padding:0 10px}
+.lv-per{gap:4px}.lv-per .hint{font-size:12px}
+.lv-sb .hint{font-size:11.5px;margin:0 0 4px}
+.lv-acts{gap:2px}
+.lv-acts .btn{height:auto;min-height:28px;padding:4px 8px;font-size:12.5px;font-weight:500;white-space:normal;line-height:1.25;gap:7px;border-radius:7px}
+.lv-acts .btn .i{width:14px;height:14px;flex:none}
+.lv-info{gap:5px}.lv-info div{font-size:12px}
+.lv-chips{margin-bottom:6px}.lv-chip{height:24px;font-size:11.5px}
+.lv-main table.t{font-size:12.5px}
+.lv-main .t th{font-size:11px;padding:7px 10px;letter-spacing:.01em}
+.lv-main .t td{padding:6px 10px;line-height:1.35}
+.lv-main .t .hint{font-size:11px}
+.lv-main .t .badge{font-size:11px;padding:1px 7px}
+.lv-main .t .btn.sm,.lv-main .t .icon-btn{height:26px}
+.fin-bl .c-who{min-width:180px}.fin-bl .c-hist{min-width:170px}
+.fin-lhead{margin-bottom:8px}.fin-lhead h3{font-size:18px}

@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.89.0] · 05/12/2026 · Listas compactas e Comissões no Financeiro
+### Alterado
+- **Listas no padrão mais compactas e alinhadas**:
+  - A lista usa a largura toda da tela.
+  - Letras menores e linhas mais baixas: cada conta cabe em uma linha.
+  - Filtro e barra lateral mais estreitos.
+  - O texto das ações e ferramentas quebra linha em vez de sair do quadro, e não aparece mais a barra de rolagem lateral.
+  - Vale para todas as listas no padrão (Financeiro, OS, PDV, Clientes, Estoque, Notas fiscais…).
+### Adicionado
+- **Comissões no Financeiro** (aba nova, só para a conta proprietária): apuração do mês por profissional, regras e fechamentos/pagamentos. São as mesmas da Equipe; cada profissional continua vendo só os próprios ganhos em Meu trabalho.
+### Técnico
+- A leitura da NF-e foi separada em funções reutilizáveis (`parseItems`, `importPayables`), para a NF de entrada do Estoque.
+- A migration 081 cria as tabelas da NF de entrada (`stk_nfe_entries`, `stk_nfe_items` e `stk_supplier_codes`); a tela vem na próxima versão.
 ## [0.88.0] · 05/12/2026 · Contas a pagar e a receber no padrão Bling; lançar pela NF e pelo boleto
 ### Adicionado
 - **Lista no padrão Bling**:

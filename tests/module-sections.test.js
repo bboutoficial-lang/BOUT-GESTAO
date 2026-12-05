@@ -20,8 +20,8 @@ const fin = async c => (await c.get('/modules')).data.find(m => m.key === 'finan
 
 test('Financeiro só com Contas a pagar', async () => {
   let f = await fin(own);
-  assert.equal(f.sections.length, 7); assert.ok(f.sections.every(s => s.enabled));
-  for (const k of ['resumo', 'caixas', 'receber', 'fluxo', 'dre', 'contas']) {
+  assert.equal(f.sections.length, 8); assert.ok(f.sections.every(s => s.enabled));
+  for (const k of ['resumo', 'caixas', 'receber', 'comissoes', 'fluxo', 'dre', 'contas']) {
     const r = await own.put(`/modules/finance/sections/${k}`, { enabled: false });
     assert.equal(r.status, 200, k + ' ' + JSON.stringify(r.data));
   }
@@ -30,8 +30,8 @@ test('Financeiro só com Contas a pagar', async () => {
   f = await fin(own);
   assert.deepEqual(f.sections.filter(s => s.enabled).map(s => s.key), ['pagar']);
   const b = (await own.get('/bootstrap')).data;
-  assert.deepEqual(b.hiddenSections.finance.sort(), ['caixas', 'contas', 'dre', 'fluxo', 'receber', 'resumo']);
-  assert.deepEqual(b.sections.finance.map(s => s[0]), ['resumo', 'caixas', 'pagar', 'receber', 'fluxo', 'dre', 'contas'], 'partes vão para o modo foco');
+  assert.deepEqual(b.hiddenSections.finance.sort(), ['caixas', 'comissoes', 'contas', 'dre', 'fluxo', 'receber', 'resumo']);
+  assert.deepEqual(b.sections.finance.map(s => s[0]), ['resumo', 'caixas', 'pagar', 'receber', 'comissoes', 'fluxo', 'dre', 'contas'], 'partes vão para o modo foco');
   assert.equal((await own.put('/modules/finance/sections/dre', { enabled: true })).status, 200);
   assert.ok(!(await own.get('/bootstrap')).data.hiddenSections.finance.includes('dre'));
   const audit = (await own.get('/audit')).data.rows.filter(r => r.entity === 'module_section');

@@ -388,7 +388,7 @@ const PROFILE_Q = {
 // Pelo menos uma parte fica ligada. Esconder uma parte não apaga dados. "Configurar" não é parte: fica sempre.
 const MODULE_SECTIONS = {
   finance: [['resumo', 'Resumo', 'pie-chart'], ['caixas', 'Caixas e bancos', 'wallet'], ['pagar', 'Contas a pagar', 'arrow-up-right'], ['receber', 'Contas a receber', 'arrow-down-right'],
-    ['fluxo', 'Fluxo de caixa', 'activity'], ['dre', 'DRE', 'bar-chart'], ['contas', 'Contas e categorias', 'wallet']],
+    ['comissoes', 'Comissões', 'users'], ['fluxo', 'Fluxo de caixa', 'activity'], ['dre', 'DRE', 'bar-chart'], ['contas', 'Contas e categorias', 'wallet']],
   schedule: [['agenda', 'Agenda', 'calendar'], ['espera', 'Lista de espera', 'clock']],
   stock: [['hoje', 'Hoje', 'calendar', 'autopecas'], ['balcao', 'Balcão', 'handshake', 'autopecas'], ['aplicacoes', 'Aplicações', 'search', 'autopecas'], ['grade', 'Grade de produtos', 'layers', 'vestuario'],
     ['produtos', 'Produtos', 'package'], ['movimentos', 'Movimentações', 'history'], ['compras', 'Compras', 'shopping-bag'], ['inventario', 'Inventário', 'check-square'], ['relatorios', 'Relatórios', 'bar-chart'], ['cadastros', 'Fornecedores e categorias', 'layers']],

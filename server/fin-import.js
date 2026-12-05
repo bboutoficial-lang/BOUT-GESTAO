@@ -42,6 +42,16 @@ function parseNfe(xml) {
       zip: digits(val(ender, 'CEP')).slice(0, 8) || null, phone: digits(val(ender, 'fone')).slice(0, 20) || null, street: val(ender, 'xLgr'), number: val(ender, 'nro'), district: val(ender, 'xBairro') },
     dest_document: digits(val(dest, 'CNPJ') || val(dest, 'CPF')), duplicates: dups, boleto: tPag.includes('15') || !!dups.length };
 }
+function parseItems(xml) {
+  const inf = block(String(xml || ''), 'infNFe'); if (!inf) fail(400, 'Este arquivo não é o XML de uma NF-e');
+  return blocks(inf, 'det').map((d, i) => { const p = block(d, 'prod') || '';
+    const q = Number(String(val(p, 'qCom') || '0').replace(',', '.')), vProd = Number(String(val(p, 'vProd') || '0').replace(',', '.')), vDesc = Number(String(val(p, 'vDesc') || '0').replace(',', '.'));
+    if (!(q > 0)) fail(400, `Item ${i + 1} da NF sem quantidade`);
+    const qty_m = Math.round(q * 1000), total = Math.max(0, Math.round((vProd - vDesc) * 100)), ean = digits(val(p, 'cEAN'));
+    return { position: i + 1, supplier_code: (val(p, 'cProd') || '').slice(0, 60) || null, ean: /^\d{8,14}$/.test(ean) ? ean : null, description: (val(p, 'xProd') || `Item ${i + 1}`).slice(0, 160),
+      ncm: digits(val(p, 'NCM')).slice(0, 8) || null, cfop: digits(val(p, 'CFOP')).slice(0, 4) || null, unit: (val(p, 'uCom') || 'UN').toUpperCase().slice(0, 6), qty_m, total_cents: total, unit_cost_cents: Math.round(total * 1000 / qty_m) };
+  });
+}
 function companyDocs(cid) {
   const out = new Set(); const bp = D.get('SELECT cpf_cnpj FROM billing_profiles WHERE company_id=?', cid); if (bp && bp.cpf_cnpj) out.add(digits(bp.cpf_cnpj));
   const fs = D.get('SELECT emitter_json FROM fiscal_settings WHERE company_id=?', cid); if (fs) { try { const e = JSON.parse(fs.emitter_json); if (e.cnpj) out.add(digits(e.cnpj)); } catch (_) {} }
@@ -86,8 +96,13 @@ function parseBoleto(raw) {
 
 function register(on) {
   on('POST', '/finance/nfe/preview', async (ctx, req) => { need(ctx, 'finance.manage'); const b = await readJson(req, 2.5e6); return preview(ctx, b.xml); });
-  on('POST', '/finance/nfe/import', async (ctx, req) => {
-    need(ctx, 'finance.manage'); const b = await readJson(req, 2.5e6), cid = ctx.company.id, p = preview(ctx, b.xml), t = D.now();
+  on('POST', '/finance/nfe/import', async (ctx, req) => { need(ctx, 'finance.manage'); const b = await readJson(req, 2.5e6); return importPayables(ctx, req, b.xml, b); });
+  on('POST', '/finance/boleto/parse', async (ctx, req) => { need(ctx, 'finance.manage'); const b = await readJson(req); return parseBoleto(b.code); });
+}
+
+// Duplicatas da NF → contas a pagar (rota do Financeiro e NF de entrada do Estoque)
+function importPayables(ctx, req, xml, b = {}) {
+    const cid = ctx.company.id, p = preview(ctx, xml), t = D.now();
     const cat = b.category_id ? (D.get("SELECT id FROM fin_categories WHERE id=? AND company_id=? AND kind='expense'", b.category_id, cid) || fail(400, 'Categoria inválida')).id : null;
     const method = b.payment_method ? V.oneOf(b.payment_method, METHODS, 'Forma de pagamento') : (p.boleto ? 'boleto' : null);
     const parts = p.parts.map(x => ({ ...x }));
@@ -115,8 +130,6 @@ function register(on) {
     });
     audit.log({ companyId: cid, userId: ctx.user.id, action: 'import_nfe', entity: 'fin_entry', entityId: ids[0] || null, changes: { nf: [null, p.number], fornecedor: [null, p.supplier.name], parcelas: [null, created], valor: [null, p.sum_cents] }, ip: ipOf(req) });
     return { created, skipped, ids, supplier_id: supplier };
-  });
-  on('POST', '/finance/boleto/parse', async (ctx, req) => { need(ctx, 'finance.manage'); const b = await readJson(req); return parseBoleto(b.code); });
 }
 
-module.exports = { register, parseNfe, parseBoleto };
+module.exports = { register, parseNfe, parseItems, parseBoleto, importPayables };

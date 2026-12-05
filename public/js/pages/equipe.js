@@ -307,3 +307,5 @@ async function settings(box) {
   }
   await load();
 }
+// Comissões também aparecem no Financeiro (aba Comissões, só para a proprietária)
+export { finance as teamFinance, rules as teamRules, closings as teamClosings };

@@ -3,6 +3,7 @@ import { get, post, put } from '../api.js';
 import { listView, downloadCsv, printList } from '../listview.js';
 import { delBtn, bindDelete } from '../trash.js';
 import { openNfImport, readBoleto, printGrouped, printReceipts } from './fin-nf.js';
+import { teamFinance, teamRules, teamClosings } from './equipe.js';
 import { $, $$, esc, icon, empty, errorBox, skeleton, drawer, modal, toast, toastError, busy, opts, badge, fmtDate, fmtDateFull, localToday, confirmDialog } from '../ui.js';
 
 /* ---------- dinheiro (sempre centavos inteiros) ---------- */
@@ -241,14 +242,14 @@ function openPay(app, e, S, after) {
 }
 
 /* ---------- abas ---------- */
-const TABS = [['resumo', 'Resumo', 'pie-chart'], ['caixas', 'Caixas e bancos', 'wallet'], ['pagar', 'Contas a pagar', 'arrow-up-right'], ['receber', 'Contas a receber', 'arrow-down-right'], ['fluxo', 'Fluxo de caixa', 'activity'], ['dre', 'DRE', 'bar-chart'], ['contas', 'Contas e categorias', 'wallet']];
+const TABS = [['resumo', 'Resumo', 'pie-chart'], ['caixas', 'Caixas e bancos', 'wallet'], ['pagar', 'Contas a pagar', 'arrow-up-right'], ['receber', 'Contas a receber', 'arrow-down-right'], ['comissoes', 'Comissões', 'users'], ['fluxo', 'Fluxo de caixa', 'activity'], ['dre', 'DRE', 'bar-chart'], ['contas', 'Contas e categorias', 'wallet']];
 
 export default async function render({ root, query, app, route }) {
   const { can } = app;
   const M = can('finance.manage');
   const qa = query.get('aba') === 'lancamentos' ? (query.get('tipo') === 'income' ? 'receber' : 'pagar') : query.get('aba');
   // Monte seu app: abas que a empresa escondeu não aparecem (os dados continuam guardados)
-  const hid = ((app.S.boot.hiddenSections || {}).finance) || [], ON = TABS.filter(t => !hid.includes(t[0])), on = k => !hid.includes(k);
+  const hid = ((app.S.boot.hiddenSections || {}).finance) || [], ON = TABS.filter(t => !hid.includes(t[0]) && (t[0] !== 'comissoes' || !!(app.S.boot.work && app.S.boot.work.owner))), on = k => !hid.includes(k);
   let tab = ON.some(t => t[0] === qa) ? qa : (ON[0] || TABS[0])[0];
   root.innerHTML = `<div class="ph"><div><h2>${esc(app.label(route))}</h2><p>Caixas e bancos, contas a pagar e a receber, fluxo de caixa e resultado da empresa.</p></div>
     <div class="actions">${app.focus && app.focus.can(route.path) ? `<button class="btn ghost" type="button" id="fcs" aria-pressed="${app.focus.on(route.path)}">${icon('target')}<span>${app.focus.on(route.path) ? 'Sair do foco' : 'Focar no Financeiro'}</span></button>` : ''}${M ? `${on('caixas') ? `<button class="btn secondary" id="nCx">${icon('wallet')}Lançamento no caixa</button>` : ''}${on('receber') ? `<button class="btn ${on('pagar') ? 'secondary' : 'primary'}" id="nIn">${icon('arrow-down-right')}Conta a receber</button>` : ''}${on('pagar') ? `<button class="btn primary" id="nOut">${icon('arrow-up-right')}Conta a pagar</button>` : ''}` : ''}</div></div>
@@ -265,8 +266,17 @@ export default async function render({ root, query, app, route }) {
     history.replaceState(null, '', `#/${route.path}?aba=${tab}`);
     window.dispatchEvent(new CustomEvent('bout:subnav'));
     box.innerHTML = skeleton(5); if (LV) { LV.destroy(); LV = null; }
-    try { await ({ resumo, caixas, pagar, receber, fluxo, dre, contas })[tab](); }
+    try { await ({ resumo, caixas, pagar, receber, comissoes, fluxo, dre, contas })[tab](); }
     catch (e) { box.innerHTML = errorBox(e); const r = $('[data-retry]', box); if (r) r.onclick = show; }
+  }
+
+  /* ----- Comissões (as mesmas da Equipe: apuração por profissional, regras e fechamentos) ----- */
+  async function comissoes() {
+    const SUB = [['apuracao', 'Apuração do mês'], ['regras', 'Regras'], ['fechamentos', 'Fechamentos e pagamentos']];
+    const sub = SUB.some(s => s[0] === state.comSub) ? state.comSub : 'apuracao';
+    box.innerHTML = `<div class="toolbar" style="margin-bottom:12px"><div class="seg">${SUB.map(([k, t]) => `<button data-cs="${k}" class="${k === sub ? 'on' : ''}">${t}</button>`).join('')}</div><span class="grow"></span><span class="hint">Só a conta proprietária vê. Cada profissional vê os próprios ganhos em Meu trabalho.</span></div><div id="comB"></div>`;
+    $$('[data-cs]', box).forEach(b => b.onclick = () => { state.comSub = b.dataset.cs; comissoes(); });
+    await ({ apuracao: teamFinance, regras: teamRules, fechamentos: teamClosings })[sub]($('#comB', box));
   }
 
   /* ----- Resumo ----- */
