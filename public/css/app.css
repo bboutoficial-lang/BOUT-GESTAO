@@ -932,3 +932,15 @@ details.mb-more summary svg{width:16px;height:16px;color:var(--muted-foreground)
 .orc-ph figcaption{padding:6px 8px;font-size:12px;display:flex;flex-wrap:wrap;gap:6px;align-items:center;background:var(--card)}
 .orc-ph figcaption .up{color:var(--success);display:inline-flex;gap:4px;align-items:center}
 @media (max-width:600px){.orc-cam{flex:1 1 100%;justify-content:center;min-height:48px;font-size:15px}}
+/* oficina: fila de trabalho e quadro do pátio */
+.q-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:12px}
+.q-card{padding:14px;cursor:pointer;display:flex;flex-direction:column;gap:6px}
+.q-card.late,.yd-card.late{border-left:3px solid var(--destructive)}
+.q-next{display:flex;gap:8px;align-items:flex-start;padding:8px 10px;border-radius:10px;background:var(--muted)}
+.q-next>svg{flex:none;margin-top:2px}
+.q-act{display:flex;gap:8px;flex-wrap:wrap;margin-top:4px}
+.yd-cols{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(230px,1fr);gap:12px;overflow-x:auto;padding-bottom:6px;scrollbar-width:thin}
+.yd-col{background:var(--muted);border-radius:12px;padding:10px;min-height:120px}
+.yd-h{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px}
+.yd-card{background:var(--card);border:1px solid var(--border);border-radius:10px;padding:10px;margin-bottom:8px;cursor:pointer}
+@media (max-width:600px){.q-list{grid-template-columns:minmax(0,1fr)}.q-act .btn{flex:1 1 100%;justify-content:center;min-height:46px;font-size:15px}}

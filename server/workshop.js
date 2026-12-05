@@ -131,7 +131,8 @@ function register(on) {
     const hours = b.hours === undefined || b.hours === null || b.hours === '' ? null : Math.round(Number(String(b.hours).replace(',', '.')) * 1000); if (hours !== null && !(hours >= 0 && hours <= 1e6)) fail(400, 'Horas inválidas');
     const tech = b.technician_id || ctx.user.id; if (!D.get("SELECT 1 FROM memberships WHERE company_id=? AND user_id=? AND status='active'", ctx.company.id, tech)) fail(400, 'Técnico inválido');
     D.tx(() => {
-      D.run('UPDATE ops_items SET executed_at=?, executed_by=?, technician_id=?, hours_m=? WHERE id=?', undo ? null : D.now(), undo ? null : ctx.user.id, undo ? null : tech, undo ? null : hours, it.id);
+      // conclusão direta (sem cronômetro) também marca a tarefa como concluída no pátio
+      D.run('UPDATE ops_items SET executed_at=?, executed_by=?, technician_id=?, hours_m=?, work_state=?, run_since=NULL WHERE id=?', undo ? null : D.now(), undo ? null : ctx.user.id, undo ? null : tech, undo ? null : hours, undo ? (it.active_ms > 0 ? 'paused' : 'todo') : 'done', it.id);
       if (!undo && o.status === 'approved') D.run("UPDATE ops_orders SET status='in_progress', started_at=COALESCE(started_at, ?), updated_at=? WHERE id=?", D.now(), D.now(), o.id);
       Ops.event(ctx, o.id, 'item', `${undo ? 'Execução desfeita' : 'Executado'}: ${it.description}${hours ? ` · ${(hours / 1000).toLocaleString('pt-BR')} h` : ''}`);
     });

@@ -3,6 +3,7 @@ import { get, post, put } from '../api.js';
 import { listView, downloadCsv, printList } from '../listview.js';
 import { delBtn, bindDelete } from '../trash.js';
 import { budgetsPanel, openNewBudget } from './orcamento-oficina.js';
+import { queuePanel, yardPanel, taskControls, bindTaskControls, orderYard } from './patio.js';
 import { $, $$, esc, icon, empty, errorBox, skeleton, drawer, modal, toast, toastError, busy, opts, badge, fmtDateFull, fmtDateTime, localToday, confirmDialog } from '../ui.js';
 
 const brl = c => (c === null || c === undefined ? '—' : (c / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }));
@@ -291,13 +292,13 @@ export async function openOrder(app, id, onChange) {
     const apTag = i => (o.no_approval ? '' : i.approval === 'approved' ? ' ' + badge('Autorizado', 'success') : i.approval === 'declined' ? ' ' + badge('Não autorizado', 'muted') : '');
     const exTag = i => (i.executed_at ? `<div class="hint">Executado${i.technician_id && team.get(i.technician_id) ? ' por ' + esc(team.get(i.technician_id)) : ''}${i.hours_m ? ` · ${(i.hours_m / 1000).toLocaleString('pt-BR')} h` : ''} · ${fmtDateTime(i.executed_at)}</div>` : '');
     const itemRows = o.items.filter(i => i.kind === ptab).map(i => `<tr><td>${badge(i.kind === 'service' ? 'Serviço' : 'Produto', i.kind === 'service' ? 'accent' : 'neutral')} ${esc(i.description)}${apTag(i)}${i.product_id ? `<div class="hint">${esc([i.sku, i.location ? 'prateleira ' + i.location : ''].filter(Boolean).join(' · '))}${!o.stock_applied_at && editable ? ` · ${fq(i.available_m)} em estoque` : ''}</div>${!o.stock_applied_at && editable && i.available_m < i.qty_m ? badge(i.available_m > 0 ? 'Estoque menor que a quantidade' : 'Sem estoque', 'warning') : ''}` : ''}${exTag(i)}
-        ${exec && i.approval === 'approved' ? `<div style="margin-top:6px">${i.executed_at ? `<button class="btn secondary sm" data-ux="${i.id}">Desfazer execução</button>` : `<button class="btn primary sm" data-x="${i.id}">${icon('wrench')}Executar</button>`}</div>` : ''}</td><td class="r num">${fq(i.qty_m)}</td><td class="r num">${brl(i.price_cents)}</td><td class="r num">${brl(Math.round(i.qty_m * i.price_cents / 1000))}</td>
+        ${exec && i.approval === 'approved' ? `<div class="row" style="margin-top:6px;gap:6px;flex-wrap:wrap;align-items:center">${taskControls(i)}</div>` : ''}</td><td class="r num">${fq(i.qty_m)}</td><td class="r num">${brl(i.price_cents)}</td><td class="r num">${brl(Math.round(i.qty_m * i.price_cents / 1000))}</td>
       ${IT && editable ? `<td class="r" style="white-space:nowrap"><button class="icon-btn" data-ei="${i.id}" aria-label="Alterar">${icon('edit')}</button><button class="icon-btn" data-ri="${i.id}" aria-label="Retirar">${icon('trash')}</button></td>` : ''}</tr>`).join('');
     let insp = null; if (o.vehicle_id) { try { insp = await get(`/workshop/orders/${id}/inspection`); } catch (_) { insp = null; } }
     const V = o.vehicle;
     const C = o.cash, ent = o.attachments.filter(a => a.stage === 'entry'), oth = o.attachments.filter(a => a.stage !== 'entry'), dis = M && open ? '' : 'disabled';
     const payTag = C.total_cents ? (C.balance_cents <= 0 ? badge('Pago', 'success') : C.paid_cents ? badge(`Falta ${brl(C.balance_cents)}`, 'warning') : badge(`A receber ${brl(C.balance_cents)}`, 'neutral')) : '';
-    const OT = [['pedido', 'file-text', 'Pedido'], ['veiculo', 'user', V || S.profile === 'oficina' ? 'Cliente e veículo' : 'Cliente e dados'], ['fotos', 'camera', `Fotos${o.attachments.length ? ` (${o.attachments.length})` : ''}`],
+    const OT = [['pedido', 'file-text', 'Pedido'], ...(S.profile === 'oficina' ? [['patio', 'layers', 'Pátio e tempo']] : []), ['veiculo', 'user', V || S.profile === 'oficina' ? 'Cliente e veículo' : 'Cliente e dados'], ['fotos', 'camera', `Fotos${o.attachments.length ? ` (${o.attachments.length})` : ''}`],
       ['pagamento', 'wallet', 'Pagamento'], ['checklist', 'check-square', `Checklist${o.checklist.length ? ` (${o.checklist.filter(k => k.done_at).length}/${o.checklist.length})` : ''}`], ['historico', 'clock', 'Histórico']];
     body.innerHTML = `<div class="stack">
       <div class="row" style="flex-wrap:wrap;gap:8px;align-items:center">${stBadge(o)}${payTag}<span class="hint">${esc(o.customer.name || '')}${o.customer.phone ? ' · ' + esc(o.customer.phone) : ''}</span></div>
@@ -381,6 +382,7 @@ export async function openOrder(app, id, onChange) {
         <div class="list">${o.checklist.map(k => `<div><label class="check t1"><input type="checkbox" data-ck="${k.id}" ${k.done_at ? 'checked' : ''} ${dis}> ${esc(k.text)}</label>${k.done_at ? `<span class="hint">${esc(k.done_by_name || '')} · ${fmtDateTime(k.done_at)}</span>` : ''}${M && open ? `<button class="icon-btn" data-cka="${k.id}" aria-label="Retirar">${icon('trash')}</button>` : ''}</div>`).join('') || '<p class="hint">Sem itens.</p>'}</div>
         ${M && open ? `<div class="toolbar" style="margin-top:10px"><input class="input" id="ckT" maxlength="200" placeholder="Novo item do checklist"><button class="btn secondary sm" id="ckAdd">${icon('plus')}Incluir</button></div>` : ''}</section>
       </div>
+      <div class="stack" data-op="patio" ${otab === 'patio' ? '' : 'hidden'}><div class="stack" id="oYd"></div></div>
       <div class="stack" data-op="historico" ${otab === 'historico' ? '' : 'hidden'}>
       <section class="card"><div class="card-h"><h3>Histórico</h3></div>
         ${M ? `<div class="toolbar" style="margin-bottom:10px"><input class="input" id="nT" maxlength="1000" placeholder="Escreva uma anotação"><button class="btn secondary sm" id="nAdd">Anotar</button></div>` : ''}
@@ -388,7 +390,8 @@ export async function openOrder(app, id, onChange) {
       </div>
     </div>`;
     const nd = $('#oNd', body); if (nd) nd.onclick = () => act(() => post(base + '/note-done', {}), 'Pedido marcado como montado', nd);
-    $$('[data-ot]', body).forEach(b => b.onclick = () => { otab = b.dataset.ot; $$('[data-ot]', body).forEach(x => { x.classList.toggle('on', x === b); x.setAttribute('aria-selected', x === b); }); $$('[data-op]', body).forEach(p => { p.hidden = p.dataset.op !== otab; }); });
+    $$('[data-ot]', body).forEach(b => b.onclick = () => { otab = b.dataset.ot; $$('[data-ot]', body).forEach(x => { x.classList.toggle('on', x === b); x.setAttribute('aria-selected', x === b); }); $$('[data-op]', body).forEach(p => { p.hidden = p.dataset.op !== otab; }); if (otab === 'patio') orderYard($('#oYd', body), id, S, () => { changed(); onChange && onChange(); }); });
+    if (otab === 'patio' && $('#oYd', body)) orderYard($('#oYd', body), id, S, () => { changed(); onChange && onChange(); });
     // miniaturas das fotos de entrada
     $$('[data-th]', body).forEach(async el => { if (!el.dataset.th) return; try { const a = await get(`/operations/orders/${id}/attachments/${el.dataset.th}`); if (el.isConnected) el.innerHTML = `<img src="data:${a.mime};base64,${a.data}" alt="${esc(a.name)}">`; } catch (_) {} });
     const base = '/operations/orders/' + id;
@@ -529,6 +532,7 @@ export async function openOrder(app, id, onChange) {
       };
     });
     $$('[data-ux]', body).forEach(b => b.onclick = () => act(() => post(`/workshop/orders/${id}/items/${b.dataset.ux}/execute`, { done: false }), 'Execução desfeita', b));
+    bindTaskControls(body, id, () => refresh());
     if (insp) bindInspection(body, id, act);
     const af = $('#atF', body);
     if (af) af.onchange = async () => {
@@ -624,7 +628,7 @@ export default async function render({ root, query, app, route }) {
   let S; try { S = await setup(true); } catch (e) { root.innerHTML = errorBox(e, false); return; }
   const FILTERS = [['open', 'Em aberto'], ['notes', 'Para montar pedido'], ['awaiting', 'Aguardando aprovação'], ['in_progress', 'Em execução'], ['late', 'Atrasadas'], ['done', 'Concluídas'], ['delivered', 'Entregues'], ['canceled', 'Canceladas'], ['all', 'Todas']];
   const W = S.profile === 'oficina', aba = query.get('aba');
-  const TABS = [...(W ? [['hoje', 'calendar', 'Hoje'], ['orcamentos', 'file-text', 'Orçamentos'], ...(S.can.manage ? [['entrada', 'plus', 'Entrada de veículo']] : [])] : []), ['ordens', 'wrench', 'Ordens de serviço'], ['servicos', 'file-text', 'Serviços e preços'], ...(S.can.manage || S.can.close ? [['vendas', 'users', S.can.close ? 'Vendas por mecânico' : 'Minhas vendas']] : []), ...(S.can.close ? [['caixa', 'wallet', 'Caixa'], ['relatorio', 'bar-chart', 'Relatório']] : [])];
+  const TABS = [...(W ? [['hoje', 'calendar', 'Hoje'], ['patio', 'layers', 'Pátio'], ['orcamentos', 'file-text', 'Orçamentos'], ...(S.can.manage ? [['entrada', 'plus', 'Entrada de veículo']] : [])] : []), ['ordens', 'wrench', 'Ordens de serviço'], ['servicos', 'file-text', 'Serviços e preços'], ...(S.can.manage || S.can.close ? [['vendas', 'users', S.can.close ? 'Vendas por mecânico' : 'Minhas vendas']] : []), ...(S.can.close ? [['caixa', 'wallet', 'Caixa'], ['relatorio', 'bar-chart', 'Relatório']] : [])];
   const st = { tab: TABS.some(t => t[0] === aba) ? aba : W && !query.get('status') ? 'hoje' : 'ordens', status: FILTERS.some(f => f[0] === query.get('status')) ? query.get('status') : 'open', q: '', mine: false, page: 1 };
   root.innerHTML = `<div class="ph"><div><h2>${esc(app.label(route))}</h2><p>${W ? 'Entrada do veículo, pedido com serviços e peças, fotos, aprovação, execução, pagamento e entrega.' : 'Pedido com serviços e produtos, aprovação do cliente, execução, pagamento e entrega com histórico completo.'}</p></div>
     <div class="actions">${S.can.manage ? `<button class="btn secondary" id="vO">${icon('mic')}Falar pedido</button><button class="btn ${W ? 'secondary' : 'primary'}" id="nO">${icon('plus')}${W ? 'Entrada de veículo' : 'Nova OS'}</button>${W ? `<button class="btn primary" id="nB">${icon('file-text')}Novo orçamento</button>` : ''}` : ''}</div></div>
@@ -638,9 +642,10 @@ export default async function render({ root, query, app, route }) {
   kpis(S.summary);
   async function show() {
     $$('[data-tab]', root).forEach(b => b.classList.toggle('on', b.dataset.tab === st.tab));
-    $('#osK', root).hidden = ['hoje', 'orcamentos', 'entrada', 'servicos', 'caixa', 'vendas'].includes(st.tab);
+    $('#osK', root).hidden = ['hoje', 'patio', 'orcamentos', 'entrada', 'servicos', 'caixa', 'vendas'].includes(st.tab);
     history.replaceState(null, '', `#/${route.path}?${st.tab === 'ordens' ? 'status=' + st.status : 'aba=' + st.tab}`);
-    try { if (st.tab === 'orcamentos') { if (LV) { LV.destroy(); LV = null; } await budgetsPanel(box, app, id => openOrder(app, id, reload), S.can.manage); } else if (st.tab === 'relatorio') await report(); else if (st.tab === 'hoje') await todayPanel(); else if (st.tab === 'entrada') await entry(); else if (st.tab === 'servicos') await services(); else if (st.tab === 'caixa') await cashPanel(); else if (st.tab === 'vendas') await salesPanel(); else await orders(); }
+    const openY = (oid, cb) => openOrder(app, oid, () => { reload(); cb && cb(); });
+    try { if (st.tab === 'patio') { if (LV) { LV.destroy(); LV = null; } await yardPanel(box, { S, openOrder: openY }); } else if (st.tab === 'orcamentos') { if (LV) { LV.destroy(); LV = null; } await budgetsPanel(box, app, id => openOrder(app, id, reload), S.can.manage); } else if (st.tab === 'relatorio') await report(); else if (st.tab === 'hoje') await todayPanel(); else if (st.tab === 'entrada') await entry(); else if (st.tab === 'servicos') await services(); else if (st.tab === 'caixa') await cashPanel(); else if (st.tab === 'vendas') await salesPanel(); else await orders(); }
     catch (e) { box.innerHTML = errorBox(e); const r = $('[data-retry]', box); if (r) r.onclick = show; }
   }
   let LV = null;
@@ -726,20 +731,8 @@ export default async function render({ root, query, app, route }) {
   }
   /* ----- Mecânico: Painel Hoje ----- */
   async function todayPanel() {
-    const r = await get('/workshop/today'), I = r.indicator;
-    const card = (o, extra = '') => `<div class="hc-rec click" data-oid="${o.id}" tabindex="0" style="cursor:pointer"><div class="row" style="flex-wrap:wrap;gap:8px;align-items:center">${o.plate ? badge(o.plate, 'accent') : ''}<b>OS nº ${o.number}</b>${badge(o.status_label, TONE[o.status])}${o.pending_photos ? badge(`${o.pending_photos} foto(s) pendente(s)`, 'warning') : ''}</div>
-      <div class="hint">${esc(o.customer)}${o.model ? ' · ' + esc(o.model) : ''}${o.km !== null && o.km !== undefined ? ` · ${o.km.toLocaleString('pt-BR')} km` : ''}${extra}</div></div>`;
-    const sec = (t, rows, emptyMsg, fn) => `<section class="card"><div class="card-h"><h3>${t}</h3><span class="hint">${rows.length}</span></div>${rows.length ? rows.map(fn).join('') : `<p class="hint">${emptyMsg}</p>`}</section>`;
-    box.innerHTML = `<div class="grid g4" style="margin-bottom:16px">
-        <button class="card kpi" id="wkI" style="text-align:left;cursor:pointer"><div class="l">${icon('bar-chart')}Aprovado ÷ orçado (mês)</div><div class="v num">${I.pct === null ? '<span class="nb">sem base no período</span>' : I.pct.toLocaleString('pt-BR') + '%'}</div></button>
-        ${[['No pátio', r.yard.length, 'wrench'], ['Aguardando aprovação', r.approvals.length, 'clock'], ['Prontos para entrega', r.ready.length, 'badge-check']].map(([l, v, ic]) => `<div class="card kpi"><div class="l">${icon(ic)}${l}</div><div class="v num">${v}</div></div>`).join('')}</div>
-      <div class="stack">
-        ${sec('Aguardando aprovação do cliente', r.approvals, 'Nenhum orçamento esperando resposta.', o => card(o, ` · orçado ${brl(o.total_cents)}${o.approval_sent_at ? ' · enviado ' + fmtDateTime(o.approval_sent_at) : ''}`))}
-        ${sec('Prontos para entrega', r.ready, 'Nenhum veículo pronto.', o => card(o, ` · cobrar ${brl(o.approved_cents === null ? o.total_cents : o.approved_cents)}`))}
-        ${sec('Veículos no pátio', r.yard, 'Pátio vazio. Registre a entrada de um veículo.', o => card(o, ' · entrou ' + fmtDateTime(o.created_at)))}
-      </div>`;
-    $$('[data-oid]', box).forEach(el => { const go = () => openOrder(app, el.dataset.oid, reload); el.onclick = go; el.onkeydown = e => { if (e.key === 'Enter') go(); }; });
-    $('#wkI', box).onclick = () => indicatorModal();
+    const r0 = await get('/workshop/today');
+    return queuePanel(box, { S, indicator: r0.indicator, onIndicator: () => indicatorModal(), openOrder: (oid, cb) => openOrder(app, oid, () => { reload(); cb && cb(); }) });
   }
   // Indicador valor aprovado ÷ valor orçado: período, unidade e as OS que formam o número
   function indicatorModal() {

@@ -1,5 +1,28 @@
 # Changelog
 
+## [0.87.0] · 05/12/2026 · Oficina: fila de trabalho e pátio
+### Adicionado
+- **Fila de trabalho no Hoje da oficina**:
+  - Cada carro aparece num cartão com a próxima ação, quem precisa agir (recepção, consultor, mecânico, estoque/compras), a promessa de entrega, há quanto tempo está parado e as tarefas feitas.
+  - A ordem é: atrasados primeiro, depois a promessa mais próxima.
+  - "Minhas" mostra o que é do mecânico e as tarefas sem dono.
+  - No celular, o mecânico começa, pausa e conclui a tarefa no próprio cartão, com botões grandes.
+- **Pátio** (aba nova): quadro por fase (aguardando aprovação, na fila, em execução, parado, pronto para retirada), por box ou em lista compacta. Duas OS em execução no mesmo box ficam sinalizadas.
+- **Boxes da oficina**: box, elevador, vaga ou terceiro.
+- **Promessa de entrega** com data e hora. Mudar a promessa pede o motivo, e o histórico mostra de quanto para quanto, quem mudou e por quê.
+- **Impedimento** da OS: peça, cliente, terceiro, ferramenta ou outro, com observação e "parado desde". Falta de peça no estoque já aparece sozinha como impedimento.
+- **Tempo por tarefa** (aba "Pátio e tempo" na OS):
+  - Iniciar, pausar com motivo, retomar e concluir. O tempo em pausa não conta: 40 min ativos + 20 de pausa + 30 ativos dão 70 min produtivos.
+  - Repetir a ação não muda nada.
+  - A mesma pessoa não fica em duas tarefas: ao começar outra, a anterior é pausada como "outro serviço".
+  - Peça é marcada como instalada, sem cronômetro.
+- A fase da OS e o estado de cada tarefa são separados: um carro pode estar em execução e ainda ter um item aguardando aprovação.
+### Técnico
+- Migration 080: `ops_boxes`, `ops_promises` e `ops_item_logs`.
+- `ops_orders` ganhou `box_id`, `promised_at`, `block_reason`, `block_note` e `blocked_at`.
+- `ops_items` ganhou `work_state`, `work_started_at`, `run_since`, `active_ms` e `pause_reason`.
+- Rotas em `server/yard.js`. O "Executar" antigo continua funcionando e marca a tarefa como concluída.
+- Testes em `tests/yard.test.js`.
 ## [0.86.0] · 05/12/2026 · Oficina: do orçamento à ordem de serviço
 ### Adicionado
 - **Novo orçamento** na oficina (botão no topo das Ordens de serviço e nova aba **Orçamentos**). A abertura direta da OS ("Entrada de veículo") e o orçamento dentro de uma OS continuam iguais.

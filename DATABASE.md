@@ -546,3 +546,10 @@ Usa as mesmas tabelas: `cm_channels` (`ext_user_id` = selling_partner_id), `cm_o
 - `ops_budget_photos`: fotos da chegada, registradas antes do envio (`pending` → `uploaded`). Têm `client_ref` único por orçamento (reenviar não duplica) e `attachment_id` (a cópia na OS, com estágio `entry`).
 - `ops_budget_events`: histórico imutável (criação, versões, envio, decisões com o retrato dos itens, conversão e complemento).
 - `ops_orders.budget_id`: de qual orçamento a OS veio.
+
+## Oficina: fila e pátio (v0.87.0, migration 080)
+- `ops_boxes`: boxes, elevadores e vagas da oficina (`kind`), com posição e arquivamento.
+- `ops_orders`: `box_id`, `promised_at` (data e hora local combinada; também atualiza `due_date`), `block_reason` (parts, approval, customer, third_party, tool, other), `block_note` e `blocked_at`.
+- `ops_promises`: histórico da promessa de entrega (`old_value`, `new_value`, `reason`, quem e quando).
+- `ops_items`: `work_state` (todo, doing, paused, done), `work_started_at`, `run_since` (desde quando está ativa), `active_ms` (tempo produtivo acumulado) e `pause_reason`.
+- `ops_item_logs`: cada início, pausa (com motivo), retomada, conclusão e desfazer de uma tarefa, com o horário (`at`, que pode vir do aparelho dentro de 24 h) e o tempo acumulado. Nunca é alterado.
