@@ -23,6 +23,8 @@ const SRC = { manual: 'Cadastro manual', manufacturer: 'Catálogo do fabricante'
 const KIND = { original: 'Original (montadora)', parallel: 'Paralelo', manufacturer: 'Código do fabricante' };
 const RST = { draft: 'Rascunho', pending: 'Pendente (reservado)', done: 'Concluído', canceled: 'Cancelado' };
 const LST = { reserved: 'Reservada', missing: 'Em falta', delivered: 'Entregue', released: 'Liberada' };
+const PAY = { now: 'Recebido na entrega', later: 'A prazo (conta a receber)', none: 'Sem cobrança' };
+const PAYM = { pix: 'Pix', cash: 'Dinheiro', debit_card: 'Cartão de débito', credit_card: 'Cartão de crédito', boleto: 'Boleto', transfer: 'Transferência', other: 'Outro' };
 const FILE = /^data:(image\/(?:png|jpeg|webp)|application\/pdf);base64,([A-Za-z0-9+/=]+)$/;
 
 function primaryUnit(cid) { return (D.get('SELECT id FROM units WHERE company_id=? AND archived_at IS NULL ORDER BY is_primary DESC, name LIMIT 1', cid) || {}).id; }
@@ -80,7 +82,7 @@ function requestOut(ctx, r) {
   const lines = D.all(`SELECT l.*, p.name, p.sku, p.unit, p.location, u.name AS located_by_name FROM ap_request_lines l JOIN stk_products p ON p.id=l.product_id LEFT JOIN users u ON u.id=l.located_by
     WHERE l.request_id=? ORDER BY l.created_at, l.rowid`, r.id).map(l => ({ ...l, status_label: LST[l.status] }));
   const live = lines.filter(l => l.status !== 'released' && l.status !== 'missing');
-  return { ...r, status_label: RST[r.status], unit_name: (D.get('SELECT name FROM units WHERE id=?', r.unit_id) || {}).name, lines,
+  return { ...r, status_label: RST[r.status], payment_label: r.payment ? PAY[r.payment] : null, method_label: r.payment_method ? PAYM[r.payment_method] : null, unit_name: (D.get('SELECT name FROM units WHERE id=?', r.unit_id) || {}).name, lines,
     total_cents: live.reduce((a, l) => a + Math.round(l.qty_m * l.price_cents / 1000), 0), missing: lines.filter(l => l.status === 'missing').length };
 }
 function refreshStatus(r) {
@@ -110,7 +112,9 @@ function register(on) {
       units: D.all('SELECT id, name FROM units WHERE company_id=? AND archived_at IS NULL ORDER BY is_primary DESC, name', cid), sources: SRC, kinds: KIND,
       channels: D.all('SELECT DISTINCT channel FROM ap_channel_stock WHERE company_id=? ORDER BY channel', cid).map(r => r.channel),
       can: { counter: can(ctx, 'stock.counter'), manage: can(ctx, 'stock.manage'), approve: can(ctx, 'stock.approve'), purchase: can(ctx, 'stock.purchase'),
-        os: ctx.modules.active.has('operations') && (can(ctx, 'operations.manage') || can(ctx, 'operations.parts')) } };
+        os: ctx.modules.active.has('operations') && (can(ctx, 'operations.manage') || can(ctx, 'operations.parts')), fiscal: ctx.modules.active.has('fiscal') && can(ctx, 'fiscal.emit') },
+      finance: ctx.modules.active.has('finance'), pay: PAY, methods: PAYM,
+      accounts: ctx.modules.active.has('finance') ? D.all('SELECT id, name, kind FROM fin_accounts WHERE company_id=? AND archived_at IS NULL ORDER BY kind=\'cash\' DESC, name', cid) : [] };
   });
 
   /* ----- busca e ficha da peça ----- */
@@ -228,18 +232,38 @@ function register(on) {
     D.tx(() => { St.reserve(ctx, l.product_id, r.unit_id, -l.qty_m); D.run("UPDATE ap_request_lines SET status='released', updated_at=? WHERE id=?", D.now(), l.id); refreshStatus(r); });
     LOG(ctx, req, 'line_release', 'ap_request', r.id); return { ok: true };
   });
-  // Entregar: as linhas reservadas saem do estoque (venda); repetir não baixa duas vezes
-  on('POST', '/parts/requests/:id/deliver', (ctx, req, P) => {
+  // Entregar: as linhas reservadas saem do estoque (venda) e o dinheiro entra no financeiro (recebido agora ou a prazo;
+  // "sem cobrança" para garantia ou uso interno). Repetir não baixa nem lança duas vezes.
+  on('POST', '/parts/requests/:id/deliver', async (ctx, req, P) => {
     need(ctx, 'stock.counter'); const r = getRequest(ctx, P.id); if (r.status === 'done') return { ok: true, already: true };
     if (r.status === 'canceled') fail(409, 'Pedido cancelado');
+    const b = await readJson(req);
     const lines = D.all("SELECT l.*, p.price_cents AS p_price FROM ap_request_lines l JOIN stk_products p ON p.id=l.product_id WHERE l.request_id=? AND l.status='reserved'", r.id);
     if (!lines.length) fail(409, 'Nenhuma peça reservada para entregar');
+    const total = lines.reduce((a, l) => a + Math.round(l.qty_m * l.price_cents / 1000), 0), fin = ctx.modules.active.has('finance');
+    const pay = fin && total > 0 ? V.oneOf(b.payment, Object.keys(PAY), 'Como foi pago (recebido, a prazo ou sem cobrança)') : 'none';
+    const method = pay === 'now' ? V.oneOf(b.method, Object.keys(PAYM), 'Forma de pagamento') : pay === 'later' ? (b.method ? V.oneOf(b.method, Object.keys(PAYM), 'Forma de pagamento') : 'boleto') : null;
+    const due = pay === 'later' ? V.date(b.due_date, 'Vencimento') : null;
+    if (pay === 'later' && !due) fail(400, 'Informe o vencimento da conta a receber');
+    if (pay === 'later' && due < today()) fail(400, 'O vencimento não pode ser no passado');
+    let acc = null;
+    if (pay === 'now' && b.account_id) { acc = (D.get('SELECT id FROM fin_accounts WHERE id=? AND company_id=? AND archived_at IS NULL', b.account_id, ctx.company.id) || fail(400, 'Conta inválida')).id; }
+    let feId = null;
     D.tx(() => {
       for (const l of lines) { St.reserve(ctx, l.product_id, r.unit_id, -l.qty_m); St.move(ctx, { product_id: l.product_id, unit_id: r.unit_id, kind: 'sale', qty_m: -l.qty_m, unit_value_cents: l.price_cents, ref_type: 'ap_request', ref_id: r.id, note: `Balcão · pedido nº ${r.number}` });
         D.run("UPDATE ap_request_lines SET status='delivered', updated_at=? WHERE id=?", D.now(), l.id); }
-      D.run("UPDATE ap_requests SET status='done', done_at=?, updated_at=? WHERE id=?", D.now(), D.now(), r.id);
+      if (pay !== 'none') {
+        require('./finance').ensureSetup(ctx); const cid = ctx.company.id, t = D.now(), dt = today();
+        if (pay === 'now' && !acc) acc = (D.get("SELECT id FROM fin_accounts WHERE company_id=? AND archived_at IS NULL ORDER BY kind='cash' DESC, created_at LIMIT 1", cid) || {}).id || null;
+        const cat = D.get("SELECT id FROM fin_categories WHERE company_id=? AND kind='income' AND name='Vendas de produtos' AND archived_at IS NULL", cid);
+        feId = D.uuid();
+        D.run(`INSERT INTO fin_entries (id, company_id, unit_id, kind, description, amount_cents, due_date, competence_date, paid_date, account_id, category_id, customer_id, document, notes, payment_method, created_by, created_at, updated_at)
+          VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, feId, cid, r.unit_id, 'income', `Balcão · pedido nº ${r.number} · ${r.requester}`.slice(0, 200), total, pay === 'now' ? dt : due, dt, pay === 'now' ? dt : null,
+          acc, cat ? cat.id : null, r.customer_id, `Balcão ${r.number}`, 'Gerado pelo balcão de peças', method, ctx.user.id, t, t);
+      }
+      D.run("UPDATE ap_requests SET status='done', done_at=?, total_cents=?, payment=?, payment_method=?, fin_entry_id=?, updated_at=? WHERE id=?", D.now(), total, pay, method, feId, D.now(), r.id);
     });
-    LOG(ctx, req, 'request_deliver', 'ap_request', r.id, { linhas: [null, lines.length] }); return { ok: true, delivered: lines.length };
+    LOG(ctx, req, 'request_deliver', 'ap_request', r.id, { linhas: [null, lines.length], total_cents: [null, total], pagamento: [null, PAY[pay]] }); return { ok: true, delivered: lines.length, total_cents: total, payment: pay, fin_entry_id: feId };
   });
   on('POST', '/parts/requests/:id/cancel', async (ctx, req, P) => {
     need(ctx, 'stock.counter'); const r = getRequest(ctx, P.id); if (r.status === 'canceled') return { ok: true, already: true }; if (r.status === 'done') fail(409, 'Pedido já entregue');

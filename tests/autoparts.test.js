@@ -85,7 +85,8 @@ test('regressão: última peça vendida no balcão com o canal informando saldo 
   const rq = (await balc.post('/parts/requests', { requester: 'Balcão (fictício)' })).data.id;
   const v = await balc.post(`/parts/requests/${rq}/lines`, { client_ref: ref(), product_id: PL, qty_m: 1000 });
   assert.equal(v.data.line_status, 'reserved');
-  assert.equal((await balc.post(`/parts/requests/${rq}/deliver`)).status, 200);
+  assert.equal((await balc.post(`/parts/requests/${rq}/deliver`)).status, 400, 'com o financeiro ativo, pergunta como foi pago');
+  assert.equal((await balc.post(`/parts/requests/${rq}/deliver`, { payment: 'now', method: 'cash' })).status, 200);
   assert.equal((await balc.post(`/parts/requests/${rq}/deliver`)).data.already, true, 'repetir a entrega não baixa duas vezes');
   // a tela mostra a divergência: SKU, canal, quanto e como corrigir
   const d = (await balc.get('/parts/divergences')).data.rows.find(x => x.product_id === PL);

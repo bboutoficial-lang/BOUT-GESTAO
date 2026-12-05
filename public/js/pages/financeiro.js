@@ -1,6 +1,7 @@
 // BOUT Finance: resumo do mês, lançamentos (a pagar e a receber), fluxo de caixa, DRE gerencial, contas e categorias.
 import { get, post, put } from '../api.js';
 import { listView, downloadCsv, printList } from '../listview.js';
+import { delBtn, bindDelete } from '../trash.js';
 import { $, $$, esc, icon, empty, errorBox, skeleton, drawer, modal, toast, toastError, busy, opts, badge, fmtDate, fmtDateFull, localToday, confirmDialog } from '../ui.js';
 
 /* ---------- dinheiro (sempre centavos inteiros) ---------- */
@@ -532,7 +533,8 @@ export default async function render({ root, query, app, route }) {
   /* ----- Contas, categorias, centros de custo e transferências ----- */
   async function contas() {
     const S = await loadSetup(true);
-    const act = (path, x) => M ? `<button class="icon-btn" data-ed="${path}|${x.id}" aria-label="Editar">${icon('edit')}</button><button class="icon-btn" data-ar="${path}|${x.id}|${x.archived_at ? 1 : 0}" aria-label="${x.archived_at ? 'Restaurar' : 'Arquivar'}" title="${x.archived_at ? 'Restaurar' : 'Arquivar'}">${icon(x.archived_at ? 'rotate-ccw' : 'archive')}</button>` : '';
+    const act = (path, x) => M ? `<button class="icon-btn" data-ed="${path}|${x.id}" aria-label="Editar">${icon('edit')}</button><button class="icon-btn" data-ar="${path}|${x.id}|${x.archived_at ? 1 : 0}" aria-label="${x.archived_at ? 'Restaurar' : 'Arquivar'}" title="${x.archived_at ? 'Restaurar' : 'Arquivar'}">${icon(x.archived_at ? 'rotate-ccw' : 'archive')}</button>${x.archived_at ? delBtn(path === 'accounts' ? 'fin_account' : path === 'categories' ? 'fin_category' : 'fin_cost_center', x.id, x.name) : ''}` : '';
+    bindDelete(box, () => { SETUP = null; show(); });
     const catList = kind => S.categories.filter(c => c.kind === kind).map(c => `<div class="${c.archived_at ? 'muted-row' : ''}"><span class="t1">${esc(c.name)}</span>${kind === 'expense' ? badge(c.nature === 'variable' ? 'Variável' : 'Fixa', c.nature === 'variable' ? 'accent fin-nat' : 'neutral fin-nat') : ''}${c.archived_at ? badge('Arquivada', 'muted') : ''}${act('categories', c)}</div>`).join('');
     box.innerHTML = `<div class="dash">
       <section class="card w4"><div class="card-h">${icon('wallet')}<h3>Contas</h3>${M ? `<button class="btn secondary sm" id="tr" style="margin-left:auto">${icon('arrow-up-right')}Transferir</button><button class="btn primary sm" data-add="accounts">${icon('plus')}Nova conta</button>` : ''}</div>

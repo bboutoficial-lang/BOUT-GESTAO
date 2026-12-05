@@ -177,6 +177,7 @@ export function renderShell() {
       <header class="top">
         <button class="icon-btn mob-only" id="menuBtn" aria-label="Abrir menu">${icon('menu')}</button>
         <button class="icon-btn collapse-btn" id="colBtn" aria-label="${p.collapsed ? 'Expandir menu' : 'Recolher menu'}" title="Recolher menu">${icon('panel-left')}</button>
+        <button class="icon-btn back-btn" id="backBtn" hidden aria-label="Voltar à página anterior" title="Voltar à página anterior">${icon('chevron-left')}</button>
         <h1 id="pageTitle"></h1>
         <button class="search-btn" id="searchBtn" aria-label="Buscar (Ctrl+K)">${icon('search')}<span>Buscar ou ir para…</span><kbd>${/Mac|iPhone|iPad/.test(navigator.platform) ? '⌘' : 'Ctrl'} K</kbd></button>
         <button class="icon-btn top-off" id="avBtn" hidden aria-label="Aula em vídeo desta área" title="Aula em vídeo desta área">${icon('video')}</button>
@@ -203,6 +204,8 @@ export function renderShell() {
 
   if (keepPage) { $('#page').replaceWith(keepPage); const r = routeBy(parseHash().path); if (r) $('#pageTitle').textContent = label(r); markActive(); }
   $('#avBtn').onclick = () => openAreaVideo(parseHash().path);
+  $('#backBtn').onclick = () => { if (backTrail().length > 1) history.back(); };
+  syncBack();
   areaBtn(parseHash().path);
   const shell = $('#shell');
   shell.classList.toggle('focus', !!focusShown);
@@ -355,6 +358,20 @@ function markActive() {
   markSub();
 }
 
+/* ---------- voltar à página anterior ---------- */
+// Trilha das páginas abertas nesta aba (só a página, sem a aba interna). A seta do topo aparece quando há uma página
+// anterior no app e volta como o botão do navegador (as abas internas trocam a URL sem criar histórico).
+const BACK_KEY = 'bout.trail';
+function backTrail() { try { return JSON.parse(sessionStorage.getItem(BACK_KEY)) || []; } catch (_) { return []; } }
+function saveTrail(t) { try { sessionStorage.setItem(BACK_KEY, JSON.stringify(t.slice(-50))); } catch (_) { /* sem armazenamento */ } }
+function trackBack(path) {
+  const t = backTrail();
+  if (t.length > 1 && t[t.length - 2] === path) t.pop();          // voltou (seta, botão do navegador ou link para a anterior)
+  else if (t[t.length - 1] !== path) t.push(path);
+  saveTrail(t); syncBack();
+}
+function syncBack() { const b = $('#backBtn'); if (b) b.hidden = backTrail().length < 2; }
+
 /* ---------- roteador ---------- */
 export async function route() {
   if (!S.boot || !S.boot.company) return;
@@ -374,6 +391,7 @@ export async function route() {
   if (!$('#shell')) renderShell();
   let r = routeBy(path);
   if (!r) return navigate(defaultRoute());
+  trackBack(path);
   // Tarefas moram dentro do Meu Dia: links antigos (#/tarefas?id=...) abrem a aba Tarefas de lá
   if (path === 'tarefas' && routeOk(r) && routeOk(routeBy('meu-dia'))) { query.set('aba', 'tarefas'); location.replace('#/meu-dia?' + query.toString()); return; }
   // Item que agrupa abas (Profissionais): abre a primeira aba

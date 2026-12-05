@@ -2,6 +2,7 @@
 import { get, post, put } from '../api.js';
 import { $, esc, icon, empty, drawer, modal, toast, toastError, busy, opts, fmtDateFull, STATUS, confirmDialog } from '../ui.js';
 import { listView, downloadCsv, printList } from '../listview.js';
+import { delBtnText, bindDelete, bulkDelete } from '../trash.js';
 import { addressFields, bindAddressForm } from '../cep.js';
 
 let members = null;
@@ -29,7 +30,7 @@ export async function openCustomerForm(app, id = null, onSaved) {
       ${id && c.tasks ? `<div class="full"><div class="field"><span>Tarefas ligadas</span></div>${c.tasks.length ? `<div class="list">${c.tasks.map(t => `<a href="#/tarefas?id=${t.id}" data-close><span class="t1">${esc(t.title)}</span><span class="hint">${STATUS[t.status]}</span></a>`).join('')}</div>` : '<p class="hint">Nenhuma tarefa.</p>'}</div>` : ''}
       ${id ? `<p class="hint full">Cadastrado em ${fmtDateFull(c.created_at)}${c.archived_at ? ' · arquivado' : ''}</p>` : ''}
     </form>`,
-    footer: editable ? `${id ? `<button class="btn danger-ghost" id="arch" type="button">${icon('archive')}${c.archived_at ? 'Restaurar' : 'Arquivar'}</button>` : ''}<span class="grow"></span><button class="btn secondary" data-close>Cancelar</button><button class="btn primary" form="custF" id="cs">Salvar</button>` : '<button class="btn secondary" data-close>Fechar</button>' });
+    footer: editable ? `${id ? `<button class="btn danger-ghost" id="arch" type="button">${icon('archive')}${c.archived_at ? 'Restaurar' : 'Arquivar'}</button>${c.archived_at ? delBtnText('customer', id, c.name) : ''}` : ''}<span class="grow"></span><button class="btn secondary" data-close>Cancelar</button><button class="btn primary" form="custF" id="cs">Salvar</button>` : '<button class="btn secondary" data-close>Fechar</button>' });
   if (!editable) return;
   bindAddressForm($('#custF', d.el));
   $('#custF', d.el).onsubmit = async e => {
@@ -40,6 +41,7 @@ export async function openCustomerForm(app, id = null, onSaved) {
     try { id ? await put('/customers/' + id, body) : await post('/customers', body); d.close(); toast(id ? 'Cliente atualizado' : 'Cliente cadastrado', { tone: 'success' }); changed(onSaved); }
     catch (x) { toastError(x); busy(btn, false); }
   };
+  bindDelete(d.el, () => { d.close(); changed(onSaved); });
   const ab = $('#arch', d.el);
   if (ab) ab.onclick = async () => {
     if (!c.archived_at && !(await confirmDialog({ title: 'Arquivar cliente?', message: 'O cliente sai das listas, mas o histórico e os vínculos são preservados. Você pode restaurar depois.', confirm: 'Arquivar' }))) return;
@@ -93,6 +95,7 @@ export default async function render({ root, query, app, route }) {
       } },
       { label: 'Arquivar', icon: 'archive', tone: 'danger', when: c => !c.archived_at, confirm: n => `${n} cliente${n > 1 ? 's saem' : ' sai'} das listas. O histórico e os vínculos são preservados e dá para restaurar depois.`, run: ids => bulk(ids, 'archive') },
       { label: 'Restaurar', icon: 'rotate-ccw', when: c => !!c.archived_at, run: ids => bulk(ids, 'restore') },
+        bulkDelete('customer', 'cliente'),
     ] : [],
     tools: [
       { label: 'Exportar CSV da página', icon: 'download', run: () => { const rs = LV.rows(); if (!rs.length) return toast('Nada para exportar', { tone: 'error' }); downloadCsv(`clientes-${new Date().toISOString().slice(0, 10)}.csv`, ['Nome', 'Tipo', 'E-mail', 'Telefone', 'Cidade', 'UF', 'Bairro', 'Responsável', 'Unidade'], rs.map(c => [c.name, c.kind === 'pj' ? 'PJ' : 'PF', c.email, c.phone, c.city, c.state, c.district, c.owner, c.unit])); } },

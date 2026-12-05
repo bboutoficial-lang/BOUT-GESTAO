@@ -30,7 +30,7 @@ export async function medicalToday(box, ctx) {
   const [Q, W, T] = await Promise.all([get('/health/encounters'), get(`/health/wait?from=${t.slice(0, 8)}01&to=${t}`), get('/health/today')]);
   const wait = Q.rows.filter(e => e.status === 'waiting'), open = Q.rows.filter(e => e.status === 'in_progress');
   box.innerHTML = `<div class="grid g4" style="margin-bottom:16px">
-      ${kpi('Mediana da chegada ao início', W.count ? minTxt(W.median_min) : 'sem base no período', W.count ? `${W.count} atendimento(s) · ${fmtDateFull(W.from)} a ${fmtDateFull(W.to)}` : 'Nenhum atendimento iniciado no mês', 'data-wt tabindex="0" role="button"')}
+      ${kpi('Mediana da chegada ao início', W.count ? minTxt(W.median_min) : '<span class="nb">sem base no período</span>', W.count ? `${W.count} atendimento(s) · ${fmtDateFull(W.from)} a ${fmtDateFull(W.to)}` : 'Nenhum atendimento iniciado no mês', 'data-wt tabindex="0" role="button"')}
       ${kpi('Fila de chegada', wait.length, wait.length ? `maior espera ${minTxt(Math.max(...wait.map(e => e.wait_min || 0)))}` : 'Ninguém aguardando')}
       ${kpi('Consultas abertas', open.length, 'Em atendimento agora')}
       ${kpi('Retornos previstos', T.returns.length, 'Pendentes nos próximos 7 dias')}</div>
@@ -52,7 +52,7 @@ async function waitModal() {
       ${units.length > 1 ? `<select class="select" id="wu" style="width:auto">${opts([['', 'Todas as unidades'], ...units.map(u => [u.id, u.name])], '')}</select>` : ''}</div><div id="wB">${skeleton(3)}</div>`, actions: '<button class="btn primary" data-close>Fechar</button>' });
   const load = async () => { const u = $('#wu', m.el);
     try { const r = await get(`/health/wait?from=${$('#w1', m.el).value}&to=${$('#w2', m.el).value}${u && u.value ? '&unit=' + u.value : ''}`);
-      $('#wB', m.el).innerHTML = `<p style="margin-bottom:8px"><b class="num" style="font-size:20px">${r.count ? minTxt(r.median_min) : 'sem base no período'}</b> <span class="hint">· ${r.count} atendimento(s) iniciado(s)</span></p>
+      $('#wB', m.el).innerHTML = `<p style="margin-bottom:8px"><b class="num" style="font-size:20px">${r.count ? minTxt(r.median_min) : '<span class="nb">sem base no período</span>'}</b> <span class="hint">· ${r.count} atendimento(s) iniciado(s)</span></p>
         ${r.rows.length ? `<div class="list">${r.rows.map(e => `<div><span class="t1"><b>${esc(e.patient)}</b> · ${fmtDateFull(e.arrived_at.slice(0, 10))}<br><span class="hint">chegou ${hm(e.arrived_at)} · início ${hm(e.started_at)} · ${esc(e.professional)}${e.unit ? ' · ' + esc(e.unit) : ''}</span></span><b class="num">${minTxt(e.wait_min)}</b></div>`).join('')}</div>` : '<p class="hint">Nenhum atendimento no período.</p>'}`;
     } catch (x) { $('#wB', m.el).innerHTML = errorBox(x, false); } };
   ['#w1', '#w2', '#wu'].forEach(s => { const e = $(s, m.el); if (e) e.onchange = load; }); load();

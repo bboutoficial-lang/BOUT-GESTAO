@@ -1,5 +1,6 @@
 // BOUT CRM: funil Kanban (arrastar), lista, follow-ups, relatórios e configuração (funis, etapas e metas).
 import { get, post, put } from '../api.js';
+import { delBtn, delBtnText, bindDelete } from '../trash.js';
 import { $, $$, esc, icon, empty, errorBox, skeleton, drawer, modal, toast, toastError, busy, opts, badge, fmtDate, fmtDateFull, localToday, confirmDialog } from '../ui.js';
 
 const brl = c => (c === null || c === undefined ? '—' : (c / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }));
@@ -127,7 +128,7 @@ export async function openDeal(app, id) {
         ${d.status === 'open' ? `<button class="btn primary sm" id="won">${icon('badge-check')}Ganhou</button><button class="btn secondary sm" id="lost">${icon('x')}Perdeu</button>` : `<button class="btn secondary sm" id="reopen">${icon('rotate-ccw')}Reabrir</button>`}
         <button class="btn secondary sm" id="edit">${icon('edit')}Editar</button>
         ${wa ? `<a class="btn secondary sm" href="${esc(wa)}" target="_blank" rel="noopener">${icon('mail')}WhatsApp</a>` : ''}
-        <button class="btn ghost sm" id="arch">${icon('archive')}${d.archived_at ? 'Restaurar' : 'Arquivar'}</button></div>
+        <button class="btn ghost sm" id="arch">${icon('archive')}${d.archived_at ? 'Restaurar' : 'Arquivar'}</button>${d.archived_at ? delBtnText('crm_deal', id, d.title).replace('btn danger-ghost', 'btn danger-ghost sm') : ''}</div>
         ${d.status === 'open' ? `<label class="field"><span>Etapa</span><select class="select" id="stSel">${opts(stages.map(s => [s.id, s.name]), d.stage_id)}</select></label>` : ''}` : ''}
       <section><div class="card-h" style="margin-bottom:8px">${icon('clock')}<h3>Follow-ups</h3></div>
         ${pendFu.length ? `<div class="list">${pendFu.map(a => `<div><span class="t1 ${a.due_date < t ? 'dn' : ''}">${fmtDateFull(a.due_date)} · ${esc(a.body || '')}</span>${M ? `<button class="btn secondary sm" data-done="${a.id}">${icon('check')}Feito</button>` : ''}</div>`).join('')}</div>` : '<p class="hint">Nenhum follow-up pendente.</p>'}
@@ -140,6 +141,7 @@ export async function openDeal(app, id) {
     </div>`, footer: '<span class="grow"></span><button class="btn secondary" data-close>Fechar</button>' });
   const reload = () => { dr.close(); openDeal(app, id); };
   const el = dr.el;
+  bindDelete(el, () => { dr.close(); changed(); });
   el.addEventListener('click', async e => {
     if (e.target.closest('#won')) { const w = await askWon(app, d); if (!w) return; try { await post(`/crm/deals/${id}/won`, w); toast('Venda registrada! 🎉', { tone: 'success' }); changed(); reload(); } catch (x) { toastError(x); } }
     if (e.target.closest('#lost')) { const r = await askLost(d); if (!r) return; try { await post(`/crm/deals/${id}/lost`, { reason: r }); toast('Marcada como perdida'); changed(); reload(); } catch (x) { toastError(x); } }
@@ -327,7 +329,8 @@ export default async function render({ root, query, app, route }) {
     S = await setup(true);
     const m = localToday().slice(0, 7);
     const goals = S.goals;
-    box.innerHTML = `<div class="dash">${S.pipelines.map(p => `<section class="card w2 ${p.archived_at ? 'muted-row' : ''}"><div class="card-h">${icon('kanban')}<h3>${esc(p.name)}</h3>${p.archived_at ? badge('Arquivado', 'muted') : ''}<span class="grow"></span><button class="icon-btn" data-pe="${p.id}" aria-label="Renomear">${icon('edit')}</button><button class="icon-btn" data-pa="${p.id}|${p.archived_at ? 1 : 0}" aria-label="Arquivar">${icon(p.archived_at ? 'rotate-ccw' : 'archive')}</button></div>
+    bindDelete(box, async () => { SET = null; S = await setup(true); st.pipeline = (S.pipelines.find(p => !p.archived_at) || {}).id; show(); });
+    box.innerHTML = `<div class="dash">${S.pipelines.map(p => `<section class="card w2 ${p.archived_at ? 'muted-row' : ''}"><div class="card-h">${icon('kanban')}<h3>${esc(p.name)}</h3>${p.archived_at ? badge('Arquivado', 'muted') : ''}<span class="grow"></span><button class="icon-btn" data-pe="${p.id}" aria-label="Renomear">${icon('edit')}</button><button class="icon-btn" data-pa="${p.id}|${p.archived_at ? 1 : 0}" aria-label="Arquivar">${icon(p.archived_at ? 'rotate-ccw' : 'archive')}</button>${p.archived_at ? delBtn('crm_pipeline', p.id, p.name) : ''}</div>
         <div class="list">${S.stages.filter(s => s.pipeline_id === p.id).map(s => `<div><span class="t1">${esc(s.name)}<span class="hint"> · ${s.kind === 'won' ? 'venda realizada' : s.kind === 'lost' ? 'venda perdida' : s.probability + '% de chance'}</span></span>${s.kind === 'open' ? `<button class="icon-btn" data-sm="${s.id}|-1" aria-label="Subir">${icon('chevron-up')}</button><button class="icon-btn" data-sm="${s.id}|1" aria-label="Descer">${icon('chevron-down')}</button>` : ''}<button class="icon-btn" data-se="${s.id}" aria-label="Editar">${icon('edit')}</button>${s.kind === 'open' ? `<button class="icon-btn" data-sa="${s.id}" aria-label="Remover">${icon('trash')}</button>` : ''}</div>`).join('')}</div>
         ${p.archived_at ? '' : `<button class="btn ghost sm" data-sadd="${p.id}" style="margin-top:8px">${icon('plus')}Nova etapa</button>`}</section>`).join('')}
       <section class="card w2"><div class="card-h">${icon('plus')}<h3>Novo funil</h3></div><p class="hint">Ex.: Parcerias, Renovações, Pós-venda. Começa com as etapas Novo, Em andamento, Ganho e Perdido.</p><form id="npF" style="display:flex;gap:8px;margin-top:10px"><input class="input" name="name" maxlength="80" placeholder="Nome do funil" required><button class="btn primary sm">Criar</button></form></section>

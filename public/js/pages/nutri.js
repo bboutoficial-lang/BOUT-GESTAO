@@ -19,7 +19,7 @@ export async function nutritionToday(box, ctx) {
   const { S, st, go } = ctx, T = await get('/nutrition/today'), I = T.indicator, redo = () => nutritionToday(box, ctx);
   const open = pid => { st.nPat = pid; go(S.can.clinical ? 'planos-alim' : 'pacientes'); };
   box.innerHTML = `<div class="grid g4" style="margin-bottom:16px">
-      ${kpi('Retornos realizados ÷ previstos', I.expected ? pct(I.pct) : 'sem base no período', I.expected ? `${I.done} de ${I.expected} paciente(s) · ${fmtDateFull(I.from)} a ${fmtDateFull(I.to)}` : 'Nenhum retorno previsto no mês', 'data-ri tabindex="0" role="button"')}
+      ${kpi('Retornos realizados ÷ previstos', I.expected ? pct(I.pct) : '<span class="nb">sem base no período</span>', I.expected ? `${I.done} de ${I.expected} paciente(s) · ${fmtDateFull(I.from)} a ${fmtDateFull(I.to)}` : 'Nenhum retorno previsto no mês', 'data-ri tabindex="0" role="button"')}
       ${kpi('Avaliações de hoje', T.visits.length, `${T.visits.filter(v => v.evaluated).length} já avaliada(s)`)}
       ${kpi('Planos aguardando liberação', T.drafts.length, 'Rascunhos ainda não liberados ao paciente')}
       ${kpi('Entregas pendentes', T.deliveries.length, 'Planos liberados ainda não entregues')}</div>
@@ -45,7 +45,7 @@ async function returnsModal(ctx) {
       ${units.length > 1 ? `<select class="select" id="ru" style="width:auto">${opts([['', 'Todas as unidades'], ...units.map(u => [u.id, u.name])], '')}</select>` : ''}</div><div id="rB">${skeleton(3)}</div>`, actions: '<button class="btn primary" data-close>Fechar</button>' });
   const load = async () => { const u = $('#ru', m.el);
     try { const r = await get(`/nutrition/returns?from=${$('#r1', m.el).value}&to=${$('#r2', m.el).value}${u && u.value ? '&unit=' + u.value : ''}`);
-      $('#rB', m.el).innerHTML = `<p style="margin-bottom:8px"><b class="num" style="font-size:20px">${r.expected ? pct(r.pct) : 'sem base no período'}</b> <span class="hint">· ${r.done} de ${r.expected} paciente(s)</span></p>
+      $('#rB', m.el).innerHTML = `<p style="margin-bottom:8px"><b class="num" style="font-size:20px">${r.expected ? pct(r.pct) : '<span class="nb">sem base no período</span>'}</b> <span class="hint">· ${r.done} de ${r.expected} paciente(s)</span></p>
         ${r.rows.length ? `<div class="list">${r.rows.map(x => `<div><span class="t1"><a href="javascript:void 0" data-p="${x.patient_id}"><b>${esc(x.patient)}</b></a><br><span class="hint">${x.returns} retorno(s) previsto(s) · ${fmtDateFull(x.first_due)}${x.last_due !== x.first_due ? ' a ' + fmtDateFull(x.last_due) : ''}</span></span>${badge(x.done ? 'Realizado' : 'Não realizado', x.done ? 'success' : 'warning')}</div>`).join('')}</div>` : '<p class="hint">Nenhum retorno previsto no período.</p>'}`;
       $$('[data-p]', m.el).forEach(a => a.onclick = () => { m.close(); ctx.openPatient(ctx.app, a.dataset.p); });
     } catch (x) { $('#rB', m.el).innerHTML = errorBox(x, false); } };

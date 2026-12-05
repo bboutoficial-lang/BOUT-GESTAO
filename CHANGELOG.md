@@ -1,5 +1,28 @@
 # Changelog
 
+## [0.85.0] · 05/12/2026 · Voltar, excluir arquivados e autopeças sem buracos
+### Adicionado
+- **Seta para voltar** no topo, ao lado do nome da página:
+  - Aparece quando há uma página anterior no app e volta como o botão do navegador.
+  - As abas internas não contam como página.
+- **Excluir de vez** um item arquivado, ao lado de "Restaurar":
+  - Onde: profissionais, salas e serviços da Agenda; clientes; produtos, fornecedores e categorias do Estoque; negociações e funis do CRM; contas, categorias e centros de custo do Financeiro; e o catálogo de serviços da OS.
+  - Em Clientes e no Estoque também dá para excluir em massa.
+  - Só sai o que não tem histórico ligado. Se tiver (venda, agendamento, lançamento, movimentação), a exclusão é recusada, o item continua arquivado e a mensagem diz onde ele é usado.
+  - A configuração do próprio item sai junto: horários, vínculos com serviços, etapas do funil e saldo zerado.
+  - Cada exclusão fica na auditoria com os dados do item.
+- **Autopeças · entrega do pedido de balcão com o dinheiro**:
+  - Ao entregar, a pessoa escolhe como foi pago: recebido na entrega (forma de pagamento e conta), a prazo (vencimento) ou sem cobrança (garantia ou uso interno).
+  - O valor entra no Financeiro como venda de produtos. Antes, a entrega só baixava o estoque e a venda não aparecia no caixa.
+  - O pedido entregue mostra o total e como foi pago.
+- **Autopeças · nota fiscal do pedido de balcão**: "Emitir NFC-e" e "Emitir NF-e" abrem a nota já com as peças entregues.
+### Corrigido
+- Indicadores sem base no período ("sem base no período") não aparecem mais em letra de número grande, quebrando em três linhas, em 10 telas (autopeças, oficina, estética, personal, clínica, nutrição, odonto, médico, vet e barbearia).
+- A barra de rolagem das abas da área ficou fina no computador.
+### Técnico
+- Migration 078: `ap_requests` ganhou `total_cents`, `payment` (now/later/none), `payment_method` e `fin_entry_id`.
+- Rotas novas: `POST /trash/:entidade/:id/delete`, `POST /trash/:entidade/bulk-delete` e `GET /trash/check/:entidade/:id`. Elas usam a permissão de cada área e conferem os vínculos pelas chaves estrangeiras do banco. Também `GET /fiscal/sources?type=parts`.
+- Testes novos: `tests/trash.test.js` e `tests/parts-delivery.test.js`. Antes não havia teste da entrega do balcão.
 ## [0.84.0] · 05/12/2026 · BOUT Fiscal: NF-e, NFC-e e NFS-e pela Focus NFe
 ### Adicionado
 - **Notas fiscais** (módulo novo, em todos os planos). A emissão é feita pela **Focus NFe**, um emissor autorizado, com a conta da própria empresa. O certificado A1 e o CSC ficam no painel da Focus. No BOUT, a pessoa cola o token: ele é conferido na Focus antes de ser salvo, fica guardado criptografado e não volta para a tela.

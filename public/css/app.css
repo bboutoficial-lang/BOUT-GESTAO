@@ -914,3 +914,13 @@ details.mb-more summary svg{width:16px;height:16px;color:var(--muted-foreground)
 .mk-ag-b b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .mk-ag-s{display:flex;gap:4px;flex-wrap:wrap;justify-content:flex-end}
 @media (max-width:640px){.mk-ag{flex-wrap:wrap}.mk-ag-s{width:100%;justify-content:flex-start}}
+/* seta de voltar à página anterior (topo) */
+.top .back-btn{margin-right:-4px}
+.top .back-btn[hidden]{display:none}
+@media (max-width:600px){.top .back-btn{margin-right:auto;margin-left:-4px}}
+/* item arquivado no celular: o nome fica numa linha só dele (os botões Restaurar e Excluir não o escondem) */
+@media (max-width:600px){.list>div.muted-row{flex-wrap:wrap}.list>div.muted-row>.t1{flex:1 0 100%}}
+/* indicador sem base no período: texto pequeno no lugar do número grande */
+.nb{font-size:14px;font-weight:500;letter-spacing:0;line-height:1.3;color:var(--muted-foreground)}
+/* abas da área: rolagem fina no computador (sem a barra grossa do Windows) */
+.fin-tabs{scrollbar-width:thin}

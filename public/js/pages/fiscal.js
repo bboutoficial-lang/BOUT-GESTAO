@@ -90,7 +90,7 @@ function afterEmit(r, onChange) {
 /* ---------- emitir ---------- */
 export async function openEmit(preset = {}, onDone) {
   let S = SET; if (!S) { try { S = SET = await get('/fiscal/setup'); } catch (x) { return toastError(x); } }
-  const st = { kind: preset.kind || 'nfce', source: preset.origin || null, origin_id: preset.origin_id || null, customer: null, lines: [], q: '' };
+  const st = { kind: preset.kind || 'nfce', source: preset.origin || null, origin_id: preset.origin_id || null, customer: preset.customer_id || null, lines: preset.lines || [], q: '' };
   const d = drawer({ title: 'Emitir nota fiscal', body: `<div class="seg" id="eK" style="margin-bottom:12px">${Object.entries(S.enums.kinds).map(([k, t]) => `<button data-k="${k}">${t}</button>`).join('')}</div>
     <p class="hint" id="eH" style="margin:0 0 10px"></p><div id="eW"></div><div class="seg" id="eS" style="margin:6px 0 12px"></div><div id="eB"></div>`,
     footer: `<span class="hint" id="eT"></span><span class="grow"></span><button class="btn primary" id="eGo">Emitir</button>` });
@@ -212,7 +212,10 @@ export default async function render({ root, query, app, route }) {
   $$('[data-tab]', root).forEach(b => b.onclick = () => { st.tab = b.dataset.tab; show(); });
   const fE = $('#fE', root); if (fE) fE.onclick = () => openEmit({}, reload);
   // Atalho vindo do PDV ou da OS: #/fiscal?emitir=pdv:<id>:nfce
-  const pre = query.get('emitir'); if (pre && S.can.emit) { const [origin, id, kind] = pre.split(':'); if (['pdv', 'os'].includes(origin) && id) setTimeout(() => openEmit({ origin, origin_id: id, kind: kind || (origin === 'os' ? 'nfse' : 'nfce') }, reload), 50); }
+  const pre = query.get('emitir'); if (pre && S.can.emit) { const [origin, id, kind] = pre.split(':');
+    if (['pdv', 'os'].includes(origin) && id) setTimeout(() => openEmit({ origin, origin_id: id, kind: kind || (origin === 'os' ? 'nfse' : 'nfce') }, reload), 50);
+    // pedido de balcão das autopeças: abre a nota avulsa com os produtos entregues
+    if (origin === 'balcao' && id) get(`/fiscal/sources?type=parts&id=${encodeURIComponent(id)}`).then(r => openEmit({ origin: 'manual', kind: kind === 'nfe' ? 'nfe' : 'nfce', customer_id: r.customer_id, lines: r.lines.map(l => ({ product_id: l.product_id, name: l.name, ncm: l.ncm, qty_m: l.qty_m, price_cents: l.price_cents })) }, reload)).catch(toastError); }
 
   async function notas() {
     const anyReady = ['nfe', 'nfce', 'nfse'].some(k => !S.ready[k].length);

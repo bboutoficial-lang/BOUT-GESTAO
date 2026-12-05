@@ -429,7 +429,7 @@ function register(on) {
   // Origens para emitir: vendas do PDV e OS sem nota válida, produtos e clientes
   on('GET', '/fiscal/sources', (ctx, req) => {
     need(ctx, 'fiscal.emit');
-    const cid = ctx.company.id, q = qs(req), type = V.oneOf(q.get('type'), ['pdv', 'os', 'products', 'customers'], 'Tipo'), term = (q.get('q') || '').trim().slice(0, 60);
+    const cid = ctx.company.id, q = qs(req), type = V.oneOf(q.get('type'), ['pdv', 'os', 'products', 'customers', 'parts'], 'Tipo'), term = (q.get('q') || '').trim().slice(0, 60);
     const like = `%${term}%`;
     if (type === 'pdv') return { rows: D.all(`SELECT s.id, s.number, s.total_cents, s.created_at, c.name AS customer,
         (SELECT group_concat(n.kind) FROM fiscal_notes n WHERE n.company_id=s.company_id AND n.origin='pdv' AND n.origin_id=s.id AND n.status IN ('processing','authorized')) AS notes
@@ -440,6 +440,11 @@ function register(on) {
         (SELECT 1 FROM fiscal_notes n WHERE n.company_id=o.company_id AND n.origin='os' AND n.origin_id=o.id AND n.status IN ('processing','authorized')) AS has_note
       FROM ops_orders o JOIN customers c ON c.id=o.customer_id WHERE o.company_id=? AND o.archived_at IS NULL AND o.status IN ('done','delivered') ${term ? 'AND (CAST(o.number AS TEXT) LIKE ? OR c.name LIKE ? OR o.title LIKE ?)' : ''}
       ORDER BY o.updated_at DESC LIMIT 60`, cid, ...(term ? [like, like, like] : [])).map(r => ({ ...r, services_cents: Math.round(r.services_cents) })) };
+    if (type === 'parts') {
+      const r = D.get('SELECT * FROM ap_requests WHERE id=? AND company_id=?', String(q.get('id') || ''), cid) || fail(404, 'Pedido de balcão não encontrado');
+      const lines = D.all("SELECT l.product_id, l.qty_m, l.price_cents, p.name, p.ncm FROM ap_request_lines l JOIN stk_products p ON p.id=l.product_id WHERE l.request_id=? AND l.status IN ('delivered','reserved') ORDER BY l.created_at, l.rowid", r.id);
+      return { number: r.number, requester: r.requester, customer_id: r.customer_id, lines };
+    }
     if (type === 'products') return { rows: D.all(`SELECT id, name, sku, unit, price_cents, ncm FROM stk_products WHERE company_id=? AND archived_at IS NULL ${term ? 'AND (name LIKE ? OR sku LIKE ? OR barcode=?)' : ''} ORDER BY name COLLATE NOCASE LIMIT 40`, cid, ...(term ? [like, like, term] : [])) };
     return { rows: D.all(`SELECT id, name, document, city, state, zip, street FROM customers WHERE company_id=? AND archived_at IS NULL ${term ? 'AND (name LIKE ? OR document LIKE ?)' : ''} ORDER BY name COLLATE NOCASE LIMIT 40`, cid, ...(term ? [like, like] : [])) };
   });

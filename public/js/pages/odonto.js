@@ -37,7 +37,7 @@ export async function dentalToday(box, ctx) {
   const card = (title, body, more = '') => `<section class="card" style="break-inside:avoid;margin-bottom:16px"><div class="card-h"><h3>${title}</h3>${more}</div>${body}</section>`;
   const kpi = (l, v, h, attr = '') => `<div class="card kpi${attr ? ' click' : ''}" ${attr}><div class="l">${l}</div><div class="v num" style="font-size:22px">${v}</div><div class="hint">${h}</div></div>`;
   box.innerHTML = `<div class="grid g4" style="margin-bottom:16px">
-      ${kpi('Valor aprovado ÷ proposto', I.plans ? pct(I.pct) : 'sem base no período', I.plans ? `${brl(I.approved_cents)} de ${brl(I.proposed_cents)} · ${I.plans} orçamento(s) do mês` : 'Nenhum orçamento apresentado no mês', 'data-ind tabindex="0" role="button"')}
+      ${kpi('Valor aprovado ÷ proposto', I.plans ? pct(I.pct) : '<span class="nb">sem base no período</span>', I.plans ? `${brl(I.approved_cents)} de ${brl(I.proposed_cents)} · ${I.plans} orçamento(s) do mês` : 'Nenhum orçamento apresentado no mês', 'data-ind tabindex="0" role="button"')}
       ${kpi('Cadeira de hoje', r.chair.length, `${r.chair.filter(a => ['scheduled', 'confirmed'].includes(a.status)).length} ainda a atender`)}
       ${kpi('Aprovações pendentes', r.approvals.length, 'Orçamentos apresentados aguardando o paciente')}
       ${kpi('Procedimentos em aberto', r.open.length, `${r.open.filter(i => i.status === 'approved').length} aprovados sem horário`)}</div>
@@ -57,7 +57,7 @@ async function indicatorModal(st, go) {
   const load = async () => {
     const u = $('#iu', m.el);
     try { const r = await get(`/dental/indicator?from=${$('#i1', m.el).value}&to=${$('#i2', m.el).value}${u && u.value ? '&unit=' + u.value : ''}`);
-      $('#iB', m.el).innerHTML = `<p style="margin-bottom:8px"><b class="num" style="font-size:20px">${r.plans ? pct(r.pct) : 'sem base no período'}</b> <span class="hint">· ${brl(r.approved_cents)} aprovados de ${brl(r.proposed_cents)} propostos em ${r.plans} orçamento(s)</span></p>
+      $('#iB', m.el).innerHTML = `<p style="margin-bottom:8px"><b class="num" style="font-size:20px">${r.plans ? pct(r.pct) : '<span class="nb">sem base no período</span>'}</b> <span class="hint">· ${brl(r.approved_cents)} aprovados de ${brl(r.proposed_cents)} propostos em ${r.plans} orçamento(s)</span></p>
         ${r.rows.length ? `<div class="list">${r.rows.map(x => `<div><span class="t1"><a href="javascript:void 0" data-pl="${x.patient_id}"><b>${esc(x.patient)}</b></a> · ${esc(x.title)}<br><span class="hint">versão ${x.version} · apresentado ${fmtDateFull(x.sent_on)}${x.undecided ? ' · aguardando decisão' : ''}</span></span><span class="num">${brl(x.approved_cents)} / ${brl(x.proposed_cents)}</span></div>`).join('')}</div>` : '<p class="hint">Nenhum orçamento apresentado no período.</p>'}`;
       $$('[data-pl]', m.el).forEach(a => a.onclick = () => { m.close(); st.dPat = a.dataset.pl; go('planos'); });
     } catch (x) { $('#iB', m.el).innerHTML = errorBox(x, false); }

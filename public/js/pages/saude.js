@@ -53,7 +53,7 @@ async function absenceModal(app, from0, to0) {
   const load = async () => {
     const u = $('#au', m.el), q = `from=${$('#a1', m.el).value}&to=${$('#a2', m.el).value}${u && u.value ? '&unit=' + u.value : ''}`;
     try { const r = await get('/health/absence?' + q);
-      $('#aB', m.el).innerHTML = `<p style="margin-bottom:8px"><b class="num" style="font-size:20px">${r.expected ? pct(r.pct) : 'sem base no período'}</b> <span class="hint">· ${r.missed} falta(s) de ${r.expected} sessão(ões) prevista(s) entre ${fmtDateFull(r.from)} e ${fmtDateFull(r.to)}</span></p>
+      $('#aB', m.el).innerHTML = `<p style="margin-bottom:8px"><b class="num" style="font-size:20px">${r.expected ? pct(r.pct) : '<span class="nb">sem base no período</span>'}</b> <span class="hint">· ${r.missed} falta(s) de ${r.expected} sessão(ões) prevista(s) entre ${fmtDateFull(r.from)} e ${fmtDateFull(r.to)}</span></p>
         ${r.rows.length ? `<div class="list">${r.rows.map(x => `<div><span class="t1"><a href="javascript:void 0" data-p="${x.patient_id}"><b>${esc(x.patient)}</b></a> · ${x.origin === 'agenda' ? fmtDateTime(x.starts_at) : fmtDateFull(x.date)}<br><span class="hint">${esc(x.professional)} · ${x.origin === 'agenda' ? 'agenda' : 'sessão avulsa'}</span></span>${badge('Faltou', 'destructive')}</div>`).join('')}</div>` : '<p class="hint">Nenhuma falta no período.</p>'}`;
       $$('[data-p]', m.el).forEach(a => a.onclick = () => { m.close(); openPatient(app, a.dataset.p); });
     } catch (x) { $('#aB', m.el).innerHTML = errorBox(x, false); }
@@ -206,8 +206,8 @@ export default async function render({ root, query, app, route }) {
     const kpi = (l, v, h, attr = '') => `<div class="card kpi${attr ? ' click' : ''}" ${attr}><div class="l">${l}</div><div class="v num" style="font-size:22px">${v}</div><div class="hint">${h}</div></div>`;
     const PRES = { attended: ['Realizada', 'success'], no_show: ['Faltou', 'destructive'] }, ST = { scheduled: ['Agendada', 'neutral'], confirmed: ['Confirmada', 'success'], done: ['Realizada', 'success'], no_show: ['Faltou', 'destructive'] };
     const kpis = [
-      ...(!psych ? [kpi(esc(I.label), I.active ? pct(I.pct) : 'sem base no período', I.active ? `${I.late} de ${I.active} plano(s) ativo(s)` : 'Nenhum plano de sessões ativo')] : []),
-      ...(!physio ? [kpi('Faltas ÷ sessões previstas', A.expected ? pct(A.pct) : 'sem base no período', `${A.missed} falta(s) de ${A.expected} prevista(s) · ${fmtDateFull(A.from)} a ${fmtDateFull(A.to)}`, 'data-abs tabindex="0" role="button"')] : []),
+      ...(!psych ? [kpi(esc(I.label), I.active ? pct(I.pct) : '<span class="nb">sem base no período</span>', I.active ? `${I.late} de ${I.active} plano(s) ativo(s)` : 'Nenhum plano de sessões ativo')] : []),
+      ...(!physio ? [kpi('Faltas ÷ sessões previstas', A.expected ? pct(A.pct) : '<span class="nb">sem base no período</span>', `${A.missed} falta(s) de ${A.expected} prevista(s) · ${fmtDateFull(A.from)} a ${fmtDateFull(A.to)}`, 'data-abs tabindex="0" role="button"')] : []),
       kpi('Sessões de hoje', r.sessions.length, `${r.next.length} ainda a acontecer · ${r.scope === 'mine' ? 'seus pacientes' : 'todos os profissionais'}`),
       r.pending_records ? kpi('Evoluções pendentes', r.pending_records.length, 'Sessões realizadas sem registro (30 dias)') : r.fees ? kpi('Honorários pendentes', r.fees.length, brl(r.fees.reduce((a, f) => a + f.amount_cents, 0)) + ' vencidos ou vencendo hoje') : kpi('Retornos', r.returns.length, 'Pendentes nos próximos 7 dias')];
     box.innerHTML = `<div class="grid${kpis.length === 4 ? ' g4' : ''}" style="margin-bottom:16px${kpis.length === 4 ? '' : ';grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr))'}">${kpis.join('')}</div>

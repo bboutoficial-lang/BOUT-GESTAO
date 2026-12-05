@@ -1,6 +1,7 @@
 // BOUT Stock: produtos, movimentações, compras, inventário, relatórios (ABC, giro, reposição) e cadastros.
 import { get, post, put } from '../api.js';
 import { listView, downloadCsv, printList } from '../listview.js';
+import { delBtn, delBtnText, bindDelete, bulkDelete } from '../trash.js';
 import { $, $$, esc, icon, empty, errorBox, skeleton, drawer, modal, toast, toastError, busy, opts, badge, fmtDateFull, fmtDateTime, localToday, confirmDialog } from '../ui.js';
 
 const brl = c => (c === null || c === undefined ? '—' : (c / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }));
@@ -68,7 +69,7 @@ export async function openProductForm(app, id = null, onSaved) {
       ${p.cost_history.length ? `<details class="full"><summary class="hint">Histórico de custos</summary><div class="list">${p.cost_history.map(c => `<div><span class="t1">${fmtDateFull(c.date)} · ${KIND[c.kind]} de ${fmtQty(c.qty_m)}</span><b class="num">${brl(c.unit_value_cents)}</b></div>`).join('')}</div></details>` : ''}
       <details class="full" open><summary class="hint">Movimentações</summary><div class="list">${p.moves.map(m => `<div><span class="t1">${fmtDateTime(m.created_at)} · ${KIND[m.kind]}${m.note ? ' · ' + esc(m.note) : ''}<span class="hint"> · ${esc(m.unit_name)}${m.user ? ' · ' + esc(m.user) : ''}</span></span><b class="num ${m.qty_m < 0 ? 'dn' : 'up'}">${m.qty_m > 0 ? '+' : ''}${fmtQty(m.qty_m)}</b><span class="hint num">= ${fmtQty(m.balance_after_m)}</span></div>`).join('') || '<p class="hint">Nenhuma.</p>'}</div></details>` : ''}
     </form>`,
-    footer: S.can.manage ? `${id ? `<button class="btn secondary" type="button" id="mv">${icon('arrow-up-right')}Movimentar</button><button class="btn danger-ghost" type="button" id="ar">${icon('archive')}${p.archived_at ? 'Restaurar' : 'Arquivar'}</button>` : ''}<span class="grow"></span><button class="btn secondary" data-close>Cancelar</button><button class="btn primary" form="pF" id="pS">Salvar</button>` : '<span class="grow"></span><button class="btn secondary" data-close>Fechar</button>' });
+    footer: S.can.manage ? `${id ? `<button class="btn secondary" type="button" id="mv">${icon('arrow-up-right')}Movimentar</button><button class="btn danger-ghost" type="button" id="ar">${icon('archive')}${p.archived_at ? 'Restaurar' : 'Arquivar'}</button>${p.archived_at ? delBtnText('product', id, p.name) : ''}` : ''}<span class="grow"></span><button class="btn secondary" data-close>Cancelar</button><button class="btn primary" form="pF" id="pS">Salvar</button>` : '<span class="grow"></span><button class="btn secondary" data-close>Fechar</button>' });
   if (!S.can.manage) return;
   const f = $('#pF', d.el);
   f.onsubmit = async e => {
@@ -81,6 +82,7 @@ export async function openProductForm(app, id = null, onSaved) {
     try { id ? await put('/stock/products/' + id, body) : await post('/stock/products', body); d.close(); toast('Produto salvo', { tone: 'success' }); changed(); onSaved && onSaved(); }
     catch (x) { toastError(x); busy($('#pS', d.el), false); }
   };
+  bindDelete(d.el, () => { d.close(); changed(); onSaved && onSaved(); });
   const mv = $('#mv', d.el); if (mv) mv.onclick = () => { d.close(); openMove(app, p); };
   const ar = $('#ar', d.el); if (ar) ar.onclick = async () => { if (!p.archived_at && !(await confirmDialog({ title: 'Arquivar produto?', message: 'Sai das listas e do PDV. O histórico continua guardado.', confirm: 'Arquivar' }))) return; try { await post(`/stock/products/${id}/archive`, { restore: !!p.archived_at }); d.close(); changed(); } catch (x) { toastError(x); } };
 }
@@ -231,6 +233,7 @@ export default async function render({ root, query, app, route }) {
         } },
         { label: 'Arquivar', icon: 'archive', tone: 'danger', when: p => !p.archived_at, confirm: n => `${n} produto${n > 1 ? 's saem' : ' sai'} das listas e do PDV. O histórico de movimentações continua e dá para restaurar depois.`, run: ids => bulk(ids, 'archive') },
         { label: 'Restaurar', icon: 'rotate-ccw', when: p => !!p.archived_at, run: ids => bulk(ids, 'restore') },
+        bulkDelete('product', 'produto'),
       ] : [],
       tools: [
         { label: 'Exportar CSV (todos)', icon: 'download', run: () => exportCsv() },
@@ -335,7 +338,8 @@ export default async function render({ root, query, app, route }) {
   }
   async function cadastros() {
     S = await setup(true);
-    const list = (rows, kind) => rows.map(x => `<div class="${x.archived_at ? 'muted-row' : ''}"><span class="t1"><b style="font-weight:550">${esc(x.name)}</b>${kind === 'suppliers' ? `<span class="hint">${[x.document, x.phone, x.email].filter(Boolean).map(v => ' · ' + esc(v)).join('')}</span>` : ''}</span>${x.archived_at ? badge('Arquivado', 'muted') : ''}${(kind === 'suppliers' ? S.can.purchase : S.can.manage) ? `<button class="icon-btn" data-ced="${kind}|${x.id}">${icon('edit')}</button><button class="icon-btn" data-car="${kind}|${x.id}|${x.archived_at ? 1 : 0}">${icon(x.archived_at ? 'rotate-ccw' : 'archive')}</button>` : ''}</div>`).join('');
+    const list = (rows, kind) => rows.map(x => `<div class="${x.archived_at ? 'muted-row' : ''}"><span class="t1"><b style="font-weight:550">${esc(x.name)}</b>${kind === 'suppliers' ? `<span class="hint">${[x.document, x.phone, x.email].filter(Boolean).map(v => ' · ' + esc(v)).join('')}</span>` : ''}</span>${x.archived_at ? badge('Arquivado', 'muted') : ''}${(kind === 'suppliers' ? S.can.purchase : S.can.manage) ? `<button class="icon-btn" data-ced="${kind}|${x.id}">${icon('edit')}</button><button class="icon-btn" data-car="${kind}|${x.id}|${x.archived_at ? 1 : 0}">${icon(x.archived_at ? 'rotate-ccw' : 'archive')}</button>${x.archived_at ? delBtn(kind === 'suppliers' ? 'supplier' : 'stock_category', x.id, x.name) : ''}` : ''}</div>`).join('');
+    bindDelete(box, () => { SET = null; show(); });
     box.innerHTML = `<div class="dash"><section class="card w2"><div class="card-h">${icon('building')}<h3>Fornecedores</h3>${S.can.purchase ? `<button class="btn ghost sm" data-cadd="suppliers" style="margin-left:auto">${icon('plus')}Novo</button>` : ''}</div>${S.suppliers.length ? `<div class="list">${list(S.suppliers, 'suppliers')}</div>` : '<p class="hint">Nenhum fornecedor.</p>'}</section>
       <section class="card w2"><div class="card-h">${icon('layers')}<h3>Categorias</h3>${S.can.manage ? `<button class="btn ghost sm" data-cadd="categories" style="margin-left:auto">${icon('plus')}Nova</button>` : ''}</div>${S.categories.length ? `<div class="list">${list(S.categories, 'categories')}</div>` : '<p class="hint">Nenhuma categoria.</p>'}</section></div>`;
   }

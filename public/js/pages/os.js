@@ -1,6 +1,7 @@
 // BOUT Operations: ordens de serviço com orçamento, aprovação do cliente, execução, checklist, custos, anexos e histórico.
 import { get, post, put } from '../api.js';
 import { listView, downloadCsv, printList } from '../listview.js';
+import { delBtn, bindDelete } from '../trash.js';
 import { $, $$, esc, icon, empty, errorBox, skeleton, drawer, modal, toast, toastError, busy, opts, badge, fmtDateFull, fmtDateTime, localToday, confirmDialog } from '../ui.js';
 
 const brl = c => (c === null || c === undefined ? '—' : (c / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }));
@@ -729,7 +730,7 @@ export default async function render({ root, query, app, route }) {
       <div class="hint">${esc(o.customer)}${o.model ? ' · ' + esc(o.model) : ''}${o.km !== null && o.km !== undefined ? ` · ${o.km.toLocaleString('pt-BR')} km` : ''}${extra}</div></div>`;
     const sec = (t, rows, emptyMsg, fn) => `<section class="card"><div class="card-h"><h3>${t}</h3><span class="hint">${rows.length}</span></div>${rows.length ? rows.map(fn).join('') : `<p class="hint">${emptyMsg}</p>`}</section>`;
     box.innerHTML = `<div class="grid g4" style="margin-bottom:16px">
-        <button class="card kpi" id="wkI" style="text-align:left;cursor:pointer"><div class="l">${icon('bar-chart')}Aprovado ÷ orçado (mês)</div><div class="v num">${I.pct === null ? 'sem base no período' : I.pct.toLocaleString('pt-BR') + '%'}</div></button>
+        <button class="card kpi" id="wkI" style="text-align:left;cursor:pointer"><div class="l">${icon('bar-chart')}Aprovado ÷ orçado (mês)</div><div class="v num">${I.pct === null ? '<span class="nb">sem base no período</span>' : I.pct.toLocaleString('pt-BR') + '%'}</div></button>
         ${[['No pátio', r.yard.length, 'wrench'], ['Aguardando aprovação', r.approvals.length, 'clock'], ['Prontos para entrega', r.ready.length, 'badge-check']].map(([l, v, ic]) => `<div class="card kpi"><div class="l">${icon(ic)}${l}</div><div class="v num">${v}</div></div>`).join('')}</div>
       <div class="stack">
         ${sec('Aguardando aprovação do cliente', r.approvals, 'Nenhum orçamento esperando resposta.', o => card(o, ` · orçado ${brl(o.total_cents)}${o.approval_sent_at ? ' · enviado ' + fmtDateTime(o.approval_sent_at) : ''}`))}
@@ -749,7 +750,7 @@ export default async function render({ root, query, app, route }) {
     const draw = async () => {
       try {
         const r = await get(`/workshop/indicator?from=${from}&to=${to}${unit ? '&unit=' + unit : ''}`);
-        B.innerHTML = `<p style="margin:0 0 8px"><b class="num" style="font-size:20px">${r.pct === null ? 'sem base no período' : r.pct.toLocaleString('pt-BR') + '%'}</b></p>
+        B.innerHTML = `<p style="margin:0 0 8px"><b class="num" style="font-size:20px">${r.pct === null ? '<span class="nb">sem base no período</span>' : r.pct.toLocaleString('pt-BR') + '%'}</b></p>
           <p class="hint" style="margin:0 0 10px">${brl(r.approved_cents)} aprovados de ${brl(r.quoted_cents)} orçados em ${r.orders} orçamento(s) decidido(s) (aprovados no todo ou em parte, ou recusados) entre ${fmtDateFull(r.from)} e ${fmtDateFull(r.to)}.</p>
           ${r.rows.length ? `<div class="list">${r.rows.map(o => `<div><span class="t1" style="white-space:normal">OS nº ${o.number} · ${esc(o.customer)}${o.equipment ? ' · ' + esc(o.equipment) : ''} <span class="hint">· ${fmtDateFull(o.decided_on)}</span></span><span class="num">${brl(o.approved_cents)} / ${brl(o.quoted_cents)}</span></div>`).join('')}</div>` : '<p class="hint">Nenhum orçamento aprovado ou recusado no período.</p>'}`;
       } catch (x) { B.innerHTML = errorBox(x, false); }
@@ -792,7 +793,7 @@ export default async function render({ root, query, app, route }) {
       <section class="card"><div class="card-h"><h3>${arch ? 'Serviços arquivados' : 'Serviços e preços'}</h3><button class="btn secondary sm" id="svA">${arch ? 'Ver ativos' : 'Ver arquivados'}</button></div>
         ${r.rows.length ? `<div class="table-wrap"><table class="t"><thead><tr><th>Serviço</th><th class="r">Preço</th><th class="r hm">Custo</th><th class="r hm">Tempo</th><th class="r hm">Em OS</th>${M ? '<th></th>' : ''}</tr></thead><tbody>
           ${r.rows.map(s => `<tr><td>${esc(s.name)}</td><td class="r num">${brl(s.price_cents)}</td><td class="r num hm">${s.cost_cents ? brl(s.cost_cents) : '—'}</td><td class="r num hm">${s.minutes ? s.minutes + ' min' : '—'}</td><td class="r num hm">${s.uses}</td>
-            ${M ? `<td class="r" style="white-space:nowrap">${arch ? `<button class="btn secondary sm" data-sr="${s.id}">Reativar</button>` : `<button class="icon-btn" data-se="${s.id}" aria-label="Alterar">${icon('edit')}</button><button class="icon-btn" data-sx="${s.id}" aria-label="Arquivar">${icon('archive')}</button>`}</td>` : ''}</tr>`).join('')}</tbody></table></div>`
+            ${M ? `<td class="r" style="white-space:nowrap">${arch ? `<button class="btn secondary sm" data-sr="${s.id}">Reativar</button>${delBtn('ops_service', s.id, s.name)}` : `<button class="icon-btn" data-se="${s.id}" aria-label="Alterar">${icon('edit')}</button><button class="icon-btn" data-sx="${s.id}" aria-label="Arquivar">${icon('archive')}</button>`}</td>` : ''}</tr>`).join('')}</tbody></table></div>`
           : `<p class="hint">${arch ? 'Nenhum serviço arquivado.' : 'Nenhum serviço cadastrado. Cadastre os trabalhos que você faz com o preço: na OS, é só digitar o nome.'}</p>`}
         <p class="hint" style="margin:10px 0 0">Na OS, digite o nome do serviço e o preço vem daqui. Peças e produtos vêm do estoque${S.can.stock ? ' (o mesmo da autopeças)' : ': ligue o BOUT Stock para usar'}.</p></section></div>`;
     $('#svA', box).onclick = () => { st.svArch = !arch; services(); };
@@ -819,6 +820,7 @@ export default async function render({ root, query, app, route }) {
       };
     });
     $$('[data-sx]', box).forEach(b => b.onclick = async () => { if (!await confirmDialog({ title: 'Arquivar serviço', message: 'Ele sai da busca da OS. As OS que já usam continuam iguais. Dá para reativar depois.', confirm: 'Arquivar' })) return; try { await post(`/operations/services/${b.dataset.sx}/archive`, {}); toast('Serviço arquivado'); services(); } catch (x) { toastError(x); } });
+    bindDelete(box, () => services());
     $$('[data-sr]', box).forEach(b => b.onclick = async () => { try { await post(`/operations/services/${b.dataset.sr}/archive`, { restore: true }); toast('Serviço reativado'); services(); } catch (x) { toastError(x); } });
   }
   /* ----- Caixa das OS: o financeiro de quem usa só a ordem de serviço ----- */

@@ -17,7 +17,7 @@ export async function vetToday(box, ctx) {
   const { S, st, go } = ctx, T = await get('/vet/today'), I = T.indicator, redo = () => vetToday(box, ctx);
   const openPet = (pid, rid) => { st.vPet = pid; st.vRec = rid || null; go('prontuario'); };
   box.innerHTML = `<div class="grid g4" style="margin-bottom:16px">
-      ${kpi('Retornos em atraso por animal', I.animals ? pct(I.pct) : 'sem base no período', I.animals ? `${I.late_animals} de ${I.animals} animal(is) com retorno no mês` : 'Nenhum retorno previsto no mês', 'data-li tabindex="0" role="button"')}
+      ${kpi('Retornos em atraso por animal', I.animals ? pct(I.pct) : '<span class="nb">sem base no período</span>', I.animals ? `${I.late_animals} de ${I.animals} animal(is) com retorno no mês` : 'Nenhum retorno previsto no mês', 'data-li tabindex="0" role="button"')}
       ${kpi('Consultas do dia', T.visits.length, `${T.visits.filter(v => ['scheduled', 'checked_in'].includes(v.status)).length} aguardando`)}
       ${kpi('Registros em rascunho', T.drafts ? T.drafts.length : T.drafts_count, T.drafts ? 'Ainda não assinados' : 'Com os veterinários')}
       ${kpi('Vacinas a vencer', T.vaccines.length, 'Próximos 15 dias e vencidas')}</div>
@@ -44,7 +44,7 @@ async function lateModal(openPet) {
       ${units.length > 1 ? `<select class="select" id="lu" style="width:auto">${opts([['', 'Todas as unidades'], ...units.map(u => [u.id, u.name])], '')}</select>` : ''}</div><div id="lB">${skeleton(3)}</div>`, actions: '<button class="btn primary" data-close>Fechar</button>' });
   const load = async () => { const u = $('#lu', m.el);
     try { const r = await get(`/vet/late-returns?from=${$('#l1', m.el).value}&to=${$('#l2', m.el).value}${u && u.value ? '&unit=' + u.value : ''}`);
-      $('#lB', m.el).innerHTML = `<p style="margin-bottom:8px"><b class="num" style="font-size:20px">${r.animals ? pct(r.pct) : 'sem base no período'}</b> <span class="hint">· ${r.late_animals} de ${r.animals} animal(is)</span></p>
+      $('#lB', m.el).innerHTML = `<p style="margin-bottom:8px"><b class="num" style="font-size:20px">${r.animals ? pct(r.pct) : '<span class="nb">sem base no período</span>'}</b> <span class="hint">· ${r.late_animals} de ${r.animals} animal(is)</span></p>
         ${r.rows.length ? `<div class="list">${r.rows.map(x => `<div><span class="t1"><a href="javascript:void 0" data-pp="${x.pet_id}"><b>${esc(x.pet)}</b></a> <span class="hint">· ${esc(x.tutor)}</span><br><span class="hint">${x.returns} retorno(s) no período${x.oldest_late ? ' · atrasado desde ' + fmtDateFull(x.oldest_late) : ''}</span></span>${badge(x.late ? `${x.late} em atraso` : 'Em dia', x.late ? 'destructive' : 'success')}</div>`).join('')}</div>` : '<p class="hint">Nenhum retorno previsto no período.</p>'}`;
       $$('[data-pp]', m.el).forEach(a => a.onclick = () => { m.close(); openPet(a.dataset.pp); });
     } catch (x) { $('#lB', m.el).innerHTML = errorBox(x, false); } };

@@ -25,7 +25,7 @@ export async function hoje(box, X) {
   const [S, r] = await Promise.all([partsSetup(true), get('/parts/today')]), I = r.indicator;
   const sec = (t, n, body) => `<section class="card"><div class="card-h"><h3>${t}</h3><span class="hint">${n}</span></div>${body}</section>`;
   box.innerHTML = `<div class="grid g4" style="margin-bottom:16px">
-      <button class="card kpi" id="apI" style="text-align:left;cursor:pointer"><div class="l">${icon('bar-chart')}Linhas atendidas de imediato (mês)</div><div class="v num">${I.pct === null ? 'sem base no período' : I.pct.toLocaleString('pt-BR') + '%'}</div></button>
+      <button class="card kpi" id="apI" style="text-align:left;cursor:pointer"><div class="l">${icon('bar-chart')}Linhas atendidas de imediato (mês)</div><div class="v num">${I.pct === null ? '<span class="nb">sem base no período</span>' : I.pct.toLocaleString('pt-BR') + '%'}</div></button>
       ${[['Reservas abertas', r.reservations.length, 'clock', 'balcao'], ['Reposições', r.replenish.length + r.missing.length, 'package', 'rep'], ['Divergências com canais', r.divergences.length, 'alert-triangle', 'div']].map(([l, v, ic, k]) => `<button class="card kpi" data-go="${k}" style="text-align:left;cursor:pointer"><div class="l">${icon(ic)}${l}</div><div class="v num ${k === 'div' && v ? 'dn' : ''}">${v}</div></button>`).join('')}</div>
     <div class="stack">
       <section class="card"><div class="card-h"><h3>Busca por veículo</h3></div>
@@ -62,7 +62,7 @@ function indicatorModal(S) {
   const B = $('#iB', m.el);
   const draw = async () => {
     try { const r = await get(`/parts/indicator?from=${from}&to=${to}${unit ? '&unit=' + unit : ''}`);
-      B.innerHTML = `<p style="margin:0 0 8px"><b class="num" style="font-size:20px">${r.pct === null ? 'sem base no período' : r.pct.toLocaleString('pt-BR') + '%'}</b></p><p class="hint" style="margin:0 0 10px">${r.served} de ${r.requested} linha(s) de pedido atendidas na hora (com saldo e reservadas) entre ${fmtDateFull(r.from)} e ${fmtDateFull(r.to)}.</p>
+      B.innerHTML = `<p style="margin:0 0 8px"><b class="num" style="font-size:20px">${r.pct === null ? '<span class="nb">sem base no período</span>' : r.pct.toLocaleString('pt-BR') + '%'}</b></p><p class="hint" style="margin:0 0 10px">${r.served} de ${r.requested} linha(s) de pedido atendidas na hora (com saldo e reservadas) entre ${fmtDateFull(r.from)} e ${fmtDateFull(r.to)}.</p>
         ${r.rows.length ? `<div class="list">${r.rows.map(l => `<div><span class="t1" style="white-space:normal">Pedido nº ${l.number} · ${esc(l.sku)} ${esc(l.name)} <span class="hint">· ${esc(l.requester)} · ${fmtDateFull(l.day)}</span></span>${badge(l.immediate ? 'Atendida' : 'Em falta', l.immediate ? 'success' : 'destructive')}</div>`).join('')}</div>` : '<p class="hint">Nenhuma linha de pedido no período.</p>'}`; }
     catch (x) { B.innerHTML = errorBox(x, false); }
   };
@@ -207,12 +207,32 @@ export async function openRequest(id, X) {
   const d = drawer({ title: 'Pedido de balcão', body: skeleton(5) }); const body = $('.drawer-b', d.el), title = $('.drawer-h h2', d.el);
   let pick = null, ref = null;   // peça escolhida e referência do envio (a mesma até dar certo: repetir não reserva duas vezes)
   const act = async (fn, msg, btn) => { if (btn) busy(btn, true); try { const r = await fn(); if (msg) toast(msg); changed(); await load(); X.refresh(); return r; } catch (x) { toastError(x); } finally { if (btn && btn.isConnected) busy(btn, false); } };
+  // Entregar: escolhe como foi pago (o dinheiro entra no financeiro) antes de baixar o estoque
+  function deliver(q, btn) {
+    const tot = q.lines.filter(l => l.status === 'reserved').reduce((a, l) => a + Math.round(l.qty_m * l.price_cents / 1000), 0), F = S.finance && tot > 0;
+    const m = modal({ title: 'Entregar peças', size: 'sm', body: `<p class="muted" style="margin-top:0">As peças reservadas saem do estoque como venda de balcão${F ? ` e o valor de <b>${brl(tot)}</b> entra no financeiro` : ''}.</p>
+      ${F ? `<form id="dvF" class="form-grid"><div class="field full"><span>Como foi pago</span><div class="lv-opts">${Object.entries(S.pay).map(([k, t]) => `<label class="check"><input type="radio" name="payment" value="${k}" ${k === 'now' ? 'checked' : ''}>${esc(t)}</label>`).join('')}</div></div>
+        <label class="field" data-w="method"><span>Forma de pagamento</span><select class="select" name="method">${opts(Object.entries(S.methods), 'pix')}</select></label>
+        ${S.accounts.length ? `<label class="field" data-w="now"><span>Entrou na conta</span><select class="select" name="account_id">${opts(S.accounts.map(a => [a.id, a.name]), S.accounts[0].id)}</select></label>` : ''}
+        <label class="field" data-w="later" hidden><span>Vencimento</span><input class="input" type="date" name="due_date" value="${localToday()}"></label></form>` : ''}`,
+      actions: '<button class="btn secondary" data-close>Voltar</button><button class="btn primary" data-ok>Entregar</button>' });
+    const f = $('#dvF', m.el);
+    const sync = () => { if (!f) return; const p = f.payment.value; $$('[data-w]', f).forEach(x => { x.hidden = x.dataset.w === 'method' ? p === 'none' : x.dataset.w !== p; }); };
+    if (f) { $$('[name=payment]', f).forEach(r => r.onchange = sync); sync(); }
+    $('[data-ok]', m.el).onclick = e => {
+      const body = f ? { payment: f.payment.value, method: f.payment.value === 'none' ? null : f.method.value, account_id: f.account_id ? f.account_id.value : null, due_date: f.due_date.value || null } : {};
+      if (body.payment === 'later' && !body.due_date) return toast('Informe o vencimento', { tone: 'error' });
+      m.close(); act(() => post(`/parts/requests/${id}/deliver`, body), body.payment === 'later' ? 'Peças entregues · conta a receber criada' : body.payment === 'now' ? 'Peças entregues · recebimento lançado' : 'Peças entregues', btn);
+    };
+  }
   async function load() {
     let q; try { q = await get('/parts/requests/' + id); } catch (e) { body.innerHTML = errorBox(e, false); return; }
     title.textContent = `Pedido nº ${q.number} · ${q.requester}`; const open = ['draft', 'pending'].includes(q.status), C = S.can.counter;
     body.innerHTML = `<div class="stack">
       <div class="row" style="flex-wrap:wrap;gap:8px;align-items:center">${badge(q.status_label, RT[q.status])}<span class="hint">${q.vehicle ? esc(q.vehicle) + ' · ' : ''}${esc(q.unit_name || '')} · ${fmtDateTime(q.created_at)}</span></div>
       ${q.status === 'canceled' ? `<div class="callout">${icon('alert-triangle')}<div>Cancelado: ${esc(q.cancel_reason || '')}</div></div>` : ''}
+      ${q.status === 'done' ? `<div class="callout">${icon('check')}<div>Entregue em ${fmtDateTime(q.done_at)}${q.total_cents !== null && q.total_cents !== undefined ? ` · ${brl(q.total_cents)}` : ''}${q.payment_label ? ` · ${esc(q.payment_label)}${q.method_label ? ' (' + esc(q.method_label) + ')' : ''}` : ''}${q.fin_entry_id ? ' · lançado no financeiro' : ''}</div></div>
+        ${S.can.fiscal ? `<div class="chips"><a class="btn secondary sm" data-close href="#/fiscal?emitir=balcao:${q.id}:nfce">${icon('receipt')}Emitir NFC-e</a><a class="btn secondary sm" data-close href="#/fiscal?emitir=balcao:${q.id}:nfe">${icon('receipt')}Emitir NF-e</a></div>` : ''}` : ''}
       ${C && open ? `<div class="chips">${q.lines.some(l => l.status === 'reserved') ? `<button class="btn primary sm" id="rqD">${icon('handshake')}Entregar peças reservadas</button>` : ''}<button class="btn secondary sm" id="rqC">${icon('archive')}Cancelar pedido</button></div>` : ''}
       <section class="card"><div class="card-h"><h3>Peças</h3><b class="num">${brl(q.total_cents)}</b></div>
         ${q.lines.length ? q.lines.map(l => `<div class="hc-rec"><div class="row" style="flex-wrap:wrap;gap:8px;align-items:center">${badge(l.status_label, LT[l.status])}<b>${esc(l.sku)}</b><span>${esc(l.name)}</span><span class="num">${fq(l.qty_m, l.unit)} × ${brl(l.price_cents)}</span></div>
@@ -223,7 +243,7 @@ export async function openRequest(id, X) {
         <div class="toolbar"><input class="input" type="search" id="pq" placeholder="Código original, paralelo ou SKU" maxlength="60"><button class="btn secondary sm" id="pqB">${icon('search')}Buscar</button></div>
         <div id="pqR"></div></section>` : ''}
     </div>`;
-    const D2 = $('#rqD', body); if (D2) D2.onclick = async () => { if (await confirmDialog({ title: 'Entregar peças', message: 'As peças reservadas saem do estoque como venda de balcão.', confirm: 'Entregar' })) act(() => post(`/parts/requests/${id}/deliver`), 'Peças entregues', D2); };
+    const D2 = $('#rqD', body); if (D2) D2.onclick = () => deliver(q, D2);
     const C2 = $('#rqC', body); if (C2) C2.onclick = () => { const m = modal({ title: 'Cancelar pedido', size: 'sm', body: '<label class="field"><span>Motivo</span><input class="input" id="cxR" maxlength="300"></label>', actions: '<button class="btn secondary" data-close>Voltar</button><button class="btn primary" data-ok>Cancelar pedido</button>' });
       $('[data-ok]', m.el).onclick = () => { const v = $('#cxR', m.el).value.trim(); if (!v) return toast('Conte o motivo', { tone: 'error' }); m.close(); act(() => post(`/parts/requests/${id}/cancel`, { reason: v }), 'Pedido cancelado: reservas liberadas'); }; };
     $$('[data-rl]', body).forEach(b => b.onclick = () => act(() => post(`/parts/lines/${b.dataset.rl}/release`), 'Reserva liberada', b));
