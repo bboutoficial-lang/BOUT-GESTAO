@@ -20,6 +20,7 @@ before(async () => {
   own = client(S.base); await signup(own, 'Dono', 'dono@oslanca.com', 'Oficina Lança (fictícia)');
   other = client(S.base); await signup(other, 'Outra', 'outra@oslanca.com', 'Outra Oficina (fictícia)');
   for (const m of ['finance', 'stock', 'operations']) assert.equal((await own.post(`/modules/${m}/toggle`, { enabled: true, withDependencies: true })).status, 200, m);
+  assert.equal((await other.post('/modules/operations/toggle', { enabled: true, withDependencies: true })).status, 200);
   cust = (await own.post('/customers', { name: 'Cliente OS (fictício)' })).data.id;
   prod = (await own.post('/stock/products', { name: 'Pastilha (fictícia)', sku: 'PA-1', unit: 'UN', price_cents: 15000, initial_qty_m: 10000 })).data.id;
   os1 = await newOs();
@@ -53,6 +54,22 @@ test('estorna o estoque e cancela sem devolver duas vezes', async () => {
   assert.equal((await own.post(`/operations/orders/${id}/status`, { status: 'canceled', reason: 'Cliente desistiu (fictício)' })).status, 200);
   assert.equal(await balance(), base, 'cancelar devolve só o que saiu');
   assert.equal((await own.post(`/operations/orders/${id}/stock`, { apply: false })).status, 409);
+});
+
+test('áudio acha a OS aberta pelo nome completo, nome e sobrenome, placa falada com espaço ou carro', async () => {
+  const c = await own.post('/operations/orders', { new_customer: { name: 'Marcos Antônio da Silva (fictício)' }, vehicle: { plate: 'QWE4R56', model: 'Onix Plus', color: 'Prata' }, no_approval: true });
+  assert.equal(c.status, 200, JSON.stringify(c.data));
+  const find = async text => (await own.post('/operations/voice', { text })).data.open_orders;
+  let r = await find('anota pro Marcos Antônio da Silva fictício, precisa trocar a pastilha');
+  assert.equal(r[0].id, c.data.id); assert.ok(r[0].why.includes('nome completo'));
+  r = await find('o Marcos fictício voltou com barulho na roda');
+  assert.equal(r[0].id, c.data.id, 'nome e sobrenome'); assert.ok(r[0].why.includes('nome e sobrenome'));
+  r = await find('Onix Plus placa QWE 4R56 precisa de óleo');
+  assert.equal(r[0].id, c.data.id); assert.deepEqual(r[0].why, ['placa', 'carro']);
+  r = await find('aquele onix plus prata precisa alinhar');
+  assert.ok(r.some(x => x.id === c.data.id && x.why.includes('carro')), 'só pelo carro também aparece para escolher');
+  assert.equal((await find('o Pedro Souza precisa de óleo no Gol')).some(x => x.id === c.data.id), false, 'outra pessoa e outro carro não acham');
+  assert.equal((await other.post('/operations/voice', { text: 'Marcos Antônio da Silva fictício placa QWE4R56' })).data.open_orders.length, 0, 'outra empresa não acha');
 });
 
 test('lança a conta a receber pelo ⋮ e estorna enquanto não foi recebida', async () => {

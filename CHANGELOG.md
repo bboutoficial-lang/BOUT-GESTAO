@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.96.0] · 05/12/2026 · Impressões nas cores BOUT e áudio na OS que já existe
+### Alterado
+- **Impressões nas cores do padrão BOUT** (amarelo #FFD500 e preto #101010): faixa amarela no cabeçalho, etiquetas "Empresa" e "Cliente" em preto com letra amarela, quadros com fundo amarelo claro, cabeçalho das tabelas em amarelo, títulos de seção com marca amarela e selo "Powered by BOUT" preto e amarelo. Na bobina (PDV e comanda) as cores ficam leves para a impressora térmica. Empresas com White Label continuam com impressão neutra.
+- **Falar pedido numa OS que já existe**: o áudio procura nas OS em aberto o nome completo do cliente (ou nome e sobrenome), a placa (mesmo falada com espaço, como "QWE 4R56") e o carro (modelo), além do nº da OS. A lista mostra por que cada OS foi achada e a mais certa vem primeiro; dá para escolher outra ou abrir uma OS nova.
 ## [0.95.0] · 05/12/2026 · Impressões no padrão da empresa e lançamentos pelo ⋮ da OS
 ### Adicionado
 - **Todas as impressões no mesmo padrão**: logo da empresa no canto superior esquerdo, título e dados do documento à direita, quadro **Empresa** (nome, razão social, CNPJ/IE, telefone, e-mail e endereço do emitente fiscal) e quadro **Cliente** separados, e rodapé "Powered by BOUT".

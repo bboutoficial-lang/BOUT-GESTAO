@@ -374,6 +374,29 @@ function parseSpoken(text) {
     color: cut(one.color && one.color.split(' ')[0], 40), km, problem: cut(prob.join(', '), 4000), items: items.slice(0, 30) };
 }
 const likeAll = (col, ws) => ws.map(() => `bout_fold(${col}) LIKE ?`).join(' AND ');
+// Áudio numa OS que já existe: procura nas OS em aberto o nº dito, a placa (mesmo falada com espaços), o nome completo
+// do cliente (ou nome e sobrenome) e o carro (modelo). Cada OS volta com o motivo; a mais certa vem primeiro.
+function openOrdersSpoken(cid, text, { num, vid, cus }) {
+  const T = ' ' + D.fold(text).replace(/[^a-z0-9]+/g, ' ').trim() + ' ', TA = T.replace(/ /g, '');
+  const has = ws => ws.length && T.includes(' ' + ws.join(' ') + ' ');
+  const rows = D.all(`SELECT o.id, o.number, o.title, o.status, o.customer_id, o.vehicle_id, c.name AS customer, v.plate, v.model FROM ops_orders o JOIN customers c ON c.id=o.customer_id LEFT JOIN ops_vehicles v ON v.id=o.vehicle_id
+    WHERE o.company_id=? AND o.archived_at IS NULL AND o.status IN ('quote','awaiting','approved','rejected','in_progress') ORDER BY o.number DESC LIMIT 500`, cid);
+  const out = [];
+  for (const r of rows) {
+    const nw = D.fold(r.customer).replace(/[^a-z0-9]+/g, ' ').trim().split(' ').filter(Boolean);
+    const mw = D.fold(r.model || '').replace(/[^a-z0-9]+/g, ' ').trim().split(' ').filter(w => w.length >= 2 && !/^(19|20)\d{2}$/.test(w));
+    const why = []; let score = 0;
+    if (num && r.number === num) { score += 100; why.push('nº da OS'); }
+    const plate = r.plate && String(r.plate).toLowerCase();
+    if ((vid && r.vehicle_id === vid) || (plate && plate.length >= 7 && TA.includes(plate))) { score += 90; why.push('placa'); }
+    if (nw.length >= 2 && has(nw)) { score += 80; why.push('nome completo'); }
+    else if (nw.length >= 2 && has([nw[0], nw[nw.length - 1]])) { score += 70; why.push('nome e sobrenome'); }
+    else if (cus && r.customer_id === cus && !why.includes('placa')) { score += 60; why.push('cliente'); }
+    if (mw.length && has(mw)) { score += why.length ? 20 : 30; why.push('carro'); }
+    if (score) out.push({ id: r.id, number: r.number, title: r.title, status: r.status, customer: r.customer, plate: r.plate, model: r.model, status_label: STATUS[r.status], why, score });
+  }
+  return out.sort((a, b) => b.score - a.score || b.number - a.number).slice(0, 6);
+}
 const cap = s => (s ? s.charAt(0).toUpperCase() + s.slice(1) : s);
 // Liga o que foi dito ao cadastro: veículo pela placa (e seu dono), cliente pelo nome, serviços e peças pelas palavras do nome
 function matchSpoken(ctx, f) {
@@ -917,11 +940,7 @@ function register(on) {
     if (!fields) fields = parseSpoken(text);
     const match = matchSpoken(ctx, fields), vid = match.vehicle && match.vehicle.id, cus = match.customer && match.customer.id;
     const num = (D.fold(text).match(/(?:ordem de servico|ordem|os|o s)\s+(?:numero|n[o.º°]*)\s*(\d{1,6})|ordem de servico\s+(\d{1,6})/) || []).slice(1).find(Boolean);
-    const conds = [], ca = [];
-    if (num) { conds.push('o.number=?'); ca.push(Number(num)); } if (vid) { conds.push('o.vehicle_id=?'); ca.push(vid); } if (cus) { conds.push('o.customer_id=?'); ca.push(cus); }
-    const open_orders = conds.length ? D.all(`SELECT o.id, o.number, o.title, o.status, c.name AS customer, v.plate FROM ops_orders o JOIN customers c ON c.id=o.customer_id LEFT JOIN ops_vehicles v ON v.id=o.vehicle_id
-        WHERE o.company_id=? AND o.archived_at IS NULL AND o.status IN ('quote','awaiting','approved','rejected','in_progress') AND (${conds.join(' OR ')}) ORDER BY o.number DESC LIMIT 5`, cid, ...ca)
-      .map(r => ({ ...r, status_label: STATUS[r.status] })) : [];
+    const open_orders = openOrdersSpoken(cid, text, { num: num ? Number(num) : null, vid, cus });
     return { source, note, credits, fields, match, open_orders };
   });
   on('POST', '/operations/orders/:id/archive', async (ctx, req, P) => {

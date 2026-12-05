@@ -54,6 +54,7 @@ Atualizado em 02/12/2026 (etapa 2 + ajuste do primeiro acesso).
 - [x] **BOUT Legal** (03/12/2026): solicitações jurídicas, rede de advogados habilitados (OAB) cadastrada pela equipe BOUT, encaminhamento, proposta e contratação com aceite (sem cobrança pelo BOUT), prazos, reuniões, comunicação privada e arquivos criptografados, documentos vinculados e histórico. v0.26.0
 - [x] **BOUT Accounting** (03/12/2026): conectar o próprio contador ou contratar da rede BOUT (proposta mensal com aceite, sem cobrança), documentos e documentos fiscais, guias com lançamento em contas a pagar, calendário de obrigações recorrente, solicitações, relatórios, mensagens e arquivos criptografados, encerrar vínculo. v0.27.0
 - [x] **BOUT Website** (03/12/2026): página pública sem programação (`/site/<endereço>`) com serviços, catálogo, horários, contatos, WhatsApp, contato, orçamento e agendamento; rascunho, prévia e publicação; leads no CRM com autorização do visitante; domínio próprio anotado (ativação futura). v0.28.0
+- [x] **Impressões nas cores BOUT + áudio anota na OS existente pelo nome completo, carro ou placa** (05/12/2026). v0.96.0
 - [x] **Impressões no padrão da empresa + lançar estoque/contas pelo ⋮ da OS** (05/12/2026): logo, quadros Empresa e Cliente e Powered by BOUT em todos os impressos. v0.95.0
 - [x] **Menu ⋮ nos pedidos da OS e de Vendas online** (05/12/2026): ações essenciais de cada pedido direto na lista. v0.94.0
 - [x] **Logística reversa no PDV** (05/12/2026): devolução do pedido com rastreio, volta ao estoque e reembolso em contas a pagar. v0.93.0

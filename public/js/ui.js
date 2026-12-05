@@ -215,7 +215,15 @@ export function printSheet({ title, sub = [], customer = null, body = '', size =
   const C = PB.company || {}, logo = okImg(PB.logo) ? `<img src="${esc(PB.logo)}" alt="">` : `<b>${esc(C.name || '')}</b>`;
   const boxes = [company ? printBox('Empresa', C) : '', printBox('Cliente', customer)].filter(Boolean);
   const subs = (Array.isArray(sub) ? sub : [sub]).filter(Boolean);
-  const powered = PB.hide_bout ? '' : `<span class="pb">Powered by ${BOUT_MARK}<b>BOUT</b></span>`;
+  const powered = PB.hide_bout ? '' : `<span class="pb">Powered by <span class="bm">${BOUT_MARK}<b>BOUT</b></span></span>`;
+  // cores do padrão BOUT (amarelo #FFD500 + preto #101010); White Label fica neutro
+  const brand = PB.hide_bout ? '' : `body{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+    .ph{padding-bottom:10px;border-bottom:3px solid #FFD500}.ph h1{color:#101010}
+    .bl{background:#FFFBEA;border-color:#F3E3A0;border-left:4px solid #FFD500}.bl .k{display:inline-block;background:#101010;color:#FFD500;border-radius:4px;padding:1px 7px;margin-bottom:4px;letter-spacing:.1em}
+    thead th{background:#FFD500;color:#101010;border-bottom:0;font-weight:700}thead th:first-child{border-radius:6px 0 0 6px}thead th:last-child{border-radius:0 6px 6px 0}
+    h2{border-left:3px solid #FFD500;padding-left:7px}tfoot td,tfoot th,.tot td{border-top:2px solid #101010}
+    .pf{border-top:2px solid #FFD500}.pb .bm{display:inline-flex;align-items:center;gap:4px;background:#101010;border-radius:5px;padding:2px 7px}.pb .bm svg{color:#FFD500}.pb .bm b{color:#FFD500}
+    ${t ? '.bl{background:#fff}thead th{background:none;border-bottom:1px solid #000}' : ''}`;
   w.document.write(`<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>${esc(title)}</title><style>
     *{box-sizing:border-box}body{font:12.5px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:#111;margin:22px 26px}
     .ph{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;margin-bottom:12px}.ph .lg img{max-height:60px;max-width:210px;display:block}.ph .lg b{font-size:18px}
@@ -231,7 +239,7 @@ export function printSheet({ title, sub = [], customer = null, body = '', size =
     ${t ? `body{width:76mm;margin:4mm auto;font-size:11.5px}.ph{flex-direction:column;gap:6px;margin-bottom:8px}.ph .tt{text-align:left}.ph .lg img{max-height:48px;max-width:160px}.ph h1{font-size:14px}
     .bx{grid-template-columns:1fr;gap:6px;margin-bottom:8px}.bl{padding:6px 8px;border-radius:8px}th,td{padding:2px 0;border-bottom:0}hr{border:0;border-top:1px dashed #000;margin:6px 0}.c{text-align:center}.b{font-weight:700}
     .pf{flex-direction:column;gap:4px;margin-top:10px}` : ''}
-    @media print{body{margin:${t ? '0 auto' : '10mm 12mm'}}}${css}</style></head><body>
+    ${brand}@media print{body{margin:${t ? '0 auto' : '10mm 12mm'}}}${css}</style></head><body>
     <div class="ph"><div class="lg">${logo}</div><div class="tt"><h1>${esc(title)}</h1>${subs.map(s => `<div class="sb">${s}</div>`).join('')}</div></div>
     ${boxes.length ? `<div class="bx">${boxes.join('')}</div>` : ''}${body}
     <div class="pf"><span>${PB.hide_bout && PB.report_footer ? esc(PB.report_footer) + ' · ' : ''}Gerado em ${new Date().toLocaleString('pt-BR')}</span>${powered}</div></body></html>`);
