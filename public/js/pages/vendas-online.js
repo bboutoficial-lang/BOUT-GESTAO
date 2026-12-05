@@ -144,10 +144,10 @@ function changeStatus(o, to, done) {
 }
 
 function printOnline(o) {
-  printPage(`Pedido nº ${o.number}`, `<h1>Pedido nº ${o.number} · ${esc(o.channel_name)}</h1><p>${fmtDateFull(o.order_date)}${o.external_id ? ' · nº no canal ' + esc(o.external_id) : ''} · ${esc(o.status_label)}</p>
-    ${o.customer_name ? `<p><b>Cliente:</b> ${esc(o.customer_name)}</p>` : ''}${o.carrier || o.tracking_code ? `<p><b>Envio:</b> ${esc([o.carrier, o.tracking_code].filter(Boolean).join(' · '))}</p>` : ''}
+  printPage(`Pedido nº ${o.number}`, `${o.carrier || o.tracking_code ? `<p><b>Envio:</b> ${esc([o.carrier, o.tracking_code].filter(Boolean).join(' · '))}</p>` : ''}
     <table><thead><tr><th>Item</th><th>SKU</th><th class="r">Qtd.</th><th class="r">Unitário</th><th class="r">Total</th></tr></thead><tbody>${o.items.map(i => `<tr><td>${esc(i.title)}</td><td>${esc(i.sku || '')}</td><td class="r">${i.qty}</td><td class="r">${brl(i.unit_price_cents)}</td><td class="r">${brl(i.qty * i.unit_price_cents)}</td></tr>`).join('')}</tbody></table>
-    <p class="r">Produtos ${brl(o.items_cents)}${o.shipping_charged_cents ? ` · Frete ${brl(o.shipping_charged_cents)}` : ''}${o.discount_cents ? ` · Desconto − ${brl(o.discount_cents)}` : ''}</p>${o.notes ? `<p><b>Observações:</b> ${esc(o.notes)}</p>` : ''}`);
+    <p class="r">Produtos ${brl(o.items_cents)}${o.shipping_charged_cents ? ` · Frete ${brl(o.shipping_charged_cents)}` : ''}${o.discount_cents ? ` · Desconto − ${brl(o.discount_cents)}` : ''}</p>${o.notes ? `<p><b>Observações:</b> ${esc(o.notes)}</p>` : ''}`, { customer: o.customer_name ? { name: o.customer_name } : null,
+    sub: [`${esc(o.channel_name)}${o.external_id ? ' · nº no canal ' + esc(o.external_id) : ''}`, `${fmtDateFull(o.order_date)} · ${esc(o.status_label)}`] });
 }
 
 /* ---------- canal ---------- */

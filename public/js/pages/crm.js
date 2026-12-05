@@ -1,7 +1,7 @@
 // BOUT CRM: funil Kanban (arrastar), lista, follow-ups, relatórios e configuração (funis, etapas e metas).
 import { get, post, put } from '../api.js';
 import { delBtn, delBtnText, bindDelete } from '../trash.js';
-import { $, $$, esc, icon, empty, errorBox, skeleton, drawer, modal, toast, toastError, busy, opts, badge, fmtDate, fmtDateFull, localToday, confirmDialog } from '../ui.js';
+import { $, $$, esc, icon, empty, errorBox, skeleton, drawer, modal, toast, toastError, busy, opts, badge, fmtDate, fmtDateFull, localToday, confirmDialog , printSheet } from '../ui.js';
 
 const brl = c => (c === null || c === undefined ? '—' : (c / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }));
 const brlShort = c => (c >= 100000000 ? `R$ ${(c / 100000000).toLocaleString('pt-BR', { maximumFractionDigits: 1 })} mi` : c >= 100000 ? `R$ ${(c / 100000).toLocaleString('pt-BR', { maximumFractionDigits: 1 })} mil` : brl(c));
@@ -189,26 +189,17 @@ async function openProposal(app, deal, pid, after) {
   const pr = $('#pPrint', m.el); if (pr) pr.onclick = () => printProposal(p);
 }
 function printProposal(p) {
-  const w = window.open('', '_blank'); if (!w) return toast('Permita pop-ups para imprimir', { tone: 'error' });
-  const c = p.company, logo = c.logo && /^data:image\/(png|jpeg|webp|svg\+xml);base64,/.test(c.logo) ? `<img src="${c.logo}" style="max-height:56px;max-width:180px">` : '';
-  w.document.write(`<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>${esc(PKIND[p.kind])} nº ${p.number}</title><style>
-    body{font:14px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:#111;max-width:780px;margin:32px auto;padding:0 24px}
-    header{display:flex;justify-content:space-between;align-items:flex-start;border-bottom:2px solid #111;padding-bottom:14px;margin-bottom:20px}
-    h1{font-size:22px;margin:0}h2{font-size:15px;margin:22px 0 8px}table{width:100%;border-collapse:collapse}th,td{padding:8px;border-bottom:1px solid #ddd;text-align:left}
-    td.r,th.r{text-align:right}.tot td{font-weight:700;border-bottom:0}.muted{color:#666}pre{white-space:pre-wrap;font:inherit}.sign{display:flex;gap:40px;margin-top:60px}.sign div{flex:1;border-top:1px solid #111;padding-top:6px;text-align:center}
-    @media print{body{margin:0}}</style></head><body>
-    <header><div>${logo}<h1>${esc(c.name)}</h1>${c.profile ? `<div class="muted">${esc(c.profile.legal_name)}${c.profile.document ? ' · ' + esc(c.profile.document) : ''}<br>${esc(c.profile.email || '')}${c.profile.phone ? ' · ' + esc(c.profile.phone) : ''}</div>` : ''}</div>
-      <div style="text-align:right"><b>${esc(PKIND[p.kind])} nº ${p.number}</b><div class="muted">Emitida em ${fmtDateFull(p.created_at.slice(0, 10))}${p.valid_until ? `<br>Válida até ${fmtDateFull(p.valid_until)}` : ''}</div></div></header>
-    <p><b>Para:</b> ${esc(p.deal.customer || '')}${p.deal.contact && p.deal.contact !== p.deal.customer ? ` (A/C ${esc(p.deal.contact)})` : ''}${p.deal.email ? ' · ' + esc(p.deal.email) : ''}${p.deal.phone ? ' · ' + esc(p.deal.phone) : ''}</p>
-    <h2>${esc(p.title)}</h2>
+  const D = p.deal || {};
+  printSheet({ title: `${PKIND[p.kind]} nº ${p.number}`, sub: [`Emitida em ${fmtDateFull(p.created_at.slice(0, 10))}${p.valid_until ? ` · válida até ${fmtDateFull(p.valid_until)}` : ''}`],
+    customer: D.customer ? { label: 'Para', name: D.customer, email: D.email, phone: D.phone, extra: [D.contact && D.contact !== D.customer ? `A/C ${D.contact}` : ''] } : null,
+    css: '.tot td{font-weight:700;border-bottom:0}',
+    body: `<h2>${esc(p.title)}</h2>
     <table><thead><tr><th>Item</th><th class="r">Qtd.</th><th class="r">Valor unit.</th><th class="r">Total</th></tr></thead><tbody>
     ${p.items.map(i => `<tr><td>${esc(i.description)}</td><td class="r">${i.quantity}</td><td class="r">${brl(i.unit_cents)}</td><td class="r">${brl(i.quantity * i.unit_cents)}</td></tr>`).join('')}
     ${p.discount_cents ? `<tr><td colspan="3" class="r">Subtotal</td><td class="r">${brl(p.subtotal_cents)}</td></tr><tr><td colspan="3" class="r">Desconto</td><td class="r">− ${brl(p.discount_cents)}</td></tr>` : ''}
     <tr class="tot"><td colspan="3" class="r">Total</td><td class="r">${brl(p.total_cents)}</td></tr></tbody></table>
     ${p.terms ? `<h2>${p.kind === 'contract' ? 'Cláusulas' : 'Condições'}</h2><pre>${esc(p.terms)}</pre>` : ''}
-    ${p.kind === 'contract' ? `<div class="sign"><div>${esc(c.name)}</div><div>${esc(p.deal.customer || '')}</div></div>` : `<p class="muted" style="margin-top:30px">Responsável: ${esc(p.deal.owner || '')}</p>`}
-    </body></html>`);
-  w.document.close(); w.focus(); setTimeout(() => w.print(), 300);
+    ${p.kind === 'contract' ? `<div class="sign"><div>${esc(p.company.name)}</div><div>${esc(D.customer || '')}</div></div>` : `<p class="muted" style="margin-top:30px">Responsável: ${esc(D.owner || '')}</p>`}` });
 }
 
 /* ---------- página ---------- */

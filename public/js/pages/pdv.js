@@ -1,7 +1,7 @@
 // BOUT PDV: vender (leitor de código de barras, carrinho, desconto, pagamentos com troco), caixa, vendas, relatórios.
 import { get, post, put } from '../api.js';
 import { listView, downloadCsv, printList } from '../listview.js';
-import { $, $$, esc, icon, empty, errorBox, skeleton, modal, toast, toastError, busy, opts, badge, fmtDateFull, fmtDateTime, localToday, confirmDialog } from '../ui.js';
+import { $, $$, esc, icon, empty, errorBox, skeleton, modal, toast, toastError, busy, opts, badge, fmtDateFull, fmtDateTime, localToday, confirmDialog , printSheet } from '../ui.js';
 
 const brl = c => (c === null || c === undefined ? '—' : (c / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }));
 function parseMoney(v) {
@@ -16,20 +16,15 @@ const moneyVal = c => (c === null || c === undefined ? '' : (c / 100).toLocaleSt
 const changed = () => window.dispatchEvent(new CustomEvent('bout:data'));
 
 function printReceipt(s) {
-  const w = window.open('', '_blank', 'width=420,height=700'); if (!w) return toast('Permita pop-ups para imprimir', { tone: 'error' });
   const M = { cash: 'Dinheiro', pix: 'Pix', debit: 'Débito', credit: 'Crédito', other: 'Outro' };
   const paid = s.payments.reduce((a, p) => a + p.received_cents, 0);
-  w.document.write(`<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>Comprovante ${s.number}</title><style>
-    body{font:12px/1.4 ui-monospace,Menlo,Consolas,monospace;width:300px;margin:10px auto;color:#000}h1{font-size:14px;text-align:center;margin:4px 0}.c{text-align:center}hr{border:0;border-top:1px dashed #000;margin:8px 0}
-    table{width:100%;border-collapse:collapse}td{vertical-align:top;padding:1px 0}td.r{text-align:right;white-space:nowrap}.b{font-weight:700}@media print{body{margin:0}}</style></head><body>
-    <h1>${esc(s.company.name)}</h1>${s.company.legal_name ? `<div class="c">${esc(s.company.legal_name)}${s.company.document ? '<br>' + esc(s.company.document) : ''}</div>` : ''}
-    <hr><div class="c b">COMPROVANTE DE VENDA Nº ${s.number}</div><div class="c">${fmtDateTime(s.created_at)} · ${esc(s.unit_name)}</div><div class="c b">NÃO É DOCUMENTO FISCAL</div><hr>
-    <table>${s.items.map(i => `<tr><td colspan="2">${esc(i.description)}</td></tr><tr><td>${fq(i.qty_m)} × ${brl(i.unit_price_cents)}</td><td class="r">${brl(i.total_cents)}</td></tr>`).join('')}</table><hr>
+  printSheet({ size: 'ticket', title: `Comprovante de venda nº ${s.number}`, sub: [`${fmtDateTime(s.created_at)} · ${esc(s.unit_name)}`, '<b>NÃO É DOCUMENTO FISCAL</b>'],
+    customer: s.customer ? { name: s.customer, document: s.customer_doc, phone: s.customer_phone, email: s.customer_email } : null,
+    body: `<table>${s.items.map(i => `<tr><td colspan="2">${esc(i.description)}</td></tr><tr><td>${fq(i.qty_m)} × ${brl(i.unit_price_cents)}</td><td class="r">${brl(i.total_cents)}</td></tr>`).join('')}</table><hr>
     <table><tr><td>Subtotal</td><td class="r">${brl(s.subtotal_cents)}</td></tr>${s.discount_cents ? `<tr><td>Desconto</td><td class="r">− ${brl(s.discount_cents)}</td></tr>` : ''}<tr class="b"><td>TOTAL</td><td class="r">${brl(s.total_cents)}</td></tr>
     ${s.payments.map(p => `<tr><td>${M[p.method]}${p.installments > 1 ? ` (${p.installments}x)` : ''}</td><td class="r">${brl(p.received_cents)}</td></tr>`).join('')}${paid > s.total_cents ? `<tr><td>Troco</td><td class="r">${brl(paid - s.total_cents)}</td></tr>` : ''}</table><hr>
-    ${s.customer ? `<div>Cliente: ${esc(s.customer)}</div>` : ''}<div>Vendedor: ${esc(s.seller || '')} · Operador: ${esc(s.operator || '')}</div>${s.status === 'canceled' ? '<div class="c b">VENDA CANCELADA</div>' : ''}
-    ${s.footer ? `<hr><div class="c">${esc(s.footer)}</div>` : ''}</body></html>`);
-  w.document.close(); w.focus(); setTimeout(() => w.print(), 300);
+    <div>Vendedor: ${esc(s.seller || '')} · Operador: ${esc(s.operator || '')}</div>${s.status === 'canceled' ? '<div class="c b">VENDA CANCELADA</div>' : ''}
+    ${s.footer ? `<hr><div class="c">${esc(s.footer)}</div>` : ''}` });
 }
 
 export default async function render({ root, query, app, route }) {

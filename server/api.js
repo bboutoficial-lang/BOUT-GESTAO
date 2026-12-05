@@ -32,6 +32,15 @@ function brandingOf(cid) {
   return { themeId: th.id, themeName: th.name, presetKey: th.preset_key, light: JSON.parse(th.tokens_light), dark: JSON.parse(th.tokens_dark),
     colorMode: b.color_mode, displayName: b.display_name, logo: b.logo_data, icon: b.icon_data };
 }
+// Quadro "Empresa" dos impressos: nome, razão social, CNPJ/IE e endereço (do emitente fiscal, quando houver), telefone e e-mail
+function printCompanyOf(c) {
+  const b = D.get('SELECT display_name FROM company_branding WHERE company_id=?', c.id) || {};
+  const bp = D.get('SELECT legal_name, cpf_cnpj, email, phone FROM billing_profiles WHERE company_id=?', c.id) || {};
+  let em = {}; try { em = JSON.parse((D.get('SELECT emitter_json FROM fiscal_settings WHERE company_id=?', c.id) || {}).emitter_json || '{}') || {}; } catch (_) { em = {}; }
+  const city = (D.get('SELECT city FROM units WHERE company_id=? AND archived_at IS NULL ORDER BY is_primary DESC, created_at LIMIT 1', c.id) || {}).city;
+  const address = [[em.logradouro, em.numero].filter(Boolean).join(', '), em.complemento, em.bairro, [em.municipio, em.uf].filter(Boolean).join('/'), em.cep ? 'CEP ' + String(em.cep).replace(/^(\d{5})(\d{3})$/, '$1-$2') : ''].filter(Boolean).join(' · ') || city || '';
+  return { name: b.display_name || c.name, legal_name: em.razao_social || bp.legal_name || '', document: em.cnpj || bp.cpf_cnpj || '', ie: em.ie || '', phone: em.telefone || bp.phone || '', email: bp.email || '', address };
+}
 function prefs(ctx, key) {
   const r = D.get('SELECT value_json FROM user_preferences WHERE user_id=? AND company_id=? AND key=?', ctx.user.id, ctx.company.id, key);
   return r ? JSON.parse(r.value_json) : null;
@@ -88,6 +97,7 @@ on('GET', '/bootstrap', ctx => {
     modules: mods.map(m => ({ key: m.key, name: m.name, icon: m.icon, status: m.status, inPlan: ctx.modules.inPlan.has(m.key), active: ctx.modules.active.has(m.key) })),
     labels: labelsOf(c.id),
     branding: brandingOf(c.id),
+    printCompany: printCompanyOf(c),
     whiteLabel: (({ hide_bout, report_logo, report_footer }) => ({ hide_bout, report_logo, report_footer }))(require('./whitelabel').effective(c.id)),
     prefs: { nav: prefs(ctx, 'nav'), dashboard: prefs(ctx, 'dashboard') },
     unread: D.get('SELECT count(*) n FROM notifications WHERE company_id=? AND user_id=? AND read_at IS NULL', c.id, ctx.user.id).n,

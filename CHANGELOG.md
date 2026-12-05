@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.95.0] · 05/12/2026 · Impressões no padrão da empresa e lançamentos pelo ⋮ da OS
+### Adicionado
+- **Todas as impressões no mesmo padrão**: logo da empresa no canto superior esquerdo, título e dados do documento à direita, quadro **Empresa** (nome, razão social, CNPJ/IE, telefone, e-mail e endereço do emitente fiscal) e quadro **Cliente** separados, e rodapé "Powered by BOUT".
+  - Vale para OS, pedido de venda e proposta, logística reversa, pedido on-line, comprovante do PDV e comanda do restaurante (bobina 80 mm), recibos, contas agrupadas, proposta e contrato do CRM, documentos, relatórios, consultoria, prontuário (quadro Paciente), QR codes do cardápio e as listas impressas.
+  - O quadro do cliente traz documento, telefone, e-mail e endereço completo do cadastro.
+  - Empresa com White Label (ocultar a marca BOUT) continua sem a marca nos impressos.
+- **⋮ da OS**: "Lançar estoque" (as peças autorizadas saem do estoque antes de concluir) e "Estornar estoque"; "Lançar contas" (o que falta receber cai direto em Contas a receber, com vencimento e forma de pagamento) e "Estornar contas" (cancela a conta enquanto não foi recebida).
+### Alterado
+- O estoque da OS passa a ser acertado pelo que já saiu: concluir depois de lançar não baixa de novo (só a diferença, se os itens mudaram) e cancelar devolve só o que saiu.
 ## [0.94.0] · 05/12/2026 · Menu ⋮ nos pedidos da OS e de Vendas online
 ### Adicionado
 - **Ordens de serviço**: menu ⋮ em cada OS da lista, só com o que a OS aceita naquele momento e com as mesmas permissões da tela da OS.

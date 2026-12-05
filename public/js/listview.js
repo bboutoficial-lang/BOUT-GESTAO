@@ -1,7 +1,7 @@
 // Lista padrão dos módulos: filtro recolhível à esquerda, busca e período no topo com os filtros aplicados
 // em chips, seleção em massa e barra lateral recolhível à direita (ações nos selecionados, informações e
 // ferramentas de apoio). A página só monta a tabela; o componente cuida do resto.
-import { $, $$, esc, icon, skeleton, errorBox, toast, toastError, confirmDialog, fmtDateFull, printLogo, printFooter } from './ui.js';
+import { $, $$, esc, icon, skeleton, errorBox, toast, toastError, confirmDialog, fmtDateFull, printLogo, printFooter , printSheet } from './ui.js';
 
 const PREF = 'bout-lv';
 const overlay = () => matchMedia('(max-width: 1100px)').matches;
@@ -208,7 +208,5 @@ export function downloadCsv(name, header, lines) {
 export function printList(title, el) {
   const t = el.querySelector('table.t'); if (!t) return toast('Nada para imprimir nesta lista', { tone: 'error' });
   const c = t.cloneNode(true); c.querySelectorAll('.lv-ck,button,input').forEach(x => x.remove());
-  const w = window.open('', '_blank'); if (!w) return toast('Permita pop-ups para imprimir', { tone: 'error' });
-  w.document.write(`<!doctype html><meta charset="utf-8"><title>${esc(title)}</title><style>body{font:12px system-ui,sans-serif;margin:24px}h1{font-size:16px}table{width:100%;border-collapse:collapse}th,td{border-bottom:1px solid #ccc;padding:6px 8px;text-align:left}.r{text-align:right}.hint{color:#666;font-size:11px}</style>${printLogo()}<h1>${esc(title)}</h1>${c.outerHTML}<p class="hint">${printFooter()}</p>`);
-  w.document.close(); w.focus(); setTimeout(() => w.print(), 300);
+  printSheet({ title, sub: [`${c.querySelectorAll('tbody tr').length} linha(s)`], body: c.outerHTML });
 }

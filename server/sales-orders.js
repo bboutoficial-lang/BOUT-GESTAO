@@ -110,7 +110,7 @@ function applyFinance(ctx, o, on) {
 function detail(ctx, o) {
   const cid = ctx.company.id;
   const items = D.all(`SELECT i.*, p.sku, p.barcode, p.price_cents AS list_price_cents FROM sal_order_items i JOIN stk_products p ON p.id=i.product_id WHERE i.order_id=? ORDER BY i.position`, o.id);
-  const c = o.customer_id ? D.get('SELECT id, name, document, email, phone, city, state FROM customers WHERE id=?', o.customer_id) : null;
+  const c = o.customer_id ? D.get('SELECT id, name, document, email, phone, street, number, complement, district, city, state, zip FROM customers WHERE id=?', o.customer_id) : null;
   return { ...o, kind_label: KIND[o.kind], status_label: ST[o.kind][o.status], items, installments: parseInst(o), customer: c,
     seller: (D.get('SELECT name FROM users WHERE id=?', o.seller_user_id) || {}).name || null,
     entries: D.all('SELECT e.id, e.due_date, e.amount_cents, e.paid_date, e.canceled_at FROM sal_order_entries x JOIN fin_entries e ON e.id=x.entry_id WHERE x.order_id=? ORDER BY e.canceled_at IS NOT NULL, e.due_date', o.id),

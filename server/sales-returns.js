@@ -23,6 +23,7 @@ function detail(ctx, r) {
   const o = D.get('SELECT id, number, stock_applied_at, unit_id FROM sal_orders WHERE id=?', r.order_id);
   return { ...r, status_label: ST[r.status], refund_label: r.refund_method ? REFUND[r.refund_method] : null, order: o,
     customer: r.customer_id ? (D.get('SELECT name, phone FROM customers WHERE id=?', r.customer_id) || {}).name : null,
+    customer_info: r.customer_id ? D.get('SELECT name, document, phone, email, street, number, complement, district, city, state, zip FROM customers WHERE id=?', r.customer_id) : null,
     items: D.all('SELECT * FROM sal_return_items WHERE return_id=?', r.id),
     entry: r.fin_entry_id ? D.get('SELECT id, amount_cents, due_date, paid_date, canceled_at FROM fin_entries WHERE id=?', r.fin_entry_id) : null };
 }

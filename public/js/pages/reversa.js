@@ -2,7 +2,7 @@
 // (volta ao estoque) → finalizada (reembolso em contas a pagar). A devolução nasce no ⋮ do pedido.
 import { get, post, put } from '../api.js';
 import { listView, printList } from '../listview.js';
-import { $, $$, esc, icon, empty, modal, toast, toastError, busy, opts, badge, fmtDateFull, fmtDateTime } from '../ui.js';
+import { $, $$, esc, icon, empty, modal, toast, toastError, busy, opts, badge, fmtDateFull, fmtDateTime , custBox } from '../ui.js';
 import { printPage } from './fin-nf.js';
 
 const brl = c => (c === null || c === undefined ? '—' : (c / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }));
@@ -69,10 +69,10 @@ async function act(a, r, M, done) {
   }
   if (a === 'print') {
     const d = await get(base);
-    printPage(`Devolução nº ${d.number}`, `<h1>Logística reversa nº ${d.number}</h1><p>Pedido de venda nº ${d.order.number} · ${esc(d.customer || '')} · aberta em ${fmtDateTime(d.created_at)} · ${esc(d.status_label)}</p>
-      <p>Motivo: ${esc(d.reason)}</p>${d.tracking_code ? `<p>${esc(d.carrier || 'Rastreio')}: <b>${esc(d.tracking_code)}</b></p>` : ''}
+    printPage(`Logística reversa nº ${d.number}`, `<p>Motivo: ${esc(d.reason)}</p>${d.tracking_code ? `<p>${esc(d.carrier || 'Rastreio')}: <b>${esc(d.tracking_code)}</b></p>` : ''}
       <table><thead><tr><th>Item</th><th class="r">Qtd.</th><th class="r">Valor un.</th><th class="r">Total</th></tr></thead><tbody>${d.items.map(i => `<tr><td>${esc(i.description)}</td><td class="r">${qtyTxt(i.qty_m)}</td><td class="r">${brl(i.unit_price_cents)}</td><td class="r">${brl(i.total_cents)}</td></tr>`).join('')}</tbody></table>
-      <h2 class="r">Total: ${brl(d.total_cents)}</h2>${d.refund_label ? `<p>Reembolso: ${esc(d.refund_label)}${d.refund_cents ? ' · ' + brl(d.refund_cents) : ''}</p>` : ''}${d.notes ? `<p>${esc(d.notes)}</p>` : ''}`);
+      <h2 class="r">Total: ${brl(d.total_cents)}</h2>${d.refund_label ? `<p>Reembolso: ${esc(d.refund_label)}${d.refund_cents ? ' · ' + brl(d.refund_cents) : ''}</p>` : ''}${d.notes ? `<p>${esc(d.notes)}</p>` : ''}`, { customer: custBox(d.customer_info) || (d.customer ? { name: d.customer } : null),
+      sub: [`Pedido de venda nº ${d.order.number} · aberta em ${fmtDateTime(d.created_at)}`, esc(d.status_label)] });
   }
 }
 function menuItems(r, M) {

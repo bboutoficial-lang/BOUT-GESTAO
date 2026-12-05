@@ -2,7 +2,7 @@
 // prazos, situação e PDF; modelos reutilizáveis com variáveis; arquivos (PDF, imagens, Word, Excel).
 // Assinatura eletrônica ainda não está integrada: o PDF é assinado fora e a assinatura é registrada aqui.
 import { get, post, put } from '../api.js';
-import { $, $$, esc, icon, empty, errorBox, skeleton, drawer, modal, toast, toastError, busy, opts, badge, fmtDateFull, fmtDateTime, confirmDialog , printLogo, printFooter } from '../ui.js';
+import { $, $$, esc, icon, empty, errorBox, skeleton, drawer, modal, toast, toastError, busy, opts, badge, fmtDateFull, fmtDateTime, confirmDialog , printLogo, printFooter , printSheet } from '../ui.js';
 
 const brl = c => (c === null || c === undefined ? '—' : (c / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }));
 function parseMoney(v) {
@@ -33,18 +33,12 @@ async function download(id) {
 }
 // PDF: documento à parte para imprimir ou "Salvar como PDF" (como as propostas do CRM)
 function printDoc(d, body, version) {
-  const w = window.open('', '_blank'); if (!w) return toastError(new Error('Permita pop-ups para exportar o PDF'));
   const co = d.company || {}, cu = d.customer_doc;
-  w.document.write(`<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>${esc(d.kind_label)} nº ${d.number} · ${esc(d.title)}</title><style>body{font:14px/1.6 system-ui,sans-serif;color:#111;margin:40px}
-    header{display:flex;justify-content:space-between;gap:20px;border-bottom:1px solid #ddd;padding-bottom:12px;margin-bottom:20px}h1{font-size:20px;margin:0}.muted{color:#666;font-size:12.5px}pre{white-space:pre-wrap;font:inherit;margin:0}
-    .sign{display:flex;gap:40px;margin-top:70px}.sign div{flex:1;border-top:1px solid #111;padding-top:6px;text-align:center;font-size:13px}footer{margin-top:40px;color:#888;font-size:11px}@media print{body{margin:0}}</style></head><body>
-    <header><div>${printLogo()}<h1>${esc(co.name || '')}</h1>${co.legal_name ? `<div class="muted">${esc(co.legal_name)}${co.cpf_cnpj ? ' · ' + esc(fmtDoc(co.cpf_cnpj)) : ''}</div>` : ''}</div>
-      <div style="text-align:right"><b>${esc(d.kind_label)} nº ${d.number}</b><div class="muted">Versão ${version}${d.due_date ? ` · Prazo: ${fmtDateFull(d.due_date)}` : ''}${d.value_cents != null ? ` · Valor: ${brl(d.value_cents)}` : ''}</div></div></header>
-    <h2 style="font-size:17px;margin:0 0 14px">${esc(d.title)}</h2><pre>${esc(body)}</pre>
+  printSheet({ title: `${d.kind_label} nº ${d.number}`, sub: [`Versão ${version}${d.due_date ? ` · prazo ${fmtDateFull(d.due_date)}` : ''}${d.value_cents != null ? ` · valor ${brl(d.value_cents)}` : ''}`],
+    customer: cu && cu.name ? { name: cu.name, document: cu.document } : null,
+    body: `<h2 style="font-size:16px;margin:0 0 12px">${esc(d.title)}</h2><pre>${esc(body)}</pre>
     ${d.kind === 'contract' || d.kind === 'proposal' ? `<div class="sign"><div>${esc(co.legal_name || co.name || '')}</div><div>${esc(cu ? cu.name : 'Contratante')}${cu && cu.document ? '<br>' + esc(cu.document) : ''}</div></div>` : ''}
-    ${d.status === 'signed' ? `<p class="muted" style="margin-top:20px">Assinatura registrada em ${fmtDateFull(d.signed_at)}: ${esc(d.signed_note || '')}</p>` : ''}
-    <footer>${printFooter()}</footer></body></html>`);
-  w.document.close(); w.focus(); setTimeout(() => w.print(), 300);
+    ${d.status === 'signed' ? `<p class="muted" style="margin-top:20px">Assinatura registrada em ${fmtDateFull(d.signed_at)}: ${esc(d.signed_note || '')}</p>` : ''}` });
 }
 const varsHelp = S => `<details class="full"><summary class="hint" style="cursor:pointer">Variáveis que você pode usar no texto</summary><div class="chips" style="margin-top:8px">${S.vars.map(([k, l]) => `<button type="button" class="badge neutral" data-var="${k}" title="${esc(l)}" style="cursor:pointer;border:0">{{${k}}}</button>`).join('')}</div><p class="hint" style="margin:6px 0 0">Ao criar o documento, as variáveis viram os dados do cliente e da empresa. O que não estiver cadastrado fica com uma linha em branco para preencher.</p></details>`;
 const bindVars = (el, ta) => $$('[data-var]', el).forEach(b => b.onclick = () => { const v = `{{${b.dataset.var}}}`, s = ta.selectionStart ?? ta.value.length; ta.value = ta.value.slice(0, s) + v + ta.value.slice(ta.selectionEnd ?? s); ta.focus(); ta.selectionStart = ta.selectionEnd = s + v.length; });
@@ -213,16 +207,11 @@ async function fileForm({ S, file, row, scan, onDone }) {
 }
 // Relatório do período: lista para imprimir ou salvar em PDF
 function printArchive(r, st, S) {
-  const w = window.open('', '_blank'); if (!w) return toastError(new Error('Permita pop-ups para gerar o relatório'));
   const per = st.from || st.to ? `${st.from ? fmtDateFull(st.from) : 'início'} a ${st.to ? fmtDateFull(st.to) : 'hoje'}` : 'Todas as datas';
-  w.document.write(`<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>Relatório de documentos · ${esc(per)}</title><style>body{font:13px/1.5 system-ui,sans-serif;color:#111;margin:32px}h1{font-size:18px;margin:8px 0 2px}.muted{color:#666;font-size:12px}
-    table{width:100%;border-collapse:collapse;margin-top:16px}th,td{text-align:left;padding:6px 8px;border-bottom:1px solid #ddd;vertical-align:top}th{font-size:11px;text-transform:uppercase;color:#666}.r{text-align:right}footer{margin-top:28px;color:#888;font-size:11px}@media print{body{margin:0}}</style></head><body>
-    ${printLogo()}<h1>Relatório de documentos</h1><div class="muted">Período: ${esc(per)}${st.cat ? ` · Categoria: ${esc(S.kinds[st.cat])}` : ''}${st.fq ? ` · Busca: "${esc(st.fq)}"` : ''} · Gerado em ${fmtDateFull(localToday())}</div>
-    <table><thead><tr><th>Data</th><th>Documento</th><th>Categoria</th><th>Emitente / parte</th><th>Nº</th><th>Vencimento</th><th class="r">Valor</th></tr></thead><tbody>
+  printSheet({ title: 'Relatório de documentos', sub: [`Período: ${esc(per)}${st.cat ? ` · Categoria: ${esc(S.kinds[st.cat])}` : ''}${st.fq ? ` · Busca: "${esc(st.fq)}"` : ''}`],
+    body: `<table><thead><tr><th>Data</th><th>Documento</th><th>Categoria</th><th>Emitente / parte</th><th>Nº</th><th>Vencimento</th><th class="r">Valor</th></tr></thead><tbody>
     ${r.rows.map(f => `<tr><td>${fmtDateFull(f.date)}</td><td><b>${esc(f.title || f.name)}</b>${f.summary ? `<div class="muted">${esc(f.summary)}</div>` : ''}</td><td>${esc(f.category_label)}</td><td>${esc(f.party || '—')}</td><td>${esc(f.ref_number || '—')}</td><td>${f.due_date ? fmtDateFull(f.due_date) : '—'}</td><td class="r">${f.amount_cents != null ? brl(f.amount_cents) : '—'}</td></tr>`).join('')}
-    </tbody><tfoot><tr><th colspan="6">${r.total.count} documento(s)</th><th class="r">${brl(r.total.amount_cents)}</th></tr></tfoot></table>
-    <footer>${printFooter()}</footer></body></html>`);
-  w.document.close(); w.focus(); setTimeout(() => w.print(), 300);
+    </tbody><tfoot><tr><th colspan="6">${r.total.count} documento(s)</th><th class="r">${brl(r.total.amount_cents)}</th></tr></tfoot></table>` });
 }
 
 /* ---------- página ---------- */

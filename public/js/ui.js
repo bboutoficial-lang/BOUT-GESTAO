@@ -195,6 +195,49 @@ let PB = {};
 export const setPrintBrand = b => { PB = b || {}; };
 export const printLogo = () => (PB.hide_bout && PB.report_logo && PB.logo && /^data:image\/(png|jpeg|webp|svg\+xml);base64,/.test(PB.logo) ? `<img src="${esc(PB.logo)}" alt="" style="max-height:44px;max-width:180px;display:block;margin-bottom:12px">` : '');
 export const printFooter = () => { const d = new Date().toLocaleString('pt-BR'); return PB.hide_bout ? `${PB.report_footer ? esc(PB.report_footer) + ' · ' : ''}Gerado em ${d}` : `Gerado no BOUT Business em ${d}`; };
+/* ---------- impressos: padrão único (logo da empresa no canto superior esquerdo, quadros Empresa e Cliente,
+   rodapé "Powered by BOUT"). size 'ticket' = bobina 80 mm. customer: { label, name, document, phone, email, address, extra[] } */
+const pDigits = v => String(v || '').replace(/\D/g, '');
+export const fmtDocBR = v => { const d = pDigits(v); return d.length === 14 ? d.replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/, '$1.$2.$3/$4-$5') : d.length === 11 ? d.replace(/^(\d{3})(\d{3})(\d{3})(\d{2})$/, '$1.$2.$3-$4') : String(v || ''); };
+export const fmtPhoneBR = v => { let d = pDigits(v); if (d.length > 11 && d.startsWith('55')) d = d.slice(2); return d.length === 11 ? d.replace(/^(\d{2})(\d{5})(\d{4})$/, '($1) $2-$3') : d.length === 10 ? d.replace(/^(\d{2})(\d{4})(\d{4})$/, '($1) $2-$3') : String(v || ''); };
+const okImg = s => typeof s === 'string' && /^data:image\/(png|jpeg|webp|svg\+xml);base64,/.test(s);
+function printBox(label, x) {
+  if (!x || !x.name) return '';
+  const lines = [x.document ? (pDigits(x.document).length === 11 ? 'CPF ' : pDigits(x.document).length === 14 ? 'CNPJ ' : '') + fmtDocBR(x.document) + (x.ie ? ` · IE ${x.ie}` : '') : '',
+    [x.phone ? fmtPhoneBR(x.phone) : '', x.email || ''].filter(Boolean).join(' · '), x.address || '', ...(x.extra || [])].filter(Boolean);
+  return `<div class="bl"><div class="k">${esc(x.label || label)}</div><div class="n">${esc(x.name)}</div>${x.legal_name && x.legal_name !== x.name ? `<div class="l">${esc(x.legal_name)}</div>` : ''}${lines.map(l => `<div class="l">${esc(l)}</div>`).join('')}</div>`;
+}
+export const custBox = (c, label = 'Cliente', extra = []) => (c && c.name ? { label, name: c.name, document: c.document, phone: c.phone, email: c.email, extra: extra.filter(Boolean),
+  address: [[c.street, c.number].filter(Boolean).join(', '), c.complement, c.district, [c.city, c.state].filter(Boolean).join('/'), c.zip ? 'CEP ' + String(c.zip).replace(/^(\d{5})(\d{3})$/, '$1-$2') : ''].filter(Boolean).join(' · ') } : null);
+export function printSheet({ title, sub = [], customer = null, body = '', size = 'a4', css = '', company = true, features = 'width=860,height=900' }) {
+  const t = size === 'ticket', w = window.open('', '_blank', t ? 'width=420,height=720' : features);
+  if (!w) { toast('Permita pop-ups para imprimir', { tone: 'error' }); return null; }
+  const C = PB.company || {}, logo = okImg(PB.logo) ? `<img src="${esc(PB.logo)}" alt="">` : `<b>${esc(C.name || '')}</b>`;
+  const boxes = [company ? printBox('Empresa', C) : '', printBox('Cliente', customer)].filter(Boolean);
+  const subs = (Array.isArray(sub) ? sub : [sub]).filter(Boolean);
+  const powered = PB.hide_bout ? '' : `<span class="pb">Powered by ${BOUT_MARK}<b>BOUT</b></span>`;
+  w.document.write(`<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>${esc(title)}</title><style>
+    *{box-sizing:border-box}body{font:12.5px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:#111;margin:22px 26px}
+    .ph{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;margin-bottom:12px}.ph .lg img{max-height:60px;max-width:210px;display:block}.ph .lg b{font-size:18px}
+    .ph .tt{text-align:right}.ph h1{font-size:17px;margin:0;line-height:1.25}.ph .sb{color:#555;font-size:11.5px;margin-top:2px}
+    .bx{display:grid;grid-template-columns:repeat(${boxes.length > 1 ? 2 : 1},1fr);gap:10px;margin:0 0 14px}
+    .bl{border:1px solid #d4d4d8;border-radius:10px;padding:8px 12px;background:#fafafa;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+    .bl .k{font-size:9.5px;letter-spacing:.08em;text-transform:uppercase;color:#71717a;font-weight:600;margin-bottom:2px}.bl .n{font-weight:600;font-size:13px}.bl .l{color:#3f3f46;font-size:11.5px}
+    h2{font-size:14px;margin:16px 0 6px}h3{font-size:13px;margin:12px 0 4px}table{width:100%;border-collapse:collapse;margin:6px 0}th,td{border-bottom:1px solid #e4e4e7;padding:5px 6px;text-align:left;vertical-align:top}th{font-size:11px;color:#52525b;font-weight:600}
+    .r,td.r,th.r{text-align:right}.m,.muted,.hint,.h{color:#666}pre{white-space:pre-wrap;font:inherit;margin:0}p{margin:6px 0}
+    .sig,.sign{display:flex;gap:40px;margin-top:56px}.sig div,.sign div{flex:1;border-top:1px solid #333;padding-top:4px;text-align:center;font-size:12px}
+    .pf{margin-top:22px;padding-top:8px;border-top:1px solid #e4e4e7;display:flex;justify-content:space-between;align-items:center;gap:12px;color:#71717a;font-size:10.5px}
+    .pb{display:inline-flex;align-items:center;gap:5px;white-space:nowrap;color:#52525b}.pb svg{height:11px;width:auto;color:#111}.pb b{letter-spacing:.08em;color:#111;font-size:11px}
+    ${t ? `body{width:76mm;margin:4mm auto;font-size:11.5px}.ph{flex-direction:column;gap:6px;margin-bottom:8px}.ph .tt{text-align:left}.ph .lg img{max-height:48px;max-width:160px}.ph h1{font-size:14px}
+    .bx{grid-template-columns:1fr;gap:6px;margin-bottom:8px}.bl{padding:6px 8px;border-radius:8px}th,td{padding:2px 0;border-bottom:0}hr{border:0;border-top:1px dashed #000;margin:6px 0}.c{text-align:center}.b{font-weight:700}
+    .pf{flex-direction:column;gap:4px;margin-top:10px}` : ''}
+    @media print{body{margin:${t ? '0 auto' : '10mm 12mm'}}}${css}</style></head><body>
+    <div class="ph"><div class="lg">${logo}</div><div class="tt"><h1>${esc(title)}</h1>${subs.map(s => `<div class="sb">${s}</div>`).join('')}</div></div>
+    ${boxes.length ? `<div class="bx">${boxes.join('')}</div>` : ''}${body}
+    <div class="pf"><span>${PB.hide_bout && PB.report_footer ? esc(PB.report_footer) + ' · ' : ''}Gerado em ${new Date().toLocaleString('pt-BR')}</span>${powered}</div></body></html>`);
+  w.document.close(); w.focus(); setTimeout(() => w.print(), 350);
+  return w;
+}
 export const badge = (text, tone = 'neutral') => `<span class="badge ${tone}">${esc(text)}</span>`;
 
 // Menu ⋮ de uma linha de lista. items: [chave, ícone, texto] | '-' (separador) | falso (some). onPick(chave)

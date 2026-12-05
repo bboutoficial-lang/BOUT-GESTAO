@@ -572,3 +572,7 @@ Usa as mesmas tabelas: `cm_channels` (`ext_user_id` = selling_partner_id), `cm_o
 ## PDV: logística reversa (v0.93.0, migration 085)
 - `sal_returns`: devolução numerada por empresa, ligada ao pedido (`order_id`) e ao cliente, com motivo, situação (requested, in_transit, received, finished, canceled), transportadora e código de rastreio, valor, `restocked` (voltou ao estoque), reembolso (`refund_method`, `refund_cents`, `fin_entry_id` da conta a pagar) e as datas de cada etapa.
 - `sal_return_items`: itens devolvidos (`order_item_id`, produto, quantidade e valor líquido). A soma das devoluções não canceladas nunca passa da quantidade vendida. A volta ao estoque gera movimento `return` com `ref_type = sal_return`.
+
+## OS: lançamentos pelo ⋮ (v0.95.0, sem migration)
+- `ops_orders.stock_applied_at` pode ser preenchido antes da conclusão ("Lançar estoque") e zerado no estorno. O estoque da OS é a soma dos movimentos `stk_moves` com `ref_type = ops_order`: conclusão e cancelamento acertam a diferença para as peças autorizadas (ou para zero).
+- `ops_orders.fin_entry_id` pode ser criado pelo "Lançar contas" (conta a receber em aberto com o saldo da OS) e desligado no estorno (a conta fica cancelada em `fin_entries.canceled_at`, nunca apagada).

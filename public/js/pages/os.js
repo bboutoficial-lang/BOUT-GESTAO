@@ -4,7 +4,7 @@ import { listView, downloadCsv, printList } from '../listview.js';
 import { delBtn, bindDelete } from '../trash.js';
 import { budgetsPanel, openNewBudget } from './orcamento-oficina.js';
 import { queuePanel, yardPanel, taskControls, bindTaskControls, orderYard } from './patio.js';
-import { $, $$, esc, icon, empty, errorBox, skeleton, drawer, modal, toast, toastError, busy, opts, badge, fmtDateFull, fmtDateTime, localToday, confirmDialog, actionMenu } from '../ui.js';
+import { $, $$, esc, icon, empty, errorBox, skeleton, drawer, modal, toast, toastError, busy, opts, badge, fmtDateFull, fmtDateTime, localToday, confirmDialog, actionMenu , printSheet, custBox } from '../ui.js';
 
 const brl = c => (c === null || c === undefined ? '—' : (c / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }));
 function parseMoney(v) {
@@ -612,17 +612,15 @@ function readFile(file) {
   });
 }
 function printOrder(o) {
-  const w = window.open('', '_blank', 'width=760,height=900'); if (!w) return toast('Permita pop-ups para imprimir', { tone: 'error' });
-  const T = o.totals;
-  w.document.write(`<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>OS nº ${o.number}</title><style>body{font:13px/1.45 system-ui,sans-serif;margin:24px;color:#111}h1{font-size:18px;margin:0 0 4px}table{width:100%;border-collapse:collapse;margin:12px 0}td,th{border-bottom:1px solid #ddd;padding:6px 4px;text-align:left}.r{text-align:right}.m{color:#666}.sig{margin-top:48px;display:flex;gap:40px}.sig div{flex:1;border-top:1px solid #333;padding-top:4px;text-align:center}</style></head><body>
-    <h1>Ordem de serviço nº ${o.number} · ${esc(o.status_label)}</h1><p class="m">Aberta em ${fmtDateFull(o.created_at)}${o.due_date ? ' · prazo ' + fmtDateFull(o.due_date) : ''}</p>
-    <p><b>Cliente:</b> ${esc(o.customer.name)}${o.customer.phone ? ' · ' + esc(o.customer.phone) : ''}${o.customer.document ? ' · ' + esc(o.customer.document) : ''}<br><b>Serviço:</b> ${esc(o.title)}${o.equipment ? '<br><b>Equipamento:</b> ' + esc(o.equipment) : ''}</p>
+  const T = o.totals, V = o.vehicle;
+  printSheet({ title: `Ordem de serviço nº ${o.number}`, sub: [esc(o.status_label), `Aberta em ${fmtDateFull(o.created_at)}${o.due_date ? ' · prazo ' + fmtDateFull(o.due_date) : ''}`],
+    customer: custBox(o.customer, 'Cliente', [V ? `Veículo: ${[V.plate, V.model, V.year, V.color].filter(Boolean).join(' · ')}${o.km !== null && o.km !== undefined ? ` · ${o.km.toLocaleString('pt-BR')} km` : ''}` : '']),
+    body: `<p><b>Serviço:</b> ${esc(o.title)}${o.equipment ? '<br><b>Equipamento:</b> ' + esc(o.equipment) : ''}</p>
     ${o.reported ? `<p><b>Problema relatado:</b> ${esc(o.reported)}</p>` : ''}${o.diagnosis ? `<p><b>Diagnóstico / serviço realizado:</b> ${esc(o.diagnosis)}</p>` : ''}
     <table><thead><tr><th>Item</th><th class="r">Qtd.</th><th class="r">Unitário</th><th class="r">Total</th></tr></thead><tbody>${o.items.map(i => `<tr><td>${esc(i.description)}</td><td class="r">${fq(i.qty_m)}</td><td class="r">${brl(i.price_cents)}</td><td class="r">${brl(Math.round(i.qty_m * i.price_cents / 1000))}</td></tr>`).join('')}</tbody></table>
     ${T.discount_cents ? `<p class="r">Desconto: − ${brl(T.discount_cents)}</p>` : ''}<p class="r"><b>Total: ${brl(T.total_cents)}</b></p>
     ${o.checklist.length ? `<p><b>Checklist:</b> ${o.checklist.map(k => `${k.done_at ? '☑' : '☐'} ${esc(k.text)}`).join(' · ')}</p>` : ''}
-    <p class="m">Documento sem valor fiscal.</p><div class="sig"><div>Empresa</div><div>Cliente</div></div></body></html>`);
-  w.document.close(); w.focus(); setTimeout(() => w.print(), 300);
+    <p class="m">Documento sem valor fiscal.</p><div class="sig"><div>Empresa</div><div>Cliente</div></div>` });
 }
 
 /* ---------- página ---------- */
@@ -662,6 +660,22 @@ export default async function render({ root, query, app, route }) {
     return `${r.done} OS atualizada${r.done === 1 ? '' : 's'}${r.skipped.length ? ` · ${r.skipped.length} pulada${r.skipped.length > 1 ? 's' : ''} (${r.skipped[0].reason})` : ''}`;
   };
   const OPEN_ST = ['quote', 'awaiting', 'approved', 'rejected', 'in_progress', 'done'];
+  const LAUNCH = ['approved', 'in_progress', 'done', 'delivered'];
+  // ⋮ Lançar contas: o que falta receber da OS vai direto para Contas a receber
+  async function launchFinance(o) {
+    let d; try { d = await get('/operations/orders/' + o.id); } catch (x) { return toastError(x); }
+    const C = d.cash; if (C.balance_cents <= 0) return toast(C.total_cents ? 'Esta OS já está paga' : 'A OS está sem valor para cobrar', { tone: 'error' });
+    const m = modal({ title: `Lançar contas · OS nº ${d.number}`, size: 'sm', body: `<form id="lfF" class="form-grid" novalidate>
+        <p class="full" style="margin:0">Total ${brl(C.total_cents)}${C.paid_cents ? ` · recebido ${brl(C.paid_cents)}` : ''} · <b>vai para Contas a receber: ${brl(C.balance_cents)}</b></p>
+        <label class="field"><span>Vencimento</span><input class="input" type="date" name="due_date" value="${localToday()}"></label>
+        <label class="field"><span>Forma de pagamento</span><select class="select" name="payment_method">${opts([['', '—'], ['pix', 'Pix'], ['boleto', 'Boleto'], ['cash', 'Dinheiro'], ['credit_card', 'Cartão de crédito'], ['debit_card', 'Cartão de débito'], ['transfer', 'Transferência'], ['check', 'Cheque'], ['other', 'Outro']], '')}</select></label>
+      </form>`, actions: '<button class="btn secondary" data-close>Cancelar</button><button class="btn primary" form="lfF" id="lfS">Lançar em Contas a receber</button>' });
+    $('#lfF', m.el).onsubmit = async e => {
+      e.preventDefault(); const f = e.target, btn = $('#lfS', m.el); busy(btn, true);
+      try { const r = await post(`/operations/orders/${o.id}/finance`, { apply: true, due_date: f.due_date.value || null, payment_method: f.payment_method.value || null }); m.close(); toast(`${brl(r.amount_cents)} lançado em Contas a receber`, { tone: 'success' }); reload(); }
+      catch (x) { toastError(x); } finally { busy(btn, false); }
+    };
+  }
   // ⋮ da OS: só o que a OS aceita agora, com as mesmas permissões da tela da OS
   function osMenu(btn) {
     const o = LV && LV.rows().find(r => r.id === btn.dataset.om); if (!o) return;
@@ -673,6 +687,12 @@ export default async function render({ root, query, app, route }) {
       M && ['approved', 'in_progress'].includes(s) && ['done', 'badge-check', 'Concluir'],
       C && s === 'done' && ['delivered', 'handshake', 'Entregar ao cliente'],
       fis && ['done', 'delivered'].includes(s) && ['nfse', 'receipt', 'Emitir NFS-e'],
+      '-',
+      S.can.stock && M && LAUNCH.includes(s) && !o.stock_applied_at && ['stk1', 'package', 'Lançar estoque'],
+      S.can.stock && C && s !== 'canceled' && o.stock_applied_at && ['stk0', 'rotate-ccw', 'Estornar estoque'],
+      S.can.finance && LAUNCH.includes(s) && !o.fin_entry_id && ['fin1', 'wallet', 'Lançar contas'],
+      S.can.finance && o.fin_entry_id && ['fin0', 'rotate-ccw', 'Estornar contas'],
+      '-',
       ['print', 'printer', 'Imprimir OS'],
       '-',
       M && ['rejected', 'canceled'].includes(s) && ['reopen', 'rotate-ccw', 'Reabrir como orçamento'],
@@ -680,6 +700,17 @@ export default async function render({ root, query, app, route }) {
       C && ['delivered', 'canceled'].includes(s) && ['archive', 'archive', 'Arquivar'],
     ], async a => {
       if (a === 'nfse') { location.hash = `#/fiscal?emitir=os:${o.id}:nfse`; return; }
+      if (a === 'stk1' || a === 'stk0') {
+        if (a === 'stk0' && !await confirmDialog({ title: 'Estornar estoque', message: 'Os produtos que saíram por esta OS voltam ao estoque. Ao concluir a OS, eles saem de novo.', confirm: 'Estornar' })) return;
+        try { await post(`/operations/orders/${o.id}/stock`, { apply: a === 'stk1' }); toast(a === 'stk1' ? 'Estoque lançado: produtos baixados' : 'Estoque estornado', { tone: 'success' }); reload(); } catch (x) { toastError(x); }
+        return;
+      }
+      if (a === 'fin1') return launchFinance(o);
+      if (a === 'fin0') {
+        if (!await confirmDialog({ title: 'Estornar contas', message: 'A conta a receber desta OS é cancelada no Financeiro.', confirm: 'Estornar', tone: 'destructive' })) return;
+        try { await post(`/operations/orders/${o.id}/finance`, { apply: false }); toast('Conta a receber estornada', { tone: 'success' }); reload(); } catch (x) { toastError(x); }
+        return;
+      }
       if (a === 'print') { try { printOrder(await get('/operations/orders/' + o.id)); } catch (x) { toastError(x); } return; }
       openOrder(app, o.id, reload, a === 'open' ? null : a);
     });

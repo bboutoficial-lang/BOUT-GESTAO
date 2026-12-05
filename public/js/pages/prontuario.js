@@ -2,7 +2,7 @@
 // histórico de atendimento com evolução assinada, adendos, fotos antes/depois e impressão. Modelos de anamnese editáveis.
 // O conteúdo clínico vem criptografado do banco e só é aberto no servidor para quem tem permissão; cada acesso é auditado.
 import { get, post, put, download } from '../api.js';
-import { $, $$, esc, icon, errorBox, skeleton, drawer, modal, toast, toastError, busy, opts, badge, fmtDateFull, fmtDateTime, localToday, confirmDialog } from '../ui.js';
+import { $, $$, esc, icon, errorBox, skeleton, drawer, modal, toast, toastError, busy, opts, badge, fmtDateFull, fmtDateTime, localToday, confirmDialog , printSheet } from '../ui.js';
 
 const SRC = { professional: 'Preenchida no atendimento', link: 'Respondida pelo paciente (link)' };
 const KIND = { before: 'Antes', after: 'Depois', other: 'Foto' };
@@ -81,19 +81,15 @@ export async function openAnamnesisLink(patientId, done) {
 
 /* ---------- impressão ---------- */
 async function printChart(patientId) {
-  const w = window.open('', '_blank', 'width=820,height=900'); if (!w) return toast('Permita pop-ups para imprimir', { tone: 'error' });
-  let C; try { C = await get(`/health/patients/${patientId}/chart?print=1`); } catch (x) { w.close(); return toastError(x); }
+  let C; try { C = await get(`/health/patients/${patientId}/chart?print=1`); } catch (x) { return toastError(x); }
   const signed = C.records.filter(r => r.status === 'signed');
-  w.document.write(`<!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8"><title>Prontuário · ${esc(C.patient.name)}</title><style>
-    body{font:13px/1.5 system-ui,sans-serif;color:#111;margin:28px}h1{font-size:18px;margin:0}h2{font-size:15px;margin:22px 0 6px;border-bottom:1px solid #ccc;padding-bottom:4px}h3{font-size:13px;margin:14px 0 4px}
-    dt{font-weight:600;margin-top:6px}dd{margin:0 0 0 12px}.h{color:#555;font-size:12px}.rec{margin-bottom:14px;page-break-inside:avoid}footer{margin-top:28px;font-size:11px;color:#555;border-top:1px solid #ccc;padding-top:6px}</style></head><body>
-    <h1>${esc(C.company)} · Prontuário</h1><p class="h">Paciente: <b>${esc(C.patient.name)}</b>${C.patient.birth_date ? ` · nascimento ${fmtDateFull(C.patient.birth_date)}` : ''} · impresso em ${new Date().toLocaleString('pt-BR')}</p>
-    <p class="h">Consentimento: ${C.consent ? `${esc(C.consent.signer_name)} em ${fmtDateTime(C.consent.created_at)}` : 'não registrado'}</p>
-    <h2>Anamneses</h2>${C.anamneses.map(a => `<div class="rec"><h3>${esc(a.template_name)} · versão ${a.version} · ${fmtDateTime(a.created_at)}</h3>${anamnesisHtml(a.content).replace(/class="hint"/g, 'class="h"')}</div>`).join('') || '<p class="h">Nenhuma.</p>'}
+  printSheet({ title: 'Prontuário', sub: [`Impresso em ${new Date().toLocaleString('pt-BR')}`],
+    customer: { label: 'Paciente', name: C.patient.name, extra: [C.patient.birth_date ? `Nascimento ${fmtDateFull(C.patient.birth_date)}` : '', `Consentimento: ${C.consent ? `${C.consent.signer_name} em ${fmtDateTime(C.consent.created_at)}` : 'não registrado'}`] },
+    css: 'h2{border-bottom:1px solid #ccc;padding-bottom:4px}dt{font-weight:600;margin-top:6px}dd{margin:0 0 0 12px}.h{color:#555;font-size:12px}.rec{margin-bottom:14px;page-break-inside:avoid}',
+    body: `<h2>Anamneses</h2>${C.anamneses.map(a => `<div class="rec"><h3>${esc(a.template_name)} · versão ${a.version} · ${fmtDateTime(a.created_at)}</h3>${anamnesisHtml(a.content).replace(/class="hint"/g, 'class="h"')}</div>`).join('') || '<p class="h">Nenhuma.</p>'}
     <h2>Histórico de atendimento</h2>${signed.map(r => `<div class="rec"><h3>${fmtDateFull(r.date)}${r.professional ? ' · ' + esc(r.professional) : ''}</h3>${FIELDS.filter(([k]) => r.content && r.content[k]).map(([k, n]) => `<p><b>${n}:</b><br>${nl(r.content[k])}</p>`).join('')}
       <p class="h">Assinado eletronicamente por ${esc(r.signer_name)}${r.signer_council ? ` (${esc(r.signer_council)})` : ''} em ${fmtDateTime(r.signed_at)}</p>${r.addenda.map(a => `<p><b>Adendo</b> · ${esc(a.signer_name)} · ${fmtDateTime(a.created_at)}<br>${nl(a.text)}</p>`).join('')}</div>`).join('') || '<p class="h">Nenhum registro assinado.</p>'}
-    <footer>Documento confidencial: contém dados de saúde protegidos pela LGPD (Lei 13.709/2018). Rascunhos e fotos não são impressos.</footer></body></html>`);
-  w.document.close(); w.focus(); setTimeout(() => w.print(), 300);
+    <p class="h" style="margin-top:18px">Documento confidencial: contém dados de saúde protegidos pela LGPD (Lei 13.709/2018). Rascunhos e fotos não são impressos.</p>` });
 }
 
 /* ---------- prontuário ---------- */

@@ -3,7 +3,7 @@
 // Abas: visão geral, reuniões (agenda de consultoria separada da agenda da empresa, com ata), diagnóstico,
 // planejamento e metas, planos de ação, entregas, mensagens, relatório e histórico.
 import { get, post, put } from '../api.js';
-import { $, $$, esc, icon, empty, errorBox, skeleton, drawer, modal, toast, toastError, busy, opts, badge, fmtDateFull, fmtDateTime, localToday, confirmDialog } from '../ui.js';
+import { $, $$, esc, icon, empty, errorBox, skeleton, drawer, modal, toast, toastError, busy, opts, badge, fmtDateFull, fmtDateTime, localToday, confirmDialog , printSheet } from '../ui.js';
 
 const brl = c => (c === null || c === undefined ? '—' : (c / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }));
 function parseMoney(v) {
@@ -31,18 +31,13 @@ const progress = p => (p === null || p === undefined ? '<span class="hint">—</
 
 // Relatório para imprimir ou salvar em PDF (documento à parte, como as propostas do CRM)
 function printReport(R) {
-  const w = window.open('', '_blank'); if (!w) return toastError(new Error('Permita pop-ups para imprimir'));
   const row = (l, v) => `<tr><td>${esc(l)}</td><td class="r">${v}</td></tr>`;
-  w.document.write(`<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>Relatório da consultoria · ${esc(R.company)}</title><style>body{font:14px/1.5 system-ui,sans-serif;color:#111;margin:32px}
-    h1{font-size:22px;margin:0}h2{font-size:15px;margin:22px 0 8px}table{width:100%;border-collapse:collapse}td,th{padding:6px 8px;border-bottom:1px solid #ddd;text-align:left}td.r{text-align:right}.muted{color:#666}@media print{body{margin:0}}</style></head><body>
-    <h1>Relatório da consultoria BOUT</h1><div class="muted">${esc(R.company)} · ${fmtDateFull(R.from)} a ${fmtDateFull(R.to)}</div>
-    <h2>Resumo</h2><table>${row('Reuniões realizadas', R.meetings.done)}${row('Horas de consultoria', R.meetings.hours.toLocaleString('pt-BR'))}${row('Ausências', R.meetings.no_show)}${row('Entregas no período', R.deliverables)}
+  printSheet({ title: 'Relatório da consultoria BOUT', sub: [`${esc(R.company)} · ${fmtDateFull(R.from)} a ${fmtDateFull(R.to)}`],
+    body: `<h2>Resumo</h2><table>${row('Reuniões realizadas', R.meetings.done)}${row('Horas de consultoria', R.meetings.hours.toLocaleString('pt-BR'))}${row('Ausências', R.meetings.no_show)}${row('Entregas no período', R.deliverables)}
       ${row('Metas atingidas', `${R.goals.achieved} de ${R.goals.total}`)}${row('Metas atrasadas', R.goals.late)}${row('Ações concluídas', R.actions.completion_pct === null ? '—' : R.actions.completion_pct + '%')}${row('Ações atrasadas', R.actions.late)}</table>
     <h2>Reuniões realizadas</h2>${R.meetings.list.length ? `<table>${R.meetings.list.map(m => `<tr><td>${dt(m.starts_at)}</td><td>${esc(m.topic)}</td><td>${esc(m.mode_label)}</td></tr>`).join('')}</table>` : '<p class="muted">Nenhuma no período.</p>'}
     <h2>Metas</h2>${R.goals.list.length ? `<table>${R.goals.list.map(g => `<tr><td>${esc(g.title)}</td><td>${esc(g.area_label)}</td><td class="r">${g.progress_pct === null ? '—' : g.progress_pct + '%'}</td><td>${esc(g.late ? 'Atrasada' : g.status_label)}</td></tr>`).join('')}</table>` : '<p class="muted">Nenhuma meta cadastrada.</p>'}
-    ${R.diagnostic ? `<h2>Último diagnóstico: ${esc(R.diagnostic.title)}</h2><table>${Object.entries(R.areas).filter(([k]) => R.diagnostic.scores[k] && R.diagnostic.scores[k].score !== null).map(([k, l]) => row(l, R.diagnostic.scores[k].score + '/10')).join('')}</table>` : ''}
-    </body></html>`);
-  w.document.close(); w.focus(); setTimeout(() => w.print(), 300);
+    ${R.diagnostic ? `<h2>Último diagnóstico: ${esc(R.diagnostic.title)}</h2><table>${Object.entries(R.areas).filter(([k]) => R.diagnostic.scores[k] && R.diagnostic.scores[k].score !== null).map(([k, l]) => row(l, R.diagnostic.scores[k].score + '/10')).join('')}</table>` : ''}` });
 }
 
 /* ---------- equipe BOUT: agenda dos consultores e empresas atendidas ---------- */

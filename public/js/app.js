@@ -86,7 +86,7 @@ function defaultRoute() { if (S.boot && S.boot.blocked && can('billing.manage'))
 export async function loadBoot() {
   S.boot = await get('/bootstrap');
   if (S.boot.branding) applyBranding(S.boot.branding); else applyDefault();
-  setPrintBrand({ ...(S.boot.whiteLabel || {}), logo: S.boot.branding && S.boot.branding.logo });
+  setPrintBrand({ ...(S.boot.whiteLabel || {}), logo: S.boot.branding && S.boot.branding.logo, company: S.boot.printCompany });
   return S.boot;
 }
 export async function refresh(rerender = true) {

@@ -2,7 +2,7 @@
 // página abre este painel só com os relatórios daquela área. Começa no dia de hoje (relatório diário), compara com
 // o período anterior e exporta em PDF (impressão) e Excel (.xlsx gerado no navegador). Sem aba própria no menu.
 import { get } from './api.js';
-import { $, $$, esc, icon, empty, errorBox, skeleton, modal, toast, toastError, opts, fmtDateFull, localToday, printLogo, printFooter } from './ui.js';
+import { $, $$, esc, icon, empty, errorBox, skeleton, modal, toast, toastError, opts, fmtDateFull, localToday, printLogo, printFooter , printSheet } from './ui.js';
 
 const brl = c => (c === null || c === undefined ? '—' : (c / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }));
 const fmt = (v, type) => (v === null || v === undefined ? '—' : type === 'money' ? brl(v) : type === 'int' ? Number(v).toLocaleString('pt-BR') : type === 'pct' ? `${Number(v).toLocaleString('pt-BR')}%` : String(v));
@@ -66,14 +66,10 @@ function xlsx(title, cols, rows, totals) {
 }
 
 function printReport(R, cols, company) {
-  const w = window.open('', '_blank'); if (!w) return toastError(new Error('Permita pop-ups para exportar o PDF'));
-  w.document.write(`<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>${esc(R.name)}</title><style>body{font:13px/1.5 system-ui,sans-serif;color:#111;margin:32px}h1{font-size:19px;margin:0}.muted{color:#666}
-    table{width:100%;border-collapse:collapse;margin-top:16px}th,td{padding:6px 8px;border-bottom:1px solid #ddd;text-align:left}th{font-size:12px;color:#555}td.r,th.r{text-align:right}tfoot td{font-weight:700;border-bottom:0}@media print{body{margin:0}}</style></head><body>
-    ${printLogo()}<h1>${esc(R.name)}</h1><div class="muted">${esc(company)} · ${fmtDateFull(R.from)} a ${fmtDateFull(R.to)}${R.prev ? ` · comparado com ${fmtDateFull(R.prev.from)} a ${fmtDateFull(R.prev.to)}` : ''}</div>${R.note ? `<div class="muted">${esc(R.note)}</div>` : ''}
-    <table><thead><tr>${cols.map(c => `<th class="${c.type === 'text' ? '' : 'r'}">${esc(c.label)}</th>`).join('')}</tr></thead><tbody>${R.rows.map(r => `<tr>${cols.map(c => `<td class="${c.type === 'text' ? '' : 'r'}">${esc(fmt(r[c.k], c.type))}</td>`).join('')}</tr>`).join('')}</tbody>
-    <tfoot><tr>${cols.map((c, i) => `<td class="${i ? 'r' : ''}">${i === 0 ? 'Total' : (c.type === 'money' || c.type === 'int') ? esc(fmt(R.totals[c.k], c.type)) : ''}</td>`).join('')}</tr></tfoot></table>
-    <p class="muted" style="margin-top:24px">${printFooter()}</p></body></html>`);
-  w.document.close(); w.focus(); setTimeout(() => w.print(), 300);
+  printSheet({ title: R.name, sub: [`${fmtDateFull(R.from)} a ${fmtDateFull(R.to)}${R.prev ? ` · comparado com ${fmtDateFull(R.prev.from)} a ${fmtDateFull(R.prev.to)}` : ''}`, R.note ? esc(R.note) : ''],
+    css: 'tfoot td{font-weight:700;border-bottom:0}',
+    body: `<table><thead><tr>${cols.map(c => `<th class="${c.type === 'text' ? '' : 'r'}">${esc(c.label)}</th>`).join('')}</tr></thead><tbody>${R.rows.map(r => `<tr>${cols.map(c => `<td class="${c.type === 'text' ? '' : 'r'}">${esc(fmt(r[c.k], c.type))}</td>`).join('')}</tr>`).join('')}</tbody>
+    <tfoot><tr>${cols.map((c, i) => `<td class="${i ? 'r' : ''}">${i === 0 ? 'Total' : (c.type === 'money' || c.type === 'int') ? esc(fmt(R.totals[c.k], c.type)) : ''}</td>`).join('')}</tr></tfoot></table>` });
 }
 
 // Abre o painel com os relatórios da área. keys: relatórios da área; title: nome da área (ex.: "Contas a pagar").

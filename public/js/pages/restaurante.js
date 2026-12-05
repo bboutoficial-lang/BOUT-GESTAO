@@ -2,7 +2,7 @@
 import { get, post, put } from '../api.js';
 import { qrSvg } from '../qr.js';
 import { bindCep, fmtCep } from '../cep.js';
-import { $, $$, esc, icon, empty, errorBox, skeleton, drawer, modal, toast, toastError, busy, opts, badge, fmtDateTime, localToday, confirmDialog } from '../ui.js';
+import { $, $$, esc, icon, empty, errorBox, skeleton, drawer, modal, toast, toastError, busy, opts, badge, fmtDateTime, localToday, confirmDialog , printSheet } from '../ui.js';
 
 const brl = c => (c === null || c === undefined ? '—' : (c / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }));
 function parseMoney(v) {
@@ -174,26 +174,20 @@ function closeOrder(S, o, done) {
   $('[data-ok]', m.el).onclick = ev => send(ev.currentTarget, false);
 }
 function receipt(o, app) {
-  const w = window.open('', '_blank', 'width=380,height=640'); if (!w) return toast('Permita pop-ups para imprimir', { tone: 'error' });
-  const company = (app.S.boot.company && app.S.boot.company.name) || '';
-  w.document.write(`<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>Comanda ${o.number}</title><style>body{font:13px monospace;margin:16px;color:#000}h1{font-size:15px;margin:0 0 4px}table{width:100%;border-collapse:collapse}td{padding:2px 0;vertical-align:top}td.r{text-align:right;white-space:nowrap}hr{border:0;border-top:1px dashed #000}</style></head><body>
-    <h1>${esc(company)}</h1><div>Comanda nº ${o.number} · ${esc(where(o))}</div><div>${new Date().toLocaleString('pt-BR')}</div><hr>
-    <table>${o.items.filter(i => i.kitchen_status !== 'canceled').map(i => `<tr><td>${i.qty}x ${esc(i.name)}${i.addons.length ? '<br>&nbsp;+ ' + i.addons.map(a => esc(a.name)).join(', ') : ''}</td><td class="r">${brl(i.line_cents)}</td></tr>`).join('')}</table><hr>
+  printSheet({ size: 'ticket', title: `Comanda nº ${o.number}`, sub: [esc(where(o)), new Date().toLocaleString('pt-BR')],
+    body: `<table>${o.items.filter(i => i.kitchen_status !== 'canceled').map(i => `<tr><td>${i.qty}x ${esc(i.name)}${i.addons.length ? '<br>&nbsp;+ ' + i.addons.map(a => esc(a.name)).join(', ') : ''}</td><td class="r">${brl(i.line_cents)}</td></tr>`).join('')}</table><hr>
     <table><tr><td>Subtotal</td><td class="r">${brl(o.subtotal_cents)}</td></tr>${o.service_cents ? `<tr><td>Serviço (${pctVal(o.service_bp)}%)</td><td class="r">${brl(o.service_cents)}</td></tr>` : ''}${o.delivery_fee_cents ? `<tr><td>Entrega</td><td class="r">${brl(o.delivery_fee_cents)}</td></tr>` : ''}${o.discount_cents ? `<tr><td>Desconto</td><td class="r">− ${brl(o.discount_cents)}</td></tr>` : ''}
     <tr><td><b>TOTAL</b></td><td class="r"><b>${brl(o.total_cents)}</b></td></tr>${o.people && o.status === 'open' ? `<tr><td>Por pessoa (${o.people})</td><td class="r">${brl(Math.ceil(o.total_cents / o.people))}</td></tr>` : ''}
     ${o.payments.map(p => `<tr><td>${esc(p.method_label)}</td><td class="r">${brl(p.amount_cents)}</td></tr>`).join('')}${o.change_cents ? `<tr><td>Troco</td><td class="r">${brl(o.change_cents)}</td></tr>` : ''}</table><hr>
-    <div style="text-align:center">DOCUMENTO SEM VALOR FISCAL</div><script>window.onload=()=>window.print()<\/script></body></html>`);
-  w.document.close();
+    <div class="c">DOCUMENTO SEM VALOR FISCAL</div>` });
 }
 
 function printQr(S) {
-  const w = window.open('', '_blank'); if (!w) return toast('Permita pop-ups para imprimir', { tone: 'error' });
-  const card = (title, url, sub) => `<div class="c"><h2>${esc(title)}</h2>${qrSvg(url, 220)}<p>${esc(sub)}</p></div>`;
+  const card = (title, url, sub) => `<div class="qc"><h2>${esc(title)}</h2>${qrSvg(url, 220)}<p>${esc(sub)}</p></div>`;
   const tables = S.tables.filter(t => !t.archived_at && t.qr_token);
-  w.document.write(`<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>QR Codes do cardápio</title><style>body{font:14px system-ui,sans-serif;margin:16px;color:#000}main{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}.c{border:1px dashed #999;border-radius:12px;padding:14px;text-align:center;break-inside:avoid}h2{margin:0 0 8px;font-size:20px}p{margin:8px 0 0;font-size:13px}@media print{.np{display:none}}</style></head><body>
-    <p class="np">Recorte e coloque cada QR na mesa correspondente. <button onclick="print()">Imprimir</button></p>
-    <main>${card('Cardápio', S.menu_url, 'Aponte a câmera do celular')}${tables.map(t => card('Mesa ' + t.name, S.menu_base + t.qr_token, S.settings.qr_orders ? 'Veja o cardápio, peça e chame o garçom' : 'Veja o cardápio e chame o garçom')).join('')}</main></body></html>`);
-  w.document.close();
+  printSheet({ title: 'QR Codes do cardápio', sub: ['Recorte e coloque cada QR na mesa correspondente'],
+    css: 'main{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}.qc{border:1px dashed #999;border-radius:12px;padding:14px;text-align:center;break-inside:avoid}.qc h2{margin:0 0 8px;font-size:20px}.qc p{margin:8px 0 0;font-size:13px}',
+    body: `<main>${card('Cardápio', S.menu_url, 'Aponte a câmera do celular')}${tables.map(t => card('Mesa ' + t.name, S.menu_base + t.qr_token, S.settings.qr_orders ? 'Veja o cardápio, peça e chame o garçom' : 'Veja o cardápio e chame o garçom')).join('')}</main>` });
 }
 
 /* ---------- página ---------- */

@@ -85,6 +85,21 @@ function addPayment(ctx, o, p) {
 }
 const getOrder = (ctx, id) => { const o = D.get('SELECT * FROM ops_orders WHERE id=? AND company_id=?', id, ctx.company.id); if (!o) fail(404, 'Ordem de serviço não encontrada'); return o; };
 const touch = id => D.run('UPDATE ops_orders SET updated_at=? WHERE id=?', D.now(), id);
+// Estoque da OS: acerta o que já saiu (movimentos da OS) com as peças autorizadas. zero = devolve tudo o que saiu.
+// Assim o lançamento antecipado (⋮ da OS), a conclusão e o cancelamento nunca baixam ou devolvem duas vezes.
+function stockSync(ctx, o, zero) {
+  const St = require('./stock'), want = new Map(), price = new Map(), out = new Map();
+  if (!zero) for (const i of D.all("SELECT product_id, qty_m, price_cents FROM ops_items WHERE order_id=? AND product_id IS NOT NULL AND archived_at IS NULL AND approval<>'declined'", o.id)) { want.set(i.product_id, (want.get(i.product_id) || 0) + i.qty_m); price.set(i.product_id, i.price_cents); }
+  for (const m of D.all("SELECT product_id, -sum(qty_m) q FROM stk_moves WHERE company_id=? AND ref_type='ops_order' AND ref_id=? GROUP BY product_id", ctx.company.id, o.id)) out.set(m.product_id, m.q);
+  let n = 0;
+  for (const pid of new Set([...want.keys(), ...out.keys()])) {
+    const d = (want.get(pid) || 0) - (out.get(pid) || 0); if (!d) continue;
+    St.move(ctx, d > 0 ? { product_id: pid, unit_id: o.unit_id, kind: 'out', qty_m: -d, unit_value_cents: price.get(pid) ?? null, ref_type: 'ops_order', ref_id: o.id, note: `OS nº ${o.number}` }
+      : { product_id: pid, unit_id: o.unit_id, kind: 'return', qty_m: -d, ref_type: 'ops_order', ref_id: o.id, note: `Estorno OS nº ${o.number}` });
+    n++;
+  }
+  return n;
+}
 // Quem só tem operations.view enxerga tudo; quem executa precisa de manage
 function setStatus(ctx, o, to, extra = {}, text) {
   const cols = { status: to, updated_at: D.now(), ...extra }, k = Object.keys(cols);
@@ -141,7 +156,7 @@ function readItem(ctx, b) {
 
 function detail(ctx, o) {
   const cid = ctx.company.id;
-  const c = D.get('SELECT id, name, phone, email, document FROM customers WHERE id=?', o.customer_id) || {};
+  const c = D.get('SELECT id, name, phone, email, document, street, number, complement, district, city, state, zip FROM customers WHERE id=?', o.customer_id) || {};
   return { ...o, approval_token_hash: undefined, vehicle: o.vehicle_id ? D.get('SELECT id, plate, model, year, color, last_km FROM ops_vehicles WHERE id=?', o.vehicle_id) : null, has_link: !!o.approval_token_hash, status_label: STATUS[o.status], customer: c,
     assigned: o.assigned_to ? (D.get('SELECT id, name FROM users WHERE id=?', o.assigned_to) || null) : null,
     items: D.all('SELECT i.*, p.sku, p.location, (SELECT COALESCE(sum(b.qty_m - b.reserved_m),0) FROM stk_balances b WHERE b.product_id=i.product_id) AS available_m FROM ops_items i LEFT JOIN stk_products p ON p.id=i.product_id WHERE i.order_id=? AND i.archived_at IS NULL ORDER BY i.position, i.rowid', o.id),
@@ -165,7 +180,7 @@ function listRows(ctx, { status = 'open', q = '', mine = false, customer = null,
   if (q) { const n = parseInt(q, 10); where += ' AND (c.name LIKE ? OR o.title LIKE ? OR o.equipment LIKE ? OR o.number=?)'; a.push(`%${q}%`, `%${q}%`, `%${q}%`, Number.isFinite(n) ? n : -1); }
   const from = 'FROM ops_orders o JOIN customers c ON c.id=o.customer_id LEFT JOIN users u ON u.id=o.assigned_to';
   const total = D.get(`SELECT count(*) n ${from} WHERE ${where}`, ...a).n;
-  const rows = D.all(`SELECT o.id, o.number, o.title, o.equipment, o.status, o.due_date, o.created_at, o.discount_cents, o.note_pending_at, c.name AS customer, u.name AS assigned ${from} WHERE ${where}
+  const rows = D.all(`SELECT o.id, o.number, o.title, o.equipment, o.status, o.due_date, o.created_at, o.discount_cents, o.note_pending_at, o.stock_applied_at, o.fin_entry_id, c.name AS customer, u.name AS assigned ${from} WHERE ${where}
     ORDER BY CASE o.status WHEN 'in_progress' THEN 0 WHEN 'approved' THEN 1 WHEN 'awaiting' THEN 2 WHEN 'quote' THEN 3 WHEN 'done' THEN 4 ELSE 5 END, o.due_date IS NULL, o.due_date, o.number DESC LIMIT ? OFFSET ?`, ...a, size, (page - 1) * size)
     .map(r => ({ ...r, status_label: STATUS[r.status], total_cents: totals(r.id, r.discount_cents).total_cents, late: !!(r.due_date && r.due_date < today() && ['approved', 'in_progress'].includes(r.status)) }));
   return { total, rows, page, pages: Math.max(1, Math.ceil(total / size)) };
@@ -659,24 +674,19 @@ function register(on) {
       if (to === 'canceled') {
         const reason = V.str(b.reason, { name: 'Motivo do cancelamento', required: true, max: 500 });
         // Se o estoque já tinha baixado (OS concluída), os produtos voltam
-        if (o.stock_applied_at && ctx.modules.active.has('stock')) {
-          const St = require('./stock');
-          for (const i of D.all("SELECT * FROM ops_items WHERE order_id=? AND product_id IS NOT NULL AND archived_at IS NULL AND approval<>'declined'", o.id)) St.move(ctx, { product_id: i.product_id, unit_id: o.unit_id, kind: 'return', qty_m: i.qty_m, ref_type: 'ops_order', ref_id: o.id, note: `Cancelamento OS nº ${o.number}` });
-        }
+        if (o.stock_applied_at && ctx.modules.active.has('stock')) stockSync(ctx, o, true);
         setStatus(ctx, o, to, { canceled_at: D.now(), cancel_reason: reason, stock_applied_at: null, approval_token_hash: null }, `Cancelada: ${reason}`);
       }
       if (to === 'done') {
         const pending = D.get('SELECT count(*) n FROM ops_checklist WHERE order_id=? AND archived_at IS NULL AND done_at IS NULL', o.id).n;
         if (pending && !b.force) fail(409, `Ainda há ${pending} item${pending > 1 ? 's' : ''} do checklist sem marcar`, { pending_checklist: pending });
-        let applied = null;
-        // só peças de itens autorizados saem do estoque; as de serviços recusados ficam
-        const prods = D.all("SELECT * FROM ops_items WHERE order_id=? AND product_id IS NOT NULL AND archived_at IS NULL AND approval<>'declined'", o.id);
-        if (prods.length && ctx.modules.active.has('stock') && !o.stock_applied_at) {
-          const St = require('./stock');
-          for (const i of prods) St.move(ctx, { product_id: i.product_id, unit_id: o.unit_id, kind: 'out', qty_m: -i.qty_m, unit_value_cents: i.price_cents, ref_type: 'ops_order', ref_id: o.id, note: `OS nº ${o.number}` });
-          applied = D.now();
-        }
-        setStatus(ctx, o, to, { done_at: D.now(), ...(applied ? { stock_applied_at: applied } : {}) }, `Serviço concluído${applied ? ' · produtos baixados do estoque' : ''}${pending ? ` · ${pending} item(ns) do checklist sem marcar` : ''}`);
+        let applied = null, synced = 0;
+        // só peças de itens autorizados saem do estoque; as de serviços recusados ficam. Se o estoque já foi lançado
+        // antes (⋮ da OS), só o que mudou nos itens é acertado.
+        const prods = D.all("SELECT 1 FROM ops_items WHERE order_id=? AND product_id IS NOT NULL AND archived_at IS NULL AND approval<>'declined'", o.id);
+        if (ctx.modules.active.has('stock') && (prods.length || o.stock_applied_at)) { synced = stockSync(ctx, o); if (prods.length && !o.stock_applied_at) applied = D.now(); }
+        const stk = applied ? { stock_applied_at: applied } : o.stock_applied_at && !prods.length ? { stock_applied_at: null } : {};
+        setStatus(ctx, o, to, { done_at: D.now(), ...stk }, `Serviço concluído${applied ? ' · produtos baixados do estoque' : synced ? ' · estoque acertado com os itens' : ''}${pending ? ` · ${pending} item(ns) do checklist sem marcar` : ''}`);
       }
       if (to === 'delivered') {
         let fin = null;
@@ -705,6 +715,64 @@ function register(on) {
     });
     LOG(ctx, req, 'status_' + to, o.id, { status: [o.status, to] });
     return out;
+  });
+  // ⋮ da OS: lançar o estoque antes de concluir (as peças autorizadas saem agora) ou estornar o que saiu
+  const LAUNCH = ['approved', 'in_progress', 'done', 'delivered'];
+  on('POST', '/operations/orders/:id/stock', async (ctx, req, P) => {
+    const o = getOrder(ctx, P.id), b = await readJson(req), apply = V.bool(b.apply);
+    need(ctx, apply ? 'operations.manage' : 'operations.close');
+    if (!ctx.modules.active.has('stock')) fail(400, 'Ative o BOUT Stock para lançar o estoque da OS');
+    if (apply) {
+      if (o.stock_applied_at) fail(409, 'O estoque desta OS já foi lançado');
+      if (!LAUNCH.includes(o.status)) fail(409, 'Lance o estoque depois que o cliente aprovar a OS');
+      if (!D.get("SELECT 1 FROM ops_items WHERE order_id=? AND product_id IS NOT NULL AND archived_at IS NULL AND approval<>'declined'", o.id)) fail(409, 'Esta OS não tem produtos do estoque');
+    } else {
+      if (!o.stock_applied_at) fail(409, 'O estoque desta OS não foi lançado');
+      if (o.status === 'canceled') fail(409, 'A OS cancelada já devolveu os produtos ao estoque');
+    }
+    let n = 0;
+    D.tx(() => {
+      n = stockSync(ctx, o, !apply);
+      D.run('UPDATE ops_orders SET stock_applied_at=?, updated_at=? WHERE id=?', apply ? D.now() : null, D.now(), o.id);
+      event(ctx, o.id, 'stock', apply ? 'Estoque lançado: produtos baixados do estoque' : 'Estoque estornado: produtos devolvidos ao estoque');
+    });
+    LOG(ctx, req, apply ? 'stock_apply' : 'stock_reverse', o.id, { estoque: [apply ? null : 'lançado', apply ? 'lançado' : null] });
+    return { ok: true, moves: n };
+  });
+  // ⋮ da OS: lançar o que falta receber direto em Contas a receber ou estornar (cancelar) essa conta
+  on('POST', '/operations/orders/:id/finance', async (ctx, req, P) => {
+    need(ctx, 'operations.close');
+    const o = getOrder(ctx, P.id), b = await readJson(req), apply = V.bool(b.apply), cid = ctx.company.id, t = D.now();
+    if (!ctx.modules.active.has('finance')) fail(400, 'Ative o BOUT Finance para lançar a conta a receber');
+    if (apply) {
+      if (o.fin_entry_id) fail(409, 'Esta OS já tem lançamento no financeiro');
+      if (!LAUNCH.includes(o.status)) fail(409, 'Lance a conta depois que o cliente aprovar a OS');
+      const C = cashOf(o); if (C.balance_cents <= 0) fail(409, C.total_cents ? 'Esta OS já está paga' : 'A OS está sem valor para cobrar');
+      const due = V.date(b.due_date, 'Vencimento') || today();
+      const method = b.payment_method ? V.oneOf(b.payment_method, ['pix', 'boleto', 'cash', 'credit_card', 'debit_card', 'transfer', 'check', 'other'], 'Forma de pagamento') : null;
+      require('./finance').ensureSetup(ctx);
+      const acc = (D.get("SELECT id FROM fin_accounts WHERE company_id=? AND archived_at IS NULL ORDER BY kind='cash' DESC, created_at LIMIT 1", cid) || {}).id || null;
+      const cat = D.get("SELECT id FROM fin_categories WHERE company_id=? AND kind='income' AND name='Prestação de serviços' AND archived_at IS NULL", cid);
+      const fin = D.uuid();
+      D.tx(() => {
+        D.run(`INSERT INTO fin_entries (id, company_id, unit_id, kind, description, amount_cents, due_date, competence_date, account_id, category_id, customer_id, document, notes, payment_method, created_by, created_at, updated_at)
+          VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, fin, cid, o.unit_id, 'income', `OS nº ${o.number} · ${o.title}${C.paid_cents ? ' (saldo)' : ''}`.slice(0, 200), C.balance_cents, due, today(), acc, cat ? cat.id : null, o.customer_id, `OS ${o.number}`, 'Lançado pela ordem de serviço', method, ctx.user.id, t, t);
+        D.run('UPDATE ops_orders SET fin_entry_id=?, updated_at=? WHERE id=?', fin, t, o.id);
+        event(ctx, o.id, 'payment', `Conta a receber lançada no financeiro: ${brlS(C.balance_cents)} com vencimento em ${due.split('-').reverse().join('/')}`);
+      });
+      LOG(ctx, req, 'finance_apply', o.id, { conta_a_receber: [null, C.balance_cents] });
+      return { ok: true, fin_entry_id: fin, amount_cents: C.balance_cents, due_date: due };
+    }
+    if (!o.fin_entry_id) fail(409, 'Esta OS não tem conta lançada no financeiro');
+    const fe = D.get('SELECT id, paid_date, canceled_at FROM fin_entries WHERE id=? AND company_id=?', o.fin_entry_id, cid);
+    if (fe && fe.paid_date && !fe.canceled_at) fail(409, 'A conta desta OS já foi recebida: estorne o recebimento antes');
+    D.tx(() => {
+      if (fe && !fe.canceled_at) D.run('UPDATE fin_entries SET canceled_at=?, updated_at=? WHERE id=?', t, t, fe.id);
+      D.run('UPDATE ops_orders SET fin_entry_id=NULL, updated_at=? WHERE id=?', t, o.id);
+      event(ctx, o.id, 'payment', 'Conta a receber estornada: cancelada no financeiro');
+    });
+    LOG(ctx, req, 'finance_reverse', o.id, { conta_a_receber: ['lançada', null] });
+    return { ok: true };
   });
   /* ----- catálogo de serviços com preço (ex.: Troca de óleo, Alinhamento) ----- */
   const readService = b => {

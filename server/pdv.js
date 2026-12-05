@@ -232,7 +232,7 @@ function register(on) {
   });
   on('GET', '/pdv/sales/:id', (ctx, req, P) => {
     need(ctx, 'pdv.sell');
-    const s = D.get(`SELECT s.*, c.name AS customer, c.document AS customer_doc, u.name AS seller, op.name AS operator, un.name AS unit_name FROM pdv_sales s LEFT JOIN customers c ON c.id=s.customer_id LEFT JOIN users u ON u.id=s.seller_user_id
+    const s = D.get(`SELECT s.*, c.name AS customer, c.document AS customer_doc, c.phone AS customer_phone, c.email AS customer_email, u.name AS seller, op.name AS operator, un.name AS unit_name FROM pdv_sales s LEFT JOIN customers c ON c.id=s.customer_id LEFT JOIN users u ON u.id=s.seller_user_id
       LEFT JOIN users op ON op.id=s.created_by JOIN units un ON un.id=s.unit_id WHERE s.id=? AND s.company_id=?`, P.id, ctx.company.id);
     if (!s || (!can(ctx, 'pdv.manage') && s.created_by !== ctx.user.id && s.seller_user_id !== ctx.user.id)) fail(404, 'Venda não encontrada');
     const co = D.get('SELECT c.name, b.display_name, b.logo_data FROM companies c LEFT JOIN company_branding b ON b.company_id=c.id WHERE c.id=?', ctx.company.id);

@@ -1,7 +1,7 @@
 // Financeiro · lançar contas a pagar direto da NF-e do fornecedor (XML, com as duplicatas/boletos) e do boleto (código
 // de barras ou linha digitável). Também os impressos da lista: recibos e contas agrupadas por fornecedor.
 import { post } from '../api.js';
-import { $, $$, esc, icon, modal, toast, toastError, busy, opts, fmtDateFull, printLogo, printFooter } from '../ui.js';
+import { $, $$, esc, icon, modal, toast, toastError, busy, opts, fmtDateFull, printLogo, printFooter , printSheet } from '../ui.js';
 
 const brl = c => (c === null || c === undefined ? '—' : (c / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }));
 const fmtDoc = s => (!s ? '' : s.length === 14 ? s.replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/, '$1.$2.$3/$4-$5') : s.length === 11 ? s.replace(/^(\d{3})(\d{3})(\d{3})(\d{2})$/, '$1.$2.$3-$4') : s);
@@ -60,12 +60,10 @@ export function readBoleto(onFill) {
 }
 
 /* ---------- impressos ---------- */
-const page = (title, body) => { const w = window.open('', '_blank'); if (!w) return toastError(new Error('Permita pop-ups para imprimir'));
-  w.document.write(`<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>${esc(title)}</title><style>body{font:13px/1.5 system-ui,sans-serif;color:#111;margin:28px}h1{font-size:18px;margin:0 0 12px}h2{font-size:14px;margin:18px 0 6px}table{width:100%;border-collapse:collapse}td,th{border-bottom:1px solid #ddd;padding:5px 4px;text-align:left}.r{text-align:right}.rc{border:1px solid #999;border-radius:6px;padding:16px;margin-bottom:18px;page-break-inside:avoid}.sig{margin-top:40px;border-top:1px solid #333;width:280px;text-align:center;padding-top:4px}footer{margin-top:24px;color:#777;font-size:11px}</style></head><body>${printLogo()}${body}<footer>${printFooter()}</footer></body></html>`);
-  w.document.close(); w.focus(); setTimeout(() => w.print(), 300); };
+const page = (title, body, o = {}) => printSheet({ title, body, css: '.rc{border:1px solid #bbb;border-radius:10px;padding:14px 16px;margin-bottom:16px;page-break-inside:avoid}.rc h1{font-size:15px;margin:0 0 6px}.rc .sig{margin-top:36px}.rc .sig div{flex:0 0 280px}', ...o });
 export function printGrouped(rows, inc) {
   const g = new Map(); for (const r of rows) { const k = r.customer || (inc ? 'Sem cliente' : 'Sem fornecedor'); (g.get(k) || g.set(k, []).get(k)).push(r); }
-  page(inc ? 'Contas a receber por cliente' : 'Contas a pagar por fornecedor', `<h1>${inc ? 'Contas a receber agrupadas por cliente' : 'Contas a pagar agrupadas por fornecedor'}</h1>${[...g].map(([k, L]) => `<h2>${esc(k)} · ${brl(L.reduce((a, r) => a + r.amount_cents, 0))}</h2>
+  page(inc ? 'Contas a receber por cliente' : 'Contas a pagar por fornecedor', `${[...g].map(([k, L]) => `<h2>${esc(k)} · ${brl(L.reduce((a, r) => a + r.amount_cents, 0))}</h2>
     <table><thead><tr><th>Histórico</th><th>Nº documento</th><th>Vencimento</th><th class="r">Valor</th></tr></thead><tbody>${L.map(r => `<tr><td>${esc(r.description)}</td><td>${esc(r.document || '')}</td><td>${fmtDateFull(r.due_date)}</td><td class="r">${brl(r.amount_cents)}</td></tr>`).join('')}</tbody></table>`).join('')}
     <h2>Total geral: ${brl(rows.reduce((a, r) => a + r.amount_cents, 0))}</h2>`);
 }
@@ -73,7 +71,7 @@ export function printReceipts(rows, company) {
   const paid = rows.filter(r => r.paid_date); if (!paid.length) { toast('Recibo só para contas já pagas ou recebidas', { tone: 'error' }); return false; }
   page('Recibos', paid.map(r => `<div class="rc"><h1>Recibo · ${brl(r.amount_cents)}</h1>
     <p>${r.kind === 'income' ? `Recebemos de <b>${esc(r.customer || '________________')}</b>` : `Pagamos a <b>${esc(r.customer || '________________')}</b>`} a importância de <b>${brl(r.amount_cents)}</b>, referente a ${esc(r.description)}${r.document ? ` (doc. ${esc(r.document)})` : ''}, em ${fmtDateFull(r.paid_date)}.</p>
-    <p>${esc(company || '')}</p><div class="sig">${r.kind === 'income' ? esc(company || 'Assinatura') : esc(r.customer || 'Assinatura')}</div></div>`).join(''));
+    <p>${esc(company || '')}</p><div class="sig"><div>${r.kind === 'income' ? esc(company || 'Assinatura') : esc(r.customer || 'Assinatura')}</div></div></div>`).join(''));
   return true;
 }
 export { page as printPage };

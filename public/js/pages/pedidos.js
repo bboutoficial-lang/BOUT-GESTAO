@@ -3,7 +3,7 @@
 // parcelas, transportador e observações.
 import { get, post, put } from '../api.js';
 import { listView, downloadCsv, printList } from '../listview.js';
-import { $, $$, esc, icon, empty, drawer, modal, toast, toastError, busy, opts, badge, fmtDateFull, localToday, confirmDialog } from '../ui.js';
+import { $, $$, esc, icon, empty, drawer, modal, toast, toastError, busy, opts, badge, fmtDateFull, localToday, confirmDialog , custBox } from '../ui.js';
 import { printPage } from './fin-nf.js';
 
 const brl = c => (c === null || c === undefined ? '—' : (c / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }));
@@ -119,15 +119,13 @@ function whatsapp(d) {
 }
 function printOrder(d) {
   const S = SETUP;
-  printPage(`${d.kind_label} nº ${d.number}`, `<h1>${esc(d.kind_label)} nº ${d.number}</h1>
-    <p>Data: ${fmtDateFull(d.issue_date)}${d.expected_date ? ` · Previsão: ${fmtDateFull(d.expected_date)}` : ''}${d.valid_until ? ` · Válida até ${fmtDateFull(d.valid_until)}` : ''} · Vendedor: ${esc(d.seller || '—')}</p>
-    <h2>Cliente</h2><p><b>${esc(d.customer ? d.customer.name : '—')}</b>${d.customer && d.customer.document ? ` · ${esc(d.customer.document)}` : ''}${d.customer && d.customer.phone ? ` · ${esc(d.customer.phone)}` : ''}${d.customer && d.customer.city ? ` · ${esc(d.customer.city)}${d.customer.state ? '/' + esc(d.customer.state) : ''}` : ''}</p>
-    <table><thead><tr><th>Código</th><th>Descrição</th><th class="r">Qtd.</th><th class="r">Preço un.</th><th class="r">Desc.</th><th class="r">Total</th></tr></thead><tbody>
+  printPage(`${d.kind_label} nº ${d.number}`, `<table><thead><tr><th>Código</th><th>Descrição</th><th class="r">Qtd.</th><th class="r">Preço un.</th><th class="r">Desc.</th><th class="r">Total</th></tr></thead><tbody>
     ${d.items.map(i => `<tr><td>${esc(i.sku)}</td><td>${esc(i.description)}</td><td class="r">${qtyTxt(i.qty_m)} ${esc(i.unit || '')}</td><td class="r">${brl(i.unit_price_cents)}</td><td class="r">${i.discount_cents ? brl(i.discount_cents) : ''}</td><td class="r">${brl(i.total_cents)}</td></tr>`).join('')}</tbody></table>
     <p class="r">Itens: ${brl(d.items_cents)}${d.discount_cents ? ` · Desconto: ${brl(d.discount_cents)}` : ''}${d.freight_cents ? ` · Frete: ${brl(d.freight_cents)}` : ''}</p><h2 class="r">Total: ${brl(d.total_cents)}</h2>
     ${d.payment_method || d.installments.length ? `<h2>Pagamento</h2><p>${d.payment_method ? esc(S.methods[d.payment_method]) : ''}${d.payment_condition ? ` · Condição: ${esc(d.payment_condition)}` : ''}</p>${d.installments.length ? `<table><thead><tr><th>Parcela</th><th>Vencimento</th><th class="r">Valor</th></tr></thead><tbody>${d.installments.map((p, i) => `<tr><td>${i + 1}/${d.installments.length}</td><td>${fmtDateFull(p.due_date)}</td><td class="r">${brl(p.amount_cents)}</td></tr>`).join('')}</tbody></table>` : ''}` : ''}
     ${d.carrier_name || d.freight_mode !== 'none' ? `<h2>Transporte</h2><p>${esc(d.carrier_name || '')}${d.freight_mode !== 'none' ? ` · Frete ${esc(S.freight[d.freight_mode]).toLowerCase()}` : ''}</p>` : ''}
-    ${d.notes ? `<h2>Observações</h2><p>${esc(d.notes).replace(/\n/g, '<br>')}</p>` : ''}`);
+    ${d.notes ? `<h2>Observações</h2><p>${esc(d.notes).replace(/\n/g, '<br>')}</p>` : ''}`, { customer: custBox(d.customer),
+    sub: [`Data ${fmtDateFull(d.issue_date)}${d.expected_date ? ` · previsão ${fmtDateFull(d.expected_date)}` : ''}${d.valid_until ? ` · válida até ${fmtDateFull(d.valid_until)}` : ''}`, `Vendedor: ${esc(d.seller || '—')} · ${esc(d.status_label || '')}`] });
 }
 
 /* ---------- formulário ---------- */
