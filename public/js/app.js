@@ -1,6 +1,6 @@
 // Shell do aplicativo: navegação, rotas, busca universal, notificações, ações rápidas e troca de empresa.
 import { api, get, post, put } from './api.js';
-import { $, $$, esc, icon, BOUT_MARK, setPrintBrand, toast, toastError, fmtRel, modal, skeleton, errorBox, empty } from './ui.js';
+import { $, $$, esc, icon, BOUT_MARK, setPrintBrand, toast, toastError, fmtRel, modal, skeleton, errorBox, empty , textMatch } from './ui.js';
 import { applyBranding, applyDefault } from './theme.js';
 
 /* ---------- rotas ---------- */
@@ -658,7 +658,7 @@ function openCommand() {
   const norm = s => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
   // Cada palavra digitada precisa aparecer no nome ou nos sinônimos; plural vira singular ("planos" acha "plano")
   const stem = w => w.length > 3 && w.endsWith('s') ? w.slice(0, -1) : w;
-  const score = (it, q, words) => { const t = norm(it.t), hay = t + ' ' + norm(it.k || ''); if (!words.every(w => hay.includes(w))) return -1; return t.startsWith(q) ? 0 : t.includes(q) ? 1 : words.every(w => t.includes(w)) ? 2 : 3; };
+  const score = (it, q, words) => { const t = norm(it.t), hay = t + ' ' + norm(it.k || ''); if (!words.every(w => hay.includes(w)) && !textMatch(hay, q)) return -1; return t.startsWith(q) ? 0 : t.includes(q) ? 1 : words.every(w => t.includes(w)) ? 2 : 3; };
   const draw = () => {
     let g = '';
     list.innerHTML = items.length ? items.map((it, i) => { const head = it.g !== g ? `<div class="cmdk-g">${esc(it.g)}</div>` : ''; g = it.g; return `${head}<button class="cmdk-i ${i === sel ? 'sel' : ''}" data-i="${i}" role="option" aria-selected="${i === sel}">${icon(it.ic)}<span>${esc(it.t)}</span>${it.sub ? `<small>${esc(it.sub)}</small>` : ''}</button>`; }).join('')

@@ -164,7 +164,7 @@ function register(on) {
     need(ctx, 'pet.view'); const q = qs(req), term = (q.get('q') || '').trim().slice(0, 80), a = [ctx.company.id];
     let where = 'p.company_id=? AND p.archived_at IS NULL';
     if (q.get('customer_id')) { where += ' AND p.customer_id=?'; a.push(q.get('customer_id')); }
-    if (term) { where += ' AND (p.name LIKE ? OR c.name LIKE ? OR c.phone LIKE ? OR p.breed LIKE ?)'; a.push(...Array(4).fill(`%${term}%`)); }
+    if (term) { where += ' AND ' + D.matchSql('p.name', 'c.name', 'c.phone', 'p.breed'); a.push(term); }
     return { rows: D.all(`SELECT p.id, p.customer_id, p.name, p.species, p.breed, p.size, p.birth_date, p.allergies, p.updated_at, (p.photo_data IS NOT NULL) AS has_photo, c.name AS tutor, c.phone AS tutor_phone,
         (SELECT max(scheduled_at) FROM pet_visits v WHERE v.pet_id=p.id AND v.status='delivered') AS last_visit,
         (SELECT min(next_date) FROM pet_health h WHERE h.pet_id=p.id AND h.archived_at IS NULL AND h.next_date IS NOT NULL) AS next_dose

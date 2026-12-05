@@ -2,7 +2,7 @@
 // progresso, histórico, favoritos e avaliações. #/academia-bout: a equipe BOUT mantém o catálogo da BOUT.
 import { get, post, put } from '../api.js';
 import { uploadVideo, mb } from '../video-upload.js';
-import { $, $$, esc, icon, empty, errorBox, skeleton, modal, toast, toastError, busy, opts, badge, fmtDateTime, confirmDialog } from '../ui.js';
+import { $, $$, esc, icon, empty, errorBox, skeleton, modal, toast, toastError, busy, opts, badge, fmtDateTime, confirmDialog , textMatch } from '../ui.js';
 
 const readFile = f => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = rej; r.readAsDataURL(f); });
 const nl = s => esc(s).replace(/\n/g, '<br>');
@@ -43,7 +43,7 @@ export default async function render({ root, query, app, route }) {
         ${c.done ? `<div style="margin-top:auto"><div style="height:6px;border-radius:99px;background:var(--muted);overflow:hidden"><i style="display:block;height:100%;width:${c.pct}%;background:var(--success)"></i></div><span class="hint">${c.completed_at ? 'Concluído' : c.pct + '% concluído'}</span></div>` : ''}</div></a>`;
   function catalogo() {
     // guias de outras profissões só aparecem ao escolher a categoria "Como usar o BOUT" (ou na busca)
-    const list = A.courses.filter(c => (!filt.cat || c.category === filt.cat) && (!c.other_profile || filt.cat === 'sistema' || filt.q) && (!filt.fav || c.fav) && (!filt.q || (c.title + ' ' + (c.description || '')).toLowerCase().includes(filt.q.toLowerCase())));
+    const list = A.courses.filter(c => (!filt.cat || c.category === filt.cat) && (!c.other_profile || filt.cat === 'sistema' || filt.q) && (!filt.fav || c.fav) && (!filt.q || textMatch(c.title + ' ' + (c.description || ''), filt.q)));
     const cats = [...new Set(A.courses.map(c => c.category))];
     box.innerHTML = `${A.summary.continue ? `<div class="card" style="padding:12px 16px;margin-bottom:14px"><div class="row" style="gap:10px;align-items:center">${icon('graduation-cap')}<span class="grow">Continue de onde parou: <b>${esc(A.summary.continue.title)}</b></span><button class="btn primary sm" data-c="${A.summary.continue.id}">Continuar</button></div></div>` : ''}
       ${A.courses.length ? `<div class="row" style="gap:8px;flex-wrap:wrap;margin-bottom:14px"><select class="select" id="fCat" style="width:auto">${opts([['', 'Todas as categorias'], ...cats.map(k => [k, A.categories[k]])], filt.cat)}</select>

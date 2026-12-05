@@ -217,7 +217,7 @@ export async function openOrderForm(app, kind, id, onSaved) {
   const pq = $('#soPq', dw.el);
   pq.oninput = () => {
     const v = pq.value; if (pmap.has(v)) return add(pmap.get(v)); clearTimeout(ptm); if (v.trim().length < 2) return;
-    ptm = setTimeout(async () => { try { const r = await get(`/pdv/products?q=${encodeURIComponent(v.trim())}`); r.rows.forEach(p => pmap.set(`${p.name} · ${p.sku}`, p)); $('#soPqL', dw.el).innerHTML = r.rows.map(p => `<option value="${esc(p.name)} · ${esc(p.sku)}">${brl(p.price_cents)} · saldo ${qtyTxt(p.available_m)}</option>`).join(''); if (pmap.has(pq.value)) add(pmap.get(pq.value)); } catch (_) {} }, 200);
+    ptm = setTimeout(async () => { try { const r = await get(`/pdv/products?q=${encodeURIComponent(v.trim())}`); r.rows.forEach(p => pmap.set(`${p.name} · ${p.sku}`, p)); $('#soPqL', dw.el).innerHTML = r.rows.map(p => `<option value="${esc(p.name)} · ${esc(p.sku)}">${p.similar_of ? 'Similar de ' + esc(p.similar_of) + ' · ' : ''}${brl(p.price_cents)} · saldo ${qtyTxt(p.available_m)}${p.fits ? ' · ' + esc((x => x ? `serve ${x.make} ${x.model} ${x.year_from}${x.year_to !== x.year_from ? '–' + x.year_to : ''}` : '')(p.fits)) : ''}</option>`).join(''); if (pmap.has(pq.value)) add(pmap.get(pq.value)); } catch (_) {} }, 200);
   };
   pq.onkeydown = async e => { if (e.key !== 'Enter') return; e.preventDefault(); const v = pq.value.trim(); if (!v) return; if (pmap.has(pq.value)) return add(pmap.get(pq.value)); try { add(await get('/pdv/lookup?code=' + encodeURIComponent(v))); } catch (x) { toastError(x); } };
   $('#soIt', dw.el).addEventListener('change', e => {

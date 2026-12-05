@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.97.0] · 05/12/2026 · Busca inteligente em todas as profissões e abas
+### Alterado
+- **Busca padrão do BOUT em todas as abas com pesquisa** (clientes, pacientes, alunos, pets, pessoas, fornecedores, financeiro, CRM, documentos, fiscal, OS, oficina, orçamentos, pedidos, devoluções, vendas on-line, vestuário, atendimento, projetos, tarefas, busca geral do topo e os filtros feitos na própria tela):
+  - cada palavra pode ser só o começo: "corte cabe" acha "Corte de cabelo", "joa sil" acha "João da Silva", "amor gol g4" acha o amortecedor do Gol G4; com 3 letras já busca;
+  - sem diferença de acento e maiúscula; "de", "da", "pra"... são ignorados;
+  - números e códigos valem no meio e sem pontuação: "99999" acha o telefone, "5w30" acha "5W-30";
+  - parecidos: palavra de 5 letras ou mais aceita uma letra errada, faltando ou sobrando ("amortecdor", "pastilia"); de 8 ou mais, até duas.
+- **Peças e produtos**: a busca também olha fabricante, cor, tamanho, códigos equivalentes e a aplicação (montadora, modelo, motor). O ano dito ("amor gol g4 2001") precisa caber na faixa da aplicação ou na faixa escrita no nome ("2000/2005"). Os resultados vêm do mais certo para o menos, com "serve Gol G4 2000–2005".
+- **Similares**: no PDV, nos pedidos, na OS e no balcão das autopeças, depois dos achados aparecem as peças de outras marcas com o mesmo código equivalente, com o selo "Similar".
+- Balcão das autopeças: o campo de código também aceita o nome da peça com o veículo.
 ## [0.96.0] · 05/12/2026 · Impressões nas cores BOUT e áudio na OS que já existe
 ### Alterado
 - **Impressões nas cores do padrão BOUT** (amarelo #FFD500 e preto #101010): faixa amarela no cabeçalho, etiquetas "Empresa" e "Cliente" em preto com letra amarela, quadros com fundo amarelo claro, cabeçalho das tabelas em amarelo, títulos de seção com marca amarela e selo "Powered by BOUT" preto e amarelo. Na bobina (PDV e comanda) as cores ficam leves para a impressora térmica. Empresas com White Label continuam com impressão neutra.

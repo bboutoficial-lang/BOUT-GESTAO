@@ -8,6 +8,7 @@ const { DatabaseSync } = require('node:sqlite');
 const MIGRATIONS_DIR = path.join(__dirname, '..', 'db', 'migrations');
 
 let db = null;
+const TM = require('./textmatch');
 const fold = s => (s === null || s === undefined ? null : String(s).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase());
 
 function open(dataDir) {
@@ -16,6 +17,8 @@ function open(dataDir) {
   db.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000;');
   // bout_fold(texto): minúsculas e sem acento, para buscar "oleo" e achar "Óleo" (o LIKE do SQLite só ignora caixa em ASCII)
   db.function('bout_fold', { deterministic: true }, fold);
+  // bout_match(texto, busca): busca padrão do BOUT (começo das palavras, códigos e parecidos) — server/textmatch.js
+  db.function('bout_match', { deterministic: true }, (h, q) => (TM.match(h, q) ? 1 : 0));
   migrate();
   return db;
 }
@@ -61,4 +64,4 @@ const get = (sql, ...a) => db.prepare(sql).get(...a) || null;
 const all = (sql, ...a) => db.prepare(sql).all(...a);
 const run = (sql, ...a) => db.prepare(sql).run(...a);
 
-module.exports = { open, tx, now, uuid, get, all, run, fold, raw: () => db };
+module.exports = { open, tx, now, uuid, get, all, run, fold, match: TM.match, score: TM.score, matchSql: TM.sql, raw: () => db };

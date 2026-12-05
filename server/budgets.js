@@ -141,7 +141,7 @@ function list(ctx, { status, q, page }) {
   if (status === 'open') w.push("b.order_id IS NULL AND b.status IN ('draft','awaiting','approved')");
   else if (status === 'converted') w.push('b.order_id IS NOT NULL');
   else if (STATUS[status]) { w.push('b.status=?'); a.push(status); if (status === 'approved') w.push('b.order_id IS NULL'); }
-  if (q) { const l = `%${q}%`; w.push("(CAST(b.number AS TEXT)=? OR b.plate LIKE ? OR b.car LIKE ? OR c.name LIKE ? OR c.phone LIKE ?)"); a.push(q, `%${q.toUpperCase().replace(/[^A-Z0-9]/g, '')}%`, l, l, l); }
+  if (q) { const l = `%${q}%`; w.push("(CAST(b.number AS TEXT)=? OR " + D.matchSql('b.plate', 'b.car', 'c.name', 'c.phone') + ")"); a.push(q, q); }
   const where = w.join(' AND '), size = 30, total = D.get(`SELECT count(*) n FROM ops_budgets b JOIN customers c ON c.id=b.customer_id WHERE ${where}`, ...a).n;
   const rows = D.all(`SELECT b.id, b.number, b.status, b.plate, b.car, b.km, b.created_at, b.updated_at, b.order_id, b.approved_total_cents, b.discount_cents, c.name AS customer,
       (SELECT number FROM ops_orders o WHERE o.id=b.order_id) AS order_number,

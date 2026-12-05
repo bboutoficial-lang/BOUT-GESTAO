@@ -56,9 +56,9 @@ function catalogPicker(box, { onPick, onFree, kind }) {
   const close = () => { out.hidden = true; };
   const draw = (q, r) => {
     rows = [...r.services.map(s => ({ kind: 'service', service_id: s.id, description: s.name, price_cents: s.price_cents, sub: `Serviço${s.minutes ? ` · ${s.minutes} min` : ''}` })),
-      ...r.products.map(p => ({ kind: 'product', product_id: p.id, description: p.name, price_cents: p.price_cents || 0, available_m: p.available_m,
-        sub: [p.sku, p.ref_hit ? 'equivale a ' + p.ref_hit : '', p.location ? 'prateleira ' + p.location : '', p.available_m > 0 ? `${fq(p.available_m)} em estoque` : 'sem estoque'].filter(Boolean).join(' · ') }))];
-    out.innerHTML = rows.map((x, i) => `<button type="button" data-pk="${i}"><span class="t1"><span>${badge(x.kind === 'service' ? 'Serviço' : 'Peça', x.kind === 'service' ? 'accent' : 'neutral')} ${esc(x.description)}</span><span class="hint">${esc(x.sub)}</span></span><b class="num">${brl(x.price_cents)}</b></button>`).join('')
+      ...r.products.map(p => ({ kind: 'product', product_id: p.id, description: p.name, price_cents: p.price_cents || 0, available_m: p.available_m, similar: !!p.similar_of,
+        sub: [p.sku, p.similar_of ? 'similar de ' + p.similar_of : '', (x => x ? `serve ${x.make} ${x.model} ${x.year_from}${x.year_to !== x.year_from ? '–' + x.year_to : ''}` : '')(p.fits), p.ref_hit ? 'equivale a ' + p.ref_hit : '', p.location ? 'prateleira ' + p.location : '', p.available_m > 0 ? `${fq(p.available_m)} em estoque` : 'sem estoque'].filter(Boolean).join(' · ') }))];
+    out.innerHTML = rows.map((x, i) => `<button type="button" data-pk="${i}"><span class="t1"><span>${badge(x.kind === 'service' ? 'Serviço' : 'Peça', x.kind === 'service' ? 'accent' : 'neutral')}${x.similar ? ' ' + badge('Similar', 'warning') : ''} ${esc(x.description)}</span><span class="hint">${esc(x.sub)}</span></span><b class="num">${brl(x.price_cents)}</b></button>`).join('')
       + `<button type="button" data-free><span class="t1"><span>${icon('plus')} Incluir “${esc(q)}” como ${kind === 'product' ? 'peça avulsa' : kind === 'service' ? 'serviço avulso' : 'item avulso'}</span>${rows.length ? '' : '<span class="hint">Nada no cadastro com esse nome</span>'}</span></button>`;
     out.hidden = false;
   };

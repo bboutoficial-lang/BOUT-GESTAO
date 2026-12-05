@@ -3,7 +3,7 @@ import { get, post, put } from '../api.js';
 import { listView, downloadCsv, printList } from '../listview.js';
 import { delBtn, delBtnText, bindDelete, bulkDelete } from '../trash.js';
 import { nfeEntryPanel } from './nfe-entrada.js';
-import { $, $$, esc, icon, empty, errorBox, skeleton, drawer, modal, toast, toastError, busy, opts, badge, fmtDateFull, fmtDateTime, localToday, confirmDialog } from '../ui.js';
+import { $, $$, esc, icon, empty, errorBox, skeleton, drawer, modal, toast, toastError, busy, opts, badge, fmtDateFull, fmtDateTime, localToday, confirmDialog , textMatch } from '../ui.js';
 
 const brl = c => (c === null || c === undefined ? '—' : (c / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }));
 function parseMoney(v) {
@@ -304,7 +304,7 @@ export default async function render({ root, query, app, route }) {
         ${inv.items.map(it => `<tr data-p="${it.product_id}" data-k="${esc((it.name + ' ' + it.sku + ' ' + (it.barcode || '')).toLowerCase())}"><td><b style="font-weight:550">${esc(it.name)}</b><div class="hint">${esc(it.sku)}</div></td><td class="r num">${fmtQty(it.expected_m, it.unit)}</td><td class="r"><input class="input num" style="width:110px;text-align:right" data-exp="${it.expected_m}" value="${it.counted_m === null ? '' : qVal(it.counted_m)}" inputmode="decimal" ${S.can.manage ? '' : 'disabled'}></td><td class="r num diff"></td></tr>`).join('')}</tbody></table></div>`;
       const upd = () => $$('#itab tbody tr', box).forEach(r => { const i = $('input', r), v = parseQty(i.value); const d = i.value.trim() && !Number.isNaN(v) ? v - Number(i.dataset.exp) : null; const c = $('.diff', r); c.textContent = d === null ? '' : (d > 0 ? '+' : '') + fmtQty(d); c.className = 'r num diff ' + (d < 0 ? 'dn' : d > 0 ? 'up' : ''); });
       upd(); box.addEventListener('input', e => { if (e.target.closest('#itab')) upd(); });
-      $('#iq', box).oninput = e => { const q = e.target.value.trim().toLowerCase(); $$('#itab tbody tr', box).forEach(r => { r.hidden = q && !r.dataset.k.includes(q); }); };
+      $('#iq', box).oninput = e => { const q = e.target.value.trim().toLowerCase(); $$('#itab tbody tr', box).forEach(r => { r.hidden = q && !textMatch(r.dataset.k, q); }); };
       const counts = () => $$('#itab tbody tr', box).map(r => { const i = $('input', r); return { product_id: r.dataset.p, counted_m: i.value.trim() ? parseQty(i.value) : null }; });
       const save = async () => { const c = counts(); if (c.some(x => Number.isNaN(x.counted_m))) { toast('Há quantidades inválidas', { tone: 'error' }); return false; } await put(`/stock/inventories/${open.id}/count`, { counts: c }); return true; };
       if ($('#iSave', box)) {

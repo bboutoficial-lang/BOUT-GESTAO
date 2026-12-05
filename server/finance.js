@@ -271,10 +271,10 @@ function register(on) {
     if (q.get('account') === 'none') where += ' AND e.account_id IS NULL';
     const grp = q.get('group'); if (grp === 'single') where += ' AND e.group_kind IS NULL'; else if (grp === 'installment' || grp === 'recurrence') { where += ' AND e.group_kind=?'; args.push(grp); }
     const amt = q.get('amount'); if (amt) { const n = Number(amt); if (!Number.isInteger(n) || n <= 0) fail(400, 'Valor inválido'); where += ' AND e.amount_cents=?'; args.push(n); }
-    const docq = (q.get('document') || '').trim().slice(0, 60); if (docq) { where += ' AND e.document LIKE ?'; args.push(`%${docq}%`); }
+    const docq = (q.get('document') || '').trim().slice(0, 60); if (docq) { where += ' AND ' + D.matchSql('e.document'); args.push(docq); }
     const sel = q.get('seller'); if (sel) { where += ' AND e.seller_user_id=?'; args.push(sel); }
     const term = (q.get('q') || '').trim().slice(0, 80);
-    if (term) { const dg = term.replace(/\D/g, ''); where += ` AND (e.description LIKE ? OR e.document LIKE ? OR cu.name LIKE ? OR cu.email LIKE ?${dg.length >= 3 ? " OR replace(replace(replace(COALESCE(cu.document,''),'.',''),'-',''),'/','') LIKE ?" : ''})`; args.push(`%${term}%`, `%${term}%`, `%${term}%`, `%${term}%`, ...(dg.length >= 3 ? [`%${dg}%`] : [])); }
+    if (term) { const dg = term.replace(/\D/g, ''); where += ' AND ' + D.matchSql('e.description', 'e.document', 'e.notes', 'cu.name', 'cu.email', 'cu.document'); args.push(term); }
     const exportAll = q.get('export') === '1';
     const page = Math.max(1, parseInt(q.get('page'), 10) || 1), size = exportAll ? 5000 : 50;
     const from_ = `FROM fin_entries e LEFT JOIN customers cu ON cu.id=e.customer_id WHERE ${where}`;
@@ -381,7 +381,7 @@ function register(on) {
     if (type) { w += ' AND e.kind=?'; a.push(type === 'in' ? 'income' : 'expense'); }
     if (recon) w += recon === 'yes' ? ' AND e.reconciled_at IS NOT NULL' : ' AND e.reconciled_at IS NULL';
     if (cat) { w += ' AND e.category_id=?'; a.push(cat); }
-    if (term) { w += ' AND (e.description LIKE ? OR cu.name LIKE ? OR e.document LIKE ?)'; a.push(`%${term}%`, `%${term}%`, `%${term}%`); }
+    if (term) { w += ' AND ' + D.matchSql('e.description', 'cu.name', 'e.document'); a.push(term); }
     const rows = D.all(`SELECT e.id, 'entry' AS src, e.kind, e.description, e.amount_cents, e.paid_date AS date, e.competence_date, e.reconciled_at, e.payment_method, e.document, a.name AS account, c.name AS category, cu.name AS customer,
         (SELECT count(*) FROM fin_attachments fa WHERE fa.entry_id=e.id AND fa.archived_at IS NULL) AS attachments
       FROM fin_entries e LEFT JOIN fin_accounts a ON a.id=e.account_id LEFT JOIN fin_categories c ON c.id=e.category_id LEFT JOIN customers cu ON cu.id=e.customer_id

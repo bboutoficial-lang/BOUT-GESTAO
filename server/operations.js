@@ -177,8 +177,8 @@ function listRows(ctx, { status = 'open', q = '', mine = false, customer = null,
   else if (STATUS[status]) { where += ' AND o.status=?'; a.push(status); }
   if (mine) { where += ' AND o.assigned_to=?'; a.push(ctx.user.id); }
   if (customer) { where += ' AND o.customer_id=?'; a.push(customer); }
-  if (q) { const n = parseInt(q, 10); where += ' AND (c.name LIKE ? OR o.title LIKE ? OR o.equipment LIKE ? OR o.number=?)'; a.push(`%${q}%`, `%${q}%`, `%${q}%`, Number.isFinite(n) ? n : -1); }
-  const from = 'FROM ops_orders o JOIN customers c ON c.id=o.customer_id LEFT JOIN users u ON u.id=o.assigned_to';
+  if (q) { const n = parseInt(q, 10); where += ' AND (' + D.matchSql('c.name', 'o.title', 'o.equipment', 'v.plate', 'v.model') + ' OR o.number=?)'; a.push(q, Number.isFinite(n) ? n : -1); }
+  const from = 'FROM ops_orders o JOIN customers c ON c.id=o.customer_id LEFT JOIN users u ON u.id=o.assigned_to LEFT JOIN ops_vehicles v ON v.id=o.vehicle_id';
   const total = D.get(`SELECT count(*) n ${from} WHERE ${where}`, ...a).n;
   const rows = D.all(`SELECT o.id, o.number, o.title, o.equipment, o.status, o.due_date, o.created_at, o.discount_cents, o.note_pending_at, o.stock_applied_at, o.fin_entry_id, c.name AS customer, u.name AS assigned ${from} WHERE ${where}
     ORDER BY CASE o.status WHEN 'in_progress' THEN 0 WHEN 'approved' THEN 1 WHEN 'awaiting' THEN 2 WHEN 'quote' THEN 3 WHEN 'done' THEN 4 ELSE 5 END, o.due_date IS NULL, o.due_date, o.number DESC LIMIT ? OFFSET ?`, ...a, size, (page - 1) * size)
@@ -808,7 +808,7 @@ function register(on) {
     need(ctx, 'operations.view');
     const q = qs(req), arch = q.get('archived') === '1', s = D.fold((q.get('q') || '').trim().slice(0, 80));
     return { rows: D.all(`SELECT s.*, (SELECT count(*) FROM ops_items i WHERE i.service_id=s.id AND i.archived_at IS NULL) AS uses FROM ops_services s
-      WHERE s.company_id=? AND s.archived_at IS ${arch ? 'NOT ' : ''}NULL ${s ? 'AND bout_fold(s.name) LIKE ?' : ''} ORDER BY s.name COLLATE NOCASE LIMIT 500`, ctx.company.id, ...(s ? [`%${s}%`] : [])) };
+      WHERE s.company_id=? AND s.archived_at IS ${arch ? 'NOT ' : ''}NULL ${s ? 'AND ' + D.matchSql('s.name') : ''} ORDER BY s.name COLLATE NOCASE LIMIT 500`, ctx.company.id, ...(s ? [s] : [])) };
   });
   on('POST', '/operations/services', async (ctx, req) => {
     need(ctx, 'operations.manage');
@@ -836,20 +836,24 @@ function register(on) {
     need(ctx, 'operations.view');
     const cid = ctx.company.id, Q = qs(req), raw = (Q.get('q') || '').trim().slice(0, 80), f = D.fold(raw), kind = Q.get('kind');
     if (f.length < 2) return { services: [], products: [] };
-    // "pastilha freio" também acha "Pastilha de freio" (todas as palavras no nome)
-    const ws = wordsOf(raw), multi = ws.length > 1;
-    const services = kind === 'product' ? [] : D.all(`SELECT id, name, price_cents, cost_cents, minutes FROM ops_services WHERE company_id=? AND archived_at IS NULL AND (bout_fold(name) LIKE ?${multi ? ` OR (${likeAll('name', ws)})` : ''}) ORDER BY bout_fold(name) LIKE ? DESC, name COLLATE NOCASE LIMIT 12`,
-      cid, `%${f}%`, ...(multi ? ws.map(w => `%${w}%`) : []), f + '%');
+    // regra padrão do BOUT: "corte cabe" acha "Corte de cabelo", "amor gol g4 2001" acha o amortecedor que serve no
+    // Gol G4 2001 (aplicação), com parecidos ("pastilia") e, depois, os similares (mesmo código equivalente)
+    const services = kind === 'product' ? [] : D.all(`SELECT id, name, price_cents, cost_cents, minutes FROM ops_services WHERE company_id=? AND archived_at IS NULL AND ${D.matchSql('name')} LIMIT 60`, cid, raw)
+      .map(s => ({ ...s, sc: D.score(s.name, raw) + (D.fold(s.name).startsWith(f) ? 5 : 0) })).sort((a, b) => b.sc - a.sc || a.name.localeCompare(b.name, 'pt-BR')).slice(0, 12).map(({ sc, ...s }) => s);
     let products = [];
     if (kind !== 'service' && ctx.modules.active.has('stock')) {
-      const code = raw.toUpperCase().replace(/[^A-Z0-9]/g, ''), seeCost = can(ctx, 'stock.view');
-      products = D.all(`SELECT p.id, p.name, p.sku, p.unit, p.price_cents, p.avg_cost_cents, p.location, p.manufacturer,
+      const code = raw.toUpperCase().replace(/[^A-Z0-9]/g, ''), seeCost = can(ctx, 'stock.view'), St = require('./stock');
+      const hits = (St.productSearch(cid, raw, { limit: 400 }) || []).slice(0, 15), sim = St.similarProducts(cid, hits.map(h => h.id), 6);
+      const ids = [...hits.map(h => h.id), ...sim.map(s => s.id)], H = new Map(hits.map(h => [h.id, h])), names = new Map(hits.map(h => [h.id, h.name]));
+      const rows = ids.length ? D.all(`SELECT p.id, p.name, p.sku, p.unit, p.price_cents, p.avg_cost_cents, p.location, p.manufacturer,
           (SELECT COALESCE(sum(b.qty_m - b.reserved_m),0) FROM stk_balances b WHERE b.product_id=p.id) AS available_m,
           (SELECT r.code FROM ap_cross_refs r WHERE r.product_id=p.id AND r.archived_at IS NULL AND length(?) >= 3 AND r.code_norm LIKE ? LIMIT 1) AS ref_hit
-        FROM stk_products p WHERE p.company_id=? AND p.archived_at IS NULL AND (bout_fold(p.name) LIKE ? OR bout_fold(p.sku) LIKE ? OR p.barcode=?
-          OR (length(?) >= 3 AND EXISTS (SELECT 1 FROM ap_cross_refs r WHERE r.product_id=p.id AND r.archived_at IS NULL AND r.code_norm LIKE ?))${multi ? ` OR (${likeAll('p.name', ws)})` : ''})
-        ORDER BY bout_fold(p.name) LIKE ? DESC, p.name COLLATE NOCASE LIMIT 15`, code, code + '%', cid, `%${f}%`, f + '%', raw, code, code + '%', ...(multi ? ws.map(w => `%${w}%`) : []), f + '%')
-        .map(p => (seeCost ? p : { ...p, avg_cost_cents: undefined }));
+        FROM stk_products p WHERE p.id IN (${ids.map(() => '?').join(',')})`, code, code + '%', ...ids) : [];
+      const byId = new Map(rows.map(r => [r.id, r]));
+      products = ids.map(id => byId.get(id)).filter(Boolean).map(p => {
+        const s = sim.find(x => x.id === p.id), h = H.get(p.id);
+        return { ...p, avg_cost_cents: seeCost ? p.avg_cost_cents : undefined, ...(h && h.app ? { fits: h.app } : {}), ...(s ? { similar_of: names.get(s.similar_of) || '' } : {}) };
+      });
     }
     return { services, products };
   });

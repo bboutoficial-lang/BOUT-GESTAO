@@ -135,7 +135,7 @@ function register(on) {
         (SELECT version FROM fit_plans p WHERE p.student_id=st.id AND p.status='published' ORDER BY version DESC LIMIT 1) AS plan_version,
         (SELECT count(*) FROM fit_plans p WHERE p.student_id=st.id AND p.status='draft') AS drafts,
         (SELECT max(date) FROM fit_executions e WHERE e.student_id=st.id) AS last_workout
-      FROM fit_students st JOIN customers c ON c.id=st.customer_id WHERE st.company_id=? AND st.archived_at IS NULL ${term ? 'AND c.name LIKE ?' : ''} ORDER BY c.name COLLATE NOCASE LIMIT 500`, cid, ...(term ? [`%${term}%`] : [])) };
+      FROM fit_students st JOIN customers c ON c.id=st.customer_id WHERE st.company_id=? AND st.archived_at IS NULL ${term ? 'AND ' + D.matchSql('c.name', 'c.phone') : ''} ORDER BY c.name COLLATE NOCASE LIMIT 500`, cid, ...(term ? [term] : [])) };
   });
   on('POST', '/fitness/students', async (ctx, req) => {
     need(ctx, 'fitness.manage'); const cid = ctx.company.id, b = await readJson(req), t = D.now();

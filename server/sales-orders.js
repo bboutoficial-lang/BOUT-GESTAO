@@ -137,7 +137,7 @@ function register(on) {
     if (isDate(q.get('from'))) { w.push('o.issue_date>=?'); a.push(q.get('from')); }
     if (isDate(q.get('to'))) { w.push('o.issue_date<=?'); a.push(q.get('to')); }
     if (q.get('seller')) { w.push('o.seller_user_id=?'); a.push(q.get('seller')); }
-    if (term) { if (/^\d+$/.test(term)) { w.push('(o.number=? OR bout_fold(c.name) LIKE ?)'); a.push(Number(term), `%${D.fold(term)}%`); } else { w.push('(bout_fold(c.name) LIKE ? OR c.document LIKE ?)'); a.push(`%${D.fold(term)}%`, `%${term}%`); } }
+    if (term) { if (/^\d+$/.test(term)) { w.push('(o.number=? OR ' + D.matchSql('c.name', 'c.document') + ')'); a.push(Number(term), term); } else { w.push(D.matchSql('c.name', 'c.document', 'o.notes')); a.push(term); } }
     const where = w.join(' AND '), page = Math.max(1, parseInt(q.get('page'), 10) || 1);
     const tot = D.get(`SELECT count(*) n, COALESCE(sum(o.total_cents),0) v FROM sal_orders o LEFT JOIN customers c ON c.id=o.customer_id WHERE ${where}`, ...a);
     const rows = D.all(`SELECT o.id, o.number, o.kind, o.issue_date, o.expected_date, o.valid_until, o.status, o.total_cents, o.stock_applied_at, o.fin_applied_at, o.customer_id, o.converted_order_id, c.name AS customer, c.phone AS customer_phone, u.name AS seller,

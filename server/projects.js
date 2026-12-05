@@ -72,7 +72,7 @@ function progress(cid, projectId) {
 function listProjects(ctx, { status = 'open', q = '' } = {}) {
   const cid = ctx.company.id; let where = 'p.company_id=? AND p.archived_at IS NULL'; const a = [cid];
   if (status === 'open') where += " AND p.status IN ('planning','active','paused')"; else if (PSTATUS[status]) { where += ' AND p.status=?'; a.push(status); }
-  if (q) { where += ' AND (p.name LIKE ? OR c.name LIKE ?)'; a.push(`%${q}%`, `%${q}%`); }
+  if (q) { where += ' AND ' + D.matchSql('p.name', 'c.name'); a.push(q); }
   return D.all(`SELECT p.*, c.name AS customer, u.name AS owner FROM prj_projects p LEFT JOIN customers c ON c.id=p.customer_id LEFT JOIN users u ON u.id=p.owner_user_id WHERE ${where} ORDER BY p.due_date IS NULL, p.due_date, p.name COLLATE NOCASE`, ...a)
     .map(p => ({ ...p, status_label: PSTATUS[p.status], progress: progress(cid, p.id), late: !!(p.due_date && p.due_date < today() && !['done', 'canceled'].includes(p.status)) }));
 }

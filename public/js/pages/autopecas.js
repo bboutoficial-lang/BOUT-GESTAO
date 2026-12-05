@@ -75,7 +75,7 @@ function indicatorModal(S) {
 export async function aplicacoes(box, X, P = {}) {
   const S = await partsSetup();
   box.innerHTML = `<div class="stack"><section class="card"><form id="seF" class="form-grid" novalidate>
-      <label class="field full"><span>Código original, paralelo, SKU ou código de barras</span><input class="input" name="code" maxlength="60" value="${esc(P.code || '')}" placeholder="Ex.: 7788 ou OR-55.001"></label>
+      <label class="field full"><span>Código ou nome da peça com o veículo</span><input class="input" name="code" maxlength="60" value="${esc(P.code || '')}" placeholder="Ex.: 7788, OR-55.001 ou amor gol g4 2001"></label>
       <label class="field"><span>Marca</span><input class="input" name="make" maxlength="60" value="${esc(P.make || '')}"></label><label class="field"><span>Modelo</span><input class="input" name="model" maxlength="80" value="${esc(P.model || '')}"></label>
       <label class="field"><span>Ano</span><input class="input num" name="year" inputmode="numeric" maxlength="4" value="${esc(P.year || '')}"></label><label class="field"><span>Motor</span><input class="input" name="engine" maxlength="40" value="${esc(P.engine || '')}"></label>
       <div class="full"><button class="btn primary sm" type="submit">${icon('search')}Buscar</button></div></form></section><div id="seR"></div></div>`;
@@ -88,7 +88,9 @@ export async function aplicacoes(box, X, P = {}) {
     try {
       const r = await get('/parts/search?' + new URLSearchParams(Object.entries(q).filter(([, v]) => v)).toString());
       R.innerHTML = `<section class="card"><div class="card-h"><h3>${r.vehicle ? 'Servem neste veículo (aplicação confirmada)' : 'Peças encontradas'}</h3><span class="hint">${r.rows.length}</span></div>
-          ${r.rows.length ? r.rows.map(p => partCard(p, r.vehicle)).join('') : `<p class="hint">${r.vehicle ? 'Nenhuma peça com aplicação confirmada para este veículo.' : 'Nenhuma peça com este código.'}</p>`}</section>
+          ${r.rows.length ? r.rows.map(p => partCard(p, r.vehicle)).join('') : `<p class="hint">${r.vehicle ? 'Nenhuma peça com aplicação confirmada para este veículo.' : 'Nenhuma peça encontrada.'}</p>`}</section>
+        ${r.similar && r.similar.length ? `<section class="card"><div class="card-h"><h3>Similares</h3><span class="hint">${r.similar.length}</span></div><p class="hint">Outras marcas com o mesmo código equivalente.</p>
+          ${r.similar.map(p => `<div class="hc-rec click" data-part="${p.id}" tabindex="0" style="cursor:pointer"><div class="row" style="flex-wrap:wrap;gap:8px;align-items:center"><b>${esc(p.sku)}</b><span>${esc(p.name)}</span>${badge('Similar', 'accent')}${badge(p.available_m > 0 ? `${fq(p.available_m, p.unit)} disponível` : 'Sem saldo', p.available_m > 0 ? 'success' : 'destructive')}</div><div class="hint">${p.manufacturer ? esc(p.manufacturer) + ' · ' : ''}${brl(p.price_cents)}${p.similar_of ? ' · similar de ' + esc(p.similar_of) : ''}</div></div>`).join('')}</section>` : ''}
         ${r.unconfirmed && r.unconfirmed.length ? `<section class="card"><div class="card-h"><h3>Aplicação a confirmar</h3><span class="hint">${r.unconfirmed.length}</span></div><p class="hint">Cadastradas para este veículo, mas ainda sem confirmação. Confira a fonte antes de vender.</p>
           ${r.unconfirmed.map(p => `<div class="hc-rec click" data-part="${p.id}" tabindex="0" style="cursor:pointer"><div class="row" style="flex-wrap:wrap;gap:8px;align-items:center"><b>${esc(p.sku)}</b><span>${esc(p.name)}</span>${badge('Não confirmada', 'warning')}</div><div class="hint">${p.to_confirm.map(appLine).join(' · ')}</div></div>`).join('')}</section>` : ''}`;
       $$('[data-part]', R).forEach(el => { const go = () => openPart(el.dataset.part, X); el.onclick = go; el.onkeydown = e => { if (e.key === 'Enter') go(); }; });
@@ -240,7 +242,7 @@ export async function openRequest(id, X) {
           ${C && open && l.status === 'reserved' ? `<div style="margin-top:6px"><button class="btn secondary sm" data-rl="${l.id}">Liberar reserva</button></div>` : ''}</div>`).join('') : '<p class="hint">Nenhuma peça ainda.</p>'}
       </section>
       ${C && open ? `<section class="card"><div class="card-h"><h3>Incluir peça</h3></div>
-        <div class="toolbar"><input class="input" type="search" id="pq" placeholder="Código original, paralelo ou SKU" maxlength="60"><button class="btn secondary sm" id="pqB">${icon('search')}Buscar</button></div>
+        <div class="toolbar"><input class="input" type="search" id="pq" placeholder="Código, SKU ou nome com o veículo (ex.: amor gol g4)" maxlength="60"><button class="btn secondary sm" id="pqB">${icon('search')}Buscar</button></div>
         <div id="pqR"></div></section>` : ''}
     </div>`;
     const D2 = $('#rqD', body); if (D2) D2.onclick = () => deliver(q, D2);
@@ -254,8 +256,9 @@ export async function openRequest(id, X) {
         try { const r = await get('/parts/search?code=' + encodeURIComponent(pq.value.trim()) + (q.unit_id ? '&unit=' + q.unit_id : ''));
           R.innerHTML = r.rows.length ? r.rows.map(p => `<div class="hc-rec"><div class="row" style="flex-wrap:wrap;gap:8px;align-items:center"><b>${esc(p.sku)}</b><span>${esc(p.name)}</span>${badge(p.available_m > 0 ? `${fq(p.available_m, p.unit)} disponível` : 'Sem saldo', p.available_m > 0 ? 'success' : 'destructive')}${p.divergences.length ? badge('Divergência com canal', 'destructive') : ''}</div>
               <div class="hint">${p.location ? 'Prateleira ' + esc(p.location) + ' · ' : ''}${brl(p.price_cents)}${p.fits.length ? ' · serve: ' + p.fits.map(appLine).join(' · ') : ' · nenhuma aplicação confirmada'}</div>
-              <div style="margin-top:6px"><button class="btn secondary sm" data-pk="${p.id}">Escolher</button></div></div>`).join('') : '<p class="hint">Nenhuma peça com este código.</p>';
-          $$('[data-pk]', R).forEach(b => b.onclick = () => { pick = r.rows.find(x => x.id === b.dataset.pk); ref = newRef(); choose(R); }); }
+              <div style="margin-top:6px"><button class="btn secondary sm" data-pk="${p.id}">Escolher</button></div></div>`).join('') : '<p class="hint">Nenhuma peça encontrada.</p>';
+          if (r.similar && r.similar.length) R.innerHTML += `<p class="os-sec">Similares (mesmo código equivalente)</p>${r.similar.map(p => `<div class="hc-rec"><div class="row" style="flex-wrap:wrap;gap:8px;align-items:center"><b>${esc(p.sku)}</b><span>${esc(p.name)}</span>${badge('Similar', 'accent')}${badge(p.available_m > 0 ? `${fq(p.available_m, p.unit)} disponível` : 'Sem saldo', p.available_m > 0 ? 'success' : 'destructive')}</div><div class="hint">${brl(p.price_cents)}${p.similar_of ? ' · similar de ' + esc(p.similar_of) : ''}</div><div style="margin-top:6px"><button class="btn secondary sm" data-pk="${p.id}">Escolher</button></div></div>`).join('')}`;
+          $$('[data-pk]', R).forEach(b => b.onclick = () => { pick = r.rows.find(x => x.id === b.dataset.pk) || { ...r.similar.find(x => x.id === b.dataset.pk), fits: [], divergences: [] }; ref = newRef(); choose(R); }); }
         catch (x) { R.innerHTML = errorBox(x, false); }
       };
       $('#pqB', body).onclick = find; pq.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); find(); } };

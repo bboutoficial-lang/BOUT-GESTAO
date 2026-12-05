@@ -246,7 +246,7 @@ function register(on) {
     if (q.status && STATUS[q.status]) { w.push('c.status=?'); a.push(q.status); } else if (q.status !== 'all') w.push("c.status<>'resolved'");
     if (q.who === 'mine') { w.push('c.assignee_user_id=?'); a.push(ctx.user.id); } else if (q.who === 'unassigned') w.push('c.assignee_user_id IS NULL');
     if (q.tag) { w.push('EXISTS (SELECT 1 FROM ibx_conversation_tags ct WHERE ct.conversation_id=c.id AND ct.tag_id=?)'); a.push(q.tag); }
-    if (q.q) { const s = '%' + String(q.q).slice(0, 60).replace(/[%_]/g, '') + '%'; w.push('(c.contact_name LIKE ? OR c.contact_handle LIKE ? OR c.subject LIKE ?)'); a.push(s, s, s); }
+    if (q.q) { w.push(D.matchSql('c.contact_name', 'c.contact_handle', 'c.subject')); a.push(String(q.q).slice(0, 60)); }
     const rows = D.all(`${listSql}${w.length ? ' AND ' + w.join(' AND ') : ''} ORDER BY c.last_message_at DESC LIMIT 300`, ...a), T = tagsOf(rows.map(r => r.id));
     return { rows: rows.map(r => ({ ...shape(r), tags: T.get(r.id) })) };
   });

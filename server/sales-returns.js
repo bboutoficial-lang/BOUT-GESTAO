@@ -32,7 +32,7 @@ function register(on) {
   on('GET', '/sales/returns', (ctx, req) => {
     need(ctx, 'pdv.sell'); const q = qs(req), w = ['r.company_id=?'], a = [ctx.company.id], status = q.get('status') || 'all', term = (q.get('q') || '').trim().slice(0, 60);
     if (status === 'open') w.push("r.status IN ('requested','in_transit','received')"); else if (status !== 'all') { w.push('r.status=?'); a.push(V.oneOf(status, Object.keys(ST), 'Situação')); }
-    if (term) { if (/^\d+$/.test(term)) { w.push('(r.number=? OR o.number=?)'); a.push(Number(term), Number(term)); } else { w.push('(bout_fold(c.name) LIKE ? OR r.tracking_code LIKE ?)'); a.push(`%${D.fold(term)}%`, `%${term}%`); } }
+    if (term) { if (/^\d+$/.test(term)) { w.push('(r.number=? OR o.number=?)'); a.push(Number(term), Number(term)); } else { w.push(D.matchSql('c.name', 'r.tracking_code', 'r.reason')); a.push(term); } }
     const rows = D.all(`SELECT r.id, r.number, r.status, r.reason, r.tracking_code, r.carrier, r.total_cents, r.refund_cents, r.refund_method, r.restocked, r.created_at, o.number AS order_number, c.name AS customer
       FROM sal_returns r JOIN sal_orders o ON o.id=r.order_id LEFT JOIN customers c ON c.id=r.customer_id WHERE ${w.join(' AND ')} ORDER BY r.created_at DESC LIMIT 300`, ...a);
     return { rows: rows.map(r => ({ ...r, status_label: ST[r.status] })), statuses: ST, refunds: REFUND };

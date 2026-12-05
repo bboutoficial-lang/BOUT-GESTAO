@@ -1,7 +1,7 @@
 // Cadastros: abas Vendedores (equipe que vende no PDV: comissão própria, meta do mês e quem aparece no caixa) e
 // Produtos (o mesmo cadastro do Estoque). A aba Clientes continua em clientes.js.
 import { get, put } from '../api.js';
-import { $, esc, icon, empty, modal, toast, toastError, busy, badge, fmtDateTime } from '../ui.js';
+import { $, esc, icon, empty, modal, toast, toastError, busy, badge, fmtDateTime , textMatch } from '../ui.js';
 import { listView, downloadCsv, printList } from '../listview.js';
 
 const brl = c => (c === null || c === undefined ? '—' : (c / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }));
@@ -20,7 +20,7 @@ export function sellersPanel(host) {
     load: async L => {
       data = await get('/pdv/sellers');
       const q = (L.q || '').trim().toLowerCase();
-      const rows = data.rows.filter(r => (L.sit === 'all' || (L.sit === 'on' ? r.active && r.status === 'active' : !r.active || r.status !== 'active')) && (!q || `${r.name} ${r.email}`.toLowerCase().includes(q)));
+      const rows = data.rows.filter(r => (L.sit === 'all' || (L.sit === 'on' ? r.active && r.status === 'active' : !r.active || r.status !== 'active')) && (!q || textMatch(`${r.name} ${r.email}`, q)));
       const html = rows.length ? `<div class="table-wrap"><table class="t"><thead><tr><th>Vendedor</th><th>Comissão</th><th class="r">Vendas no mês</th><th class="r hm">Comissão no mês</th><th class="hm">Meta do mês</th><th>Situação</th></tr></thead><tbody>
         ${rows.map(r => { const g = r.goal_cents ? Math.min(100, Math.round(r.month_cents * 100 / r.goal_cents)) : null; return `<tr class="click" data-seller="${r.id}" tabindex="0"><td><b style="font-weight:550">${esc(r.name)}</b><div class="hint">${esc(r.role)} · ${esc(r.email)}</div></td>
           <td class="num">${r.commission_bp === null ? `<span class="hint">padrão ${pct(data.default_commission_bp)}</span>` : pct(r.commission_bp)}</td>

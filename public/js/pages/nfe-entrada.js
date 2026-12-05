@@ -2,7 +2,7 @@
 // ou ignorar) e dar entrada no estoque com o custo da nota; opcionalmente as duplicatas viram contas a pagar.
 import { get, post, put } from '../api.js';
 import { listView, printList } from '../listview.js';
-import { $, $$, esc, icon, empty, drawer, modal, toast, toastError, busy, opts, badge, fmtDateFull, fmtDateTime, confirmDialog } from '../ui.js';
+import { $, $$, esc, icon, empty, drawer, modal, toast, toastError, busy, opts, badge, fmtDateFull, fmtDateTime, confirmDialog , textMatch } from '../ui.js';
 
 const brl = c => (c === null || c === undefined ? '—' : (c / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }));
 const qty = (q, u = '') => `${(q / 1000).toLocaleString('pt-BR', { maximumFractionDigits: 3 })}${u ? ' ' + u : ''}`;
@@ -21,7 +21,7 @@ export function nfeEntryPanel(box, S, onChanged) {
     top: S.can.purchase ? `<button class="btn primary sm" id="nfeImp">${icon('upload')}Importar XML da NF</button>` : '',
     load: async L => {
       const all = (await get('/stock/nfe')).rows, q = (L.q || '').trim().toLowerCase();
-      const rows = all.filter(r => (L.status === 'all' || r.status === L.status) && (!q || `${r.supplier_name} ${r.supplier_doc} ${r.number}`.toLowerCase().includes(q)));
+      const rows = all.filter(r => (L.status === 'all' || r.status === L.status) && (!q || textMatch(`${r.supplier_name} ${r.supplier_doc} ${r.number}`, q)));
       const html = rows.length ? `<div class="table-wrap"><table class="t"><thead><tr><th>NF</th><th>Fornecedor</th><th class="hm">Emissão</th><th class="r hm">Itens</th><th class="r">Total</th><th>Situação</th></tr></thead><tbody>
         ${rows.map(r => `<tr class="click" data-nfe="${r.id}" tabindex="0"><td class="num" style="white-space:nowrap">${esc(r.number)}${r.series ? `<div class="hint">série ${esc(r.series)}</div>` : ''}</td><td>${esc(r.supplier_name || '—')}<div class="hint">${fmtDoc(r.supplier_doc)}</div></td>
           <td class="sub hm">${r.issue_date ? fmtDateFull(r.issue_date) : '—'}</td><td class="r num hm">${r.items}${r.status === 'pending' && r.unmatched ? ` <span class="dn">(${r.unmatched} sem produto)</span>` : ''}</td><td class="r num">${brl(r.total_cents)}</td>

@@ -2,7 +2,7 @@
 // (ex.: no Financeiro, só Contas a pagar). Primeiro vem o pacote da profissão; depois o resto, por assunto.
 // Desligar nunca apaga dados. O que está fora do plano e o que ainda está em desenvolvimento fica recolhido no fim.
 import { get, post, put } from '../api.js';
-import { $, esc, icon, errorBox, skeleton, toast, toastError, confirmDialog, modal, badge, fmtDateTime } from '../ui.js';
+import { $, esc, icon, errorBox, skeleton, toast, toastError, confirmDialog, modal, badge, fmtDateTime , textMatch } from '../ui.js';
 import { limitsHtml, usageHtml } from './plano.js';
 
 const brl = c => (c == null ? 'Sob consulta' : (c / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }));
@@ -64,7 +64,7 @@ export default async function render({ root, app }) {
   function draw() {
     const box = $('#box', root);
     const pk = app.S.boot.pkg, pkKeys = new Set(pk ? pk.modules : []);
-    const match = m => !q || norm(`${m.name} ${m.label || ''} ${m.description} ${(m.features || []).join(' ')} ${m.category}`).includes(q);
+    const match = m => !q || textMatch(`${m.name} ${m.label || ''} ${m.description} ${(m.features || []).join(' ')} ${m.category}`, q);
     const usable = mods.filter(m => !m.alwaysOn && m.status === 'available' && (m.inPlan || m.active)).filter(match);
     const mine = usable.filter(m => pkKeys.has(m.key)).sort((a, b) => pk.modules.indexOf(a.key) - pk.modules.indexOf(b.key));
     const rest = usable.filter(m => !pkKeys.has(m.key));

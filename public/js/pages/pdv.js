@@ -1,7 +1,7 @@
 // BOUT PDV: vender (leitor de código de barras, carrinho, desconto, pagamentos com troco), caixa, vendas, relatórios.
 import { get, post, put } from '../api.js';
 import { listView, downloadCsv, printList } from '../listview.js';
-import { $, $$, esc, icon, empty, errorBox, skeleton, modal, toast, toastError, busy, opts, badge, fmtDateFull, fmtDateTime, localToday, confirmDialog , printSheet } from '../ui.js';
+import { $, $$, esc, icon, empty, errorBox, skeleton, modal, toast, toastError, busy, opts, badge, fmtDateFull, fmtDateTime, localToday, confirmDialog , printSheet , textMatch } from '../ui.js';
 
 const brl = c => (c === null || c === undefined ? '—' : (c / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }));
 function parseMoney(v) {
@@ -77,11 +77,11 @@ export default async function render({ root, query, app, route }) {
     drawCart(); drawSide();
     const scan = $('#scan', box); scan.focus();
     let tm;
-    scan.oninput = () => { clearTimeout(tm); const q = scan.value.trim(); if (q.length < 2) { $('#sr', box).innerHTML = ''; return; } tm = setTimeout(async () => { try { const r = await get('/pdv/products?q=' + encodeURIComponent(q)); $('#sr', box).innerHTML = r.rows.slice(0, 6).map(p => `<a href="#" data-add="${p.id}"><span class="t1">${esc(p.name)}<span class="hint"> · ${esc(p.sku)} · ${fq(p.available_m)} ${esc(p.unit)} disp.</span></span><b class="num">${brl(p.price_cents)}</b></a>`).join(''); box._found = r.rows; } catch (_) {} }, 200); };
+    scan.oninput = () => { clearTimeout(tm); const q = scan.value.trim(); if (q.length < 2) { $('#sr', box).innerHTML = ''; return; } tm = setTimeout(async () => { try { const r = await get('/pdv/products?q=' + encodeURIComponent(q)); $('#sr', box).innerHTML = r.rows.slice(0, 10).map(p => `<a href="#" data-add="${p.id}"><span class="t1">${p.similar_of ? badge('Similar', 'warning') + ' ' : ''}${esc(p.name)}<span class="hint"> · ${esc(p.sku)} · ${fq(p.available_m)} ${esc(p.unit)} disp.${p.fits ? ' · ' + esc((x => x ? `serve ${x.make} ${x.model} ${x.year_from}${x.year_to !== x.year_from ? '–' + x.year_to : ''}` : '')(p.fits)) : ''}${p.similar_of ? ' · similar de ' + esc(p.similar_of) : ''}</span></span><b class="num">${brl(p.price_cents)}</b></a>`).join(''); box._found = r.rows; } catch (_) {} }, 200); };
     $('#scF', box).onsubmit = async e => {
       e.preventDefault(); const q = scan.value.trim(); if (!q) return;
       try { const p = await get('/pdv/lookup?code=' + encodeURIComponent(q)); addItem(p); }
-      catch (x) { const f = (box._found || []).filter(p => p.name.toLowerCase().includes(q.toLowerCase()) || p.sku.toLowerCase() === q.toLowerCase()); if (f.length === 1) addItem(f[0]); else toast(f.length ? 'Escolha o produto na lista' : x.message, { tone: 'error' }); }
+      catch (x) { const f = (box._found || []).filter(p => !p.similar_of && (textMatch(`${p.name} ${p.sku}`, q) || p.sku.toLowerCase() === q.toLowerCase())); if (f.length === 1) addItem(f[0]); else toast(f.length ? 'Escolha o produto na lista' : x.message, { tone: 'error' }); }
     };
   }
   function addItem(p) {
@@ -159,7 +159,7 @@ export default async function render({ root, query, app, route }) {
       load: async L => {
         const r = await get(`/pdv/sales?from=${L.from || localToday()}&to=${L.to || L.from || localToday()}`), q = L.q.toLowerCase();
         shown = r.rows.filter(s => (!L.status || s.status === L.status) && (!L.method || (s.methods || '').split(',').includes(L.method))
-          && (!q || String(s.number) === q || (s.customer || '').toLowerCase().includes(q) || (s.seller || '').toLowerCase().includes(q)));
+          && (!q || String(s.number) === q || textMatch(`${s.customer || ''} ${s.seller || ''}`, q)));
         box._sales = shown; const ok = shown.filter(s => s.status === 'completed'), tot = ok.reduce((x, s) => x + s.total_cents, 0);
         const html = shown.length ? `<div class="table-wrap"><table class="t"><thead><tr><th>Nº</th><th>Quando</th><th class="hm">Cliente</th><th class="hm">Vendedor</th><th class="hm">Pagamento</th><th class="r">Total</th><th></th></tr></thead><tbody>
           ${shown.map(s => `<tr class="click" data-sale="${s.id}"><td class="num">${s.number}</td><td class="sub">${L.from === L.to ? new Date(s.created_at).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) : fmtDateTime(s.created_at)}</td><td class="sub hm">${esc(s.customer || '—')}</td><td class="sub hm">${esc(s.seller || '')}</td><td class="sub hm">${(s.methods || '').split(',').filter(Boolean).map(m => MN[m]).join(', ')}</td><td class="r num">${brl(s.total_cents)}</td><td class="r" style="white-space:nowrap">${s.status === 'canceled' ? badge('Cancelada', 'muted') : ''}<button class="icon-btn" data-sk="${s.id}" aria-label="Ações da venda">${icon('more-horizontal')}</button></td></tr>`).join('')}</tbody></table></div>`

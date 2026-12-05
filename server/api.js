@@ -594,11 +594,11 @@ on('GET', '/customers', (ctx, req) => {
   const q = new URL(req.url, 'http://x').searchParams;
   const term = (q.get('q') || '').trim().slice(0, 80), archived = q.get('archived') === '1';
   const page = Math.max(1, parseInt(q.get('page'), 10) || 1), size = 25;
-  let where = `c.company_id=? AND c.archived_at IS ${archived ? 'NOT ' : ''}NULL` + (term ? ' AND (c.name LIKE ? OR c.email LIKE ? OR c.phone LIKE ? OR c.document LIKE ?)' : '');
-  const args = [ctx.company.id, ...(term ? Array(4).fill(`%${term}%`) : [])];
+  let where = `c.company_id=? AND c.archived_at IS ${archived ? 'NOT ' : ''}NULL` + (term ? ' AND ' + D.matchSql('c.name', 'c.email', 'c.phone', 'c.document', 'c.city') : '');
+  const args = [ctx.company.id, ...(term ? [term] : [])];
   const kind = q.get('kind'); if (kind === 'pf' || kind === 'pj') { where += ' AND c.kind=?'; args.push(kind); }
   const owner = q.get('owner'); if (owner === 'none') where += ' AND c.owner_user_id IS NULL'; else if (owner) { where += ' AND c.owner_user_id=?'; args.push(owner); }
-  const city = (q.get('city') || '').trim().slice(0, 80); if (city) { where += ' AND c.city LIKE ?'; args.push(`%${city}%`); }
+  const city = (q.get('city') || '').trim().slice(0, 80); if (city) { where += ' AND ' + D.matchSql('c.city'); args.push(city); }
   const unit = q.get('unit'); if (unit) { where += ' AND c.unit_id=?'; args.push(unit); }
   const total = D.get(`SELECT count(*) n FROM customers c WHERE ${where}`, ...args).n;
   const rows = D.all(`SELECT c.id, c.kind, c.name, c.email, c.phone, c.city, c.state, c.district, c.created_at, c.archived_at, u.name AS owner, un.name AS unit
@@ -686,7 +686,7 @@ on('GET', '/tasks', (ctx, req) => {
   if (filter === 'mine') { where += " AND t.status IN ('open','in_progress') AND t.assignee_user_id=?"; args.push(ctx.user.id); }
   if (filter === 'overdue') { where += " AND t.status IN ('open','in_progress') AND t.due_date < ?"; args.push(t); }
   if (filter === 'done') where += " AND t.status = 'done'";
-  const term = (q.get('q') || '').trim().slice(0, 80); if (term) { where += ' AND t.title LIKE ?'; args.push(`%${term}%`); }
+  const term = (q.get('q') || '').trim().slice(0, 80); if (term) { where += ' AND ' + D.matchSql('t.title'); args.push(term); }
   const page = Math.max(1, parseInt(q.get('page'), 10) || 1), size = 30;
   const total = D.get(`SELECT count(*) n FROM tasks t WHERE ${where}`, ...args).n;
   const rows = D.all(`SELECT t.id, t.title, t.status, t.priority, t.due_date, t.completed_at, t.assignee_user_id, t.customer_id, u.name AS assignee, c.name AS customer
@@ -993,21 +993,21 @@ on('GET', '/search', (ctx, req) => {
   const term = (new URL(req.url, 'http://x').searchParams.get('q') || '').trim().slice(0, 80);
   if (term.length < 2) return { customers: [], tasks: [], more: [] };
   const like = `%${term}%`, out = { customers: [], tasks: [], more: [] }, cid = ctx.company.id;
-  if (can(ctx, 'customers.view')) out.customers = D.all('SELECT id, name, email FROM customers WHERE company_id=? AND archived_at IS NULL AND (name LIKE ? OR email LIKE ? OR phone LIKE ?) ORDER BY name LIMIT 6', ctx.company.id, like, like, like);
-  if (can(ctx, 'tasks.view')) { const s = taskScope(ctx); out.tasks = D.all(`SELECT t.id, t.title, t.status FROM tasks t WHERE t.company_id=? AND t.archived_at IS NULL${s.sql} AND t.title LIKE ? ORDER BY t.updated_at DESC LIMIT 6`, ctx.company.id, ...s.args, like); }
+  if (can(ctx, 'customers.view')) out.customers = D.all('SELECT id, name, email FROM customers WHERE company_id=? AND archived_at IS NULL AND ' + D.matchSql('name', 'email', 'phone', 'document') + ' ORDER BY name LIMIT 6', ctx.company.id, term);
+  if (can(ctx, 'tasks.view')) { const s = taskScope(ctx); out.tasks = D.all(`SELECT t.id, t.title, t.status FROM tasks t WHERE t.company_id=? AND t.archived_at IS NULL${s.sql} AND ${D.matchSql('t.title')} ORDER BY t.updated_at DESC LIMIT 6`, ctx.company.id, ...s.args, term); }
   // Busca em tudo que a pessoa pode ver (a permissão já considera o módulo ligado): produtos, fornecedores, lançamentos, negociações, OS, projetos, documentos e pessoas
   const add = (g, ic, rows, fn) => rows.forEach(r => out.more.push({ g, ic, ...fn(r) }));
   if (can(ctx, 'stock.view')) {
-    add('Produtos', 'package', D.all('SELECT id, name, sku FROM stk_products WHERE company_id=? AND archived_at IS NULL AND (name LIKE ? OR sku LIKE ? OR barcode LIKE ?) ORDER BY name LIMIT 5', cid, like, like, like), r => ({ t: r.name, sub: r.sku, href: 'estoque?id=' + r.id }));
-    add('Fornecedores', 'building', D.all('SELECT id, name, phone FROM stk_suppliers WHERE company_id=? AND archived_at IS NULL AND (name LIKE ? OR document LIKE ? OR email LIKE ?) ORDER BY name LIMIT 5', cid, like, like, like), r => ({ t: r.name, sub: r.phone || '', href: 'estoque' }));
+    add('Produtos', 'package', D.all('SELECT id, name, sku FROM stk_products WHERE company_id=? AND archived_at IS NULL AND ' + D.matchSql('name', 'sku', 'barcode') + ' ORDER BY name LIMIT 5', cid, term), r => ({ t: r.name, sub: r.sku, href: 'estoque?id=' + r.id }));
+    add('Fornecedores', 'building', D.all('SELECT id, name, phone FROM stk_suppliers WHERE company_id=? AND archived_at IS NULL AND ' + D.matchSql('name', 'document', 'email') + ' ORDER BY name LIMIT 5', cid, term), r => ({ t: r.name, sub: r.phone || '', href: 'estoque' }));
   }
-  if (can(ctx, 'finance.view')) add('Financeiro', 'wallet', D.all('SELECT id, kind, description, due_date, paid_date FROM fin_entries WHERE company_id=? AND canceled_at IS NULL AND description LIKE ? ORDER BY due_date DESC LIMIT 5', cid, like),
+  if (can(ctx, 'finance.view')) add('Financeiro', 'wallet', D.all('SELECT id, kind, description, due_date, paid_date FROM fin_entries WHERE company_id=? AND canceled_at IS NULL AND ' + D.matchSql('description', 'document') + ' ORDER BY due_date DESC LIMIT 5', cid, term),
     r => ({ t: r.description, sub: `${r.kind === 'income' ? 'A receber' : 'A pagar'} · ${r.paid_date ? 'pago' : 'vence ' + r.due_date.split('-').reverse().join('/')}`, href: 'financeiro?aba=' + (r.kind === 'income' ? 'receber' : 'pagar') }));
-  if (can(ctx, 'crm.view')) add('Negociações', 'kanban', D.all('SELECT id, title, lead_name FROM crm_deals WHERE company_id=? AND archived_at IS NULL AND (title LIKE ? OR lead_name LIKE ? OR lead_company LIKE ?) ORDER BY updated_at DESC LIMIT 5', cid, like, like, like), r => ({ t: r.title, sub: r.lead_name || '', href: 'crm?id=' + r.id }));
-  if (can(ctx, 'operations.view')) add('Ordens de serviço', 'wrench', D.all('SELECT id, number, title FROM ops_orders WHERE company_id=? AND archived_at IS NULL AND (title LIKE ? OR equipment LIKE ? OR CAST(number AS TEXT)=?) ORDER BY number DESC LIMIT 5', cid, like, like, term), r => ({ t: `OS ${r.number} · ${r.title}`, href: 'os' }));
-  if (can(ctx, 'projects.view')) add('Projetos', 'folder-kanban', D.all('SELECT id, name FROM prj_projects WHERE company_id=? AND archived_at IS NULL AND name LIKE ? ORDER BY name LIMIT 5', cid, like), r => ({ t: r.name, href: 'projetos?id=' + r.id }));
-  if (can(ctx, 'documents.view')) { const own = can(ctx, 'documents.restricted'); add('Documentos', 'file-text', D.all(`SELECT id, number, title FROM doc_documents WHERE company_id=? AND archived_at IS NULL AND title LIKE ?${own ? '' : ' AND (restricted=0 OR created_by=?)'} ORDER BY updated_at DESC LIMIT 5`, cid, like, ...(own ? [] : [ctx.user.id])), r => ({ t: r.title, sub: 'Nº ' + r.number, href: 'documentos?id=' + r.id })); }
-  if (can(ctx, 'people.view')) add('Pessoas', 'id-card', D.all('SELECT id, name FROM ppl_employees WHERE company_id=? AND archived_at IS NULL AND (name LIKE ? OR email LIKE ?) ORDER BY name LIMIT 5', cid, like, like), r => ({ t: r.name, href: 'pessoas' }));
+  if (can(ctx, 'crm.view')) add('Negociações', 'kanban', D.all('SELECT id, title, lead_name FROM crm_deals WHERE company_id=? AND archived_at IS NULL AND ' + D.matchSql('title', 'lead_name', 'lead_company') + ' ORDER BY updated_at DESC LIMIT 5', cid, term), r => ({ t: r.title, sub: r.lead_name || '', href: 'crm?id=' + r.id }));
+  if (can(ctx, 'operations.view')) add('Ordens de serviço', 'wrench', D.all('SELECT id, number, title FROM ops_orders WHERE company_id=? AND archived_at IS NULL AND (' + D.matchSql('title', 'equipment') + ' OR CAST(number AS TEXT)=?) ORDER BY number DESC LIMIT 5', cid, term, term), r => ({ t: `OS ${r.number} · ${r.title}`, href: 'os' }));
+  if (can(ctx, 'projects.view')) add('Projetos', 'folder-kanban', D.all('SELECT id, name FROM prj_projects WHERE company_id=? AND archived_at IS NULL AND ' + D.matchSql('name') + ' ORDER BY name LIMIT 5', cid, term), r => ({ t: r.name, href: 'projetos?id=' + r.id }));
+  if (can(ctx, 'documents.view')) { const own = can(ctx, 'documents.restricted'); add('Documentos', 'file-text', D.all(`SELECT id, number, title FROM doc_documents WHERE company_id=? AND archived_at IS NULL AND ${D.matchSql('title')}${own ? '' : ' AND (restricted=0 OR created_by=?)'} ORDER BY updated_at DESC LIMIT 5`, cid, term, ...(own ? [] : [ctx.user.id])), r => ({ t: r.title, sub: 'Nº ' + r.number, href: 'documentos?id=' + r.id })); }
+  if (can(ctx, 'people.view')) add('Pessoas', 'id-card', D.all('SELECT id, name FROM ppl_employees WHERE company_id=? AND archived_at IS NULL AND ' + D.matchSql('name', 'email') + ' ORDER BY name LIMIT 5', cid, term), r => ({ t: r.name, href: 'pessoas' }));
   return out;
 });
 

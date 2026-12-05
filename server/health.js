@@ -129,7 +129,7 @@ function register(on) {
   on('GET', '/health/patients', (ctx, req) => {
     need(ctx, 'health.view'); const q = qs(req), term = (q.get('q') || '').trim().slice(0, 80), a = [ctx.company.id];
     let where = 'p.company_id=? AND p.archived_at IS NULL';
-    if (term) { where += ' AND (c.name LIKE ? OR c.phone LIKE ? OR c.document LIKE ? OR p.insurance LIKE ?)'; a.push(...Array(4).fill(`%${term}%`)); }
+    if (term) { where += ' AND ' + D.matchSql('c.name', 'c.phone', 'c.document', 'p.insurance'); a.push(term); }
     return { rows: D.all(`SELECT p.id, p.customer_id, p.insurance, p.birth_date, c.name, c.phone,
         (SELECT max(date) FROM hlt_sessions s WHERE s.patient_id=p.id AND s.status='attended' AND s.canceled_at IS NULL) AS last_session,
         (SELECT COALESCE(sum(total_sessions-used_sessions),0) FROM hlt_packages k WHERE k.patient_id=p.id AND k.status='active') AS sessions_left,

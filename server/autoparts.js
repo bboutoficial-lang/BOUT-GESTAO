@@ -62,15 +62,23 @@ function search(ctx, { code, make, model, year, engine, unit }) {
   const appCond = appWhere.length ? ' AND ' + appWhere.join(' AND ') : '';
   if (veh) { where += ` AND EXISTS (SELECT 1 FROM ap_applications a WHERE a.product_id=p.id AND a.archived_at IS NULL${appCond})`; args.push(...appArgs); }
   if (!c && !veh) return { rows: [], vehicle: false };
-  const rows = D.all(`SELECT p.id, p.name, p.sku, p.unit, p.price_cents, p.manufacturer, p.location FROM stk_products p WHERE ${where} ORDER BY p.name LIMIT 60`, ...args);
+  let rows = D.all(`SELECT p.id, p.name, p.sku, p.unit, p.price_cents, p.manufacturer, p.location FROM stk_products p WHERE ${where} ORDER BY p.name LIMIT 60`, ...args);
+  // não era código: busca padrão do BOUT pelo texto ("amor gol g4 2001" = amortecedor do Gol G4 que serve em 2001)
+  if (!rows.length && c && /[a-z]{3}/i.test(String(code))) {
+    const hits = (St.productSearch(cid, code, { limit: 400 }) || []).slice(0, 60);
+    const vw = veh ? ` AND EXISTS (SELECT 1 FROM ap_applications a WHERE a.product_id=p.id AND a.archived_at IS NULL${appCond})` : '';
+    const got = hits.length ? D.all(`SELECT p.id, p.name, p.sku, p.unit, p.price_cents, p.manufacturer, p.location FROM stk_products p WHERE p.id IN (${hits.map(() => '?').join(',')})${vw}`, ...hits.map(h => h.id), ...(veh ? appArgs : [])) : [];
+    const pos = new Map(hits.map((h, i) => [h.id, i])); rows = got.sort((a, b) => pos.get(a.id) - pos.get(b.id));
+  }
   const u = unit || primaryUnit(cid), divs = divergences(cid);
+  const similar = St.similarProducts(cid, rows.map(r => r.id), 10).map(s => { const p = D.get('SELECT id, name, sku, unit, price_cents, manufacturer, location FROM stk_products WHERE id=?', s.id); return { ...p, ...balance(p.id, u), similar_of: (rows.find(r => r.id === s.similar_of) || {}).name || '' }; });
   const out = rows.map(p => {
     const apps = D.all(`SELECT a.* FROM ap_applications a WHERE a.product_id=? AND a.archived_at IS NULL${veh ? appCond : ''} ORDER BY a.make, a.model, a.year_from`, p.id, ...(veh ? appArgs : [])).map(appOut);
     return { ...p, ...balance(p.id, u), refs: D.all('SELECT code, kind, brand FROM ap_cross_refs WHERE product_id=? AND archived_at IS NULL ORDER BY kind, code', p.id),
       fits: apps.filter(a => a.status === 'confirmed'), to_confirm: apps.filter(a => a.status !== 'confirmed'), divergences: divs.filter(d => d.product_id === p.id) };
   });
   // com filtro de veículo, só "serve" quem tem aplicação confirmada; as demais ficam como "a confirmar"
-  return { vehicle: veh, rows: veh ? out.filter(r => r.fits.length) : out, unconfirmed: veh ? out.filter(r => !r.fits.length).map(r => ({ id: r.id, name: r.name, sku: r.sku, to_confirm: r.to_confirm })) : [] };
+  return { vehicle: veh, rows: veh ? out.filter(r => r.fits.length) : out, unconfirmed: veh ? out.filter(r => !r.fits.length).map(r => ({ id: r.id, name: r.name, sku: r.sku, to_confirm: r.to_confirm })) : [], similar };
 }
 function appOut(a) { return { id: a.id, product_id: a.product_id, make: a.make, model: a.model, year_from: a.year_from, year_to: a.year_to, engine: a.engine, position: a.position, qty_m: a.qty_m,
   source: a.source, source_label: SRC[a.source], source_note: a.source_note, status: a.status, confirmed_at: a.confirmed_at,

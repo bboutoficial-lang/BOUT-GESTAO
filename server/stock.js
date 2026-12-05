@@ -55,9 +55,65 @@ function reserve(ctx, product_id, unit_id, delta_m) {
 
 /* ---------- consultas ---------- */
 const incomingSql = `COALESCE((SELECT sum(i.qty_m) FROM stk_purchase_items i JOIN stk_purchases pu ON pu.id=i.purchase_id WHERE i.product_id=p.id AND pu.status='ordered'),0)`;
-function productRows(cid, { unit = null, q = '', category = null, supplier = null, archived = false, low = false, limit = 50, offset = 0 } = {}) {
+// Busca de produtos e peças (regra padrão do BOUT: começo das palavras, códigos e parecidos) sobre nome, SKU, código de
+// barras, fabricante, cor, tamanho, códigos equivalentes e aplicação (montadora, modelo, motor). Ano dito ("amor gol g4
+// 2001") precisa caber na faixa de uma aplicação que também combine com o veículo dito, ou na faixa escrita no nome
+// ("2000/2005"). Devolve [{ id, score, app }] do mais certo para o menos.
+const TM = require('./textmatch');
+const YEAR = /^(19|20)\d{2}$/;
+function nameYears(name) {
+  const out = [], re = /(?:^|[^0-9])((?:19|20)?\d{2})\s*(?:\/|-|a|ate|>)\s*((?:19|20)?\d{2})(?![0-9])/g, f = D.fold(name || ''); let m;
+  const y = s => { const n = Number(s); return s.length === 2 ? n + (n >= 50 ? 1900 : 2000) : n; };
+  while ((m = re.exec(f))) { const a = y(m[1]), b = y(m[2]); if (a >= 1900 && b >= a && b <= 2100) out.push([a, b]); }
+  return out;
+}
+function productSearch(cid, q, { archived = false, limit = 1000 } = {}) {
+  const ws = TM.tokens(q), years = ws.filter(w => YEAR.test(w)).map(Number), terms = ws.filter(w => !YEAR.test(w)).join(' ');
+  if (!ws.length) return null;
+  const apps = `(SELECT group_concat(a.make || ' ' || a.model || ' ' || COALESCE(a.engine,''), ' ') FROM ap_applications a WHERE a.product_id=p.id AND a.archived_at IS NULL)`;
+  const refs = `(SELECT group_concat(r.code || ' ' || r.code_norm || ' ' || COALESCE(r.brand,''), ' ') FROM ap_cross_refs r WHERE r.product_id=p.id AND r.archived_at IS NULL)`;
+  const cand = D.all(`SELECT p.id, p.name, p.sku, p.barcode, p.manufacturer, p.color, p.size, ${refs} AS refs FROM stk_products p WHERE p.company_id=? AND p.archived_at IS ${archived ? 'NOT ' : ''}NULL
+    AND bout_match(p.name || ' ' || p.sku || ' ' || COALESCE(p.barcode,'') || ' ' || COALESCE(p.manufacturer,'') || ' ' || COALESCE(p.color,'') || ' ' || COALESCE(p.size,'') || ' ' || COALESCE(${apps},'') || ' ' || COALESCE(${refs},''), ?) LIMIT ?`, cid, terms, limit);
+  if (!cand.length) return [];
+  const byP = new Map();
+  for (let i = 0; i < cand.length; i += 500) {
+    const ids = cand.slice(i, i + 500).map(c => c.id);
+    for (const a of D.all(`SELECT product_id, make, model, engine, year_from, year_to, status FROM ap_applications WHERE company_id=? AND archived_at IS NULL AND product_id IN (${ids.map(() => '?').join(',')})`, cid, ...ids)) (byP.get(a.product_id) || byP.set(a.product_id, []).get(a.product_id)).push(a);
+  }
+  const first = TM.tokens(terms)[0] || '', out = [];
+  for (const c of cand) {
+    const base = [c.name, c.sku, c.barcode, c.manufacturer, c.color, c.size, c.refs].filter(Boolean).join(' ');
+    let best = null;
+    // sem aplicação: tudo no cadastro do produto; ano dito precisa estar na faixa do nome (ou escrito no nome)
+    const bs = TM.score(base, terms);
+    if (bs && years.every(y => nameYears(c.name).some(([a, b]) => y >= a && y <= b) || TM.words(c.name).includes(String(y)))) best = { score: bs, app: null };
+    for (const a of byP.get(c.id) || []) {
+      if (years.some(y => y < a.year_from || y > a.year_to)) continue;
+      const s = TM.score(`${base} ${a.make} ${a.model} ${a.engine || ''}`, terms); if (!s) continue;
+      const sc = s + (years.length ? 2 : 0) + (a.status === 'confirmed' ? 2 : 0);
+      if (!best || sc > best.score) best = { score: sc, app: { make: a.make, model: a.model, engine: a.engine, year_from: a.year_from, year_to: a.year_to, confirmed: a.status === 'confirmed' } };
+    }
+    if (!best) continue;
+    if (first && TM.words(c.name)[0] && TM.words(c.name)[0].startsWith(first)) best.score += 3;
+    out.push({ id: c.id, name: c.name, ...best });
+  }
+  return out.sort((x, y) => y.score - x.score || x.name.localeCompare(y.name, 'pt-BR'));
+}
+// Similares: peças de outras marcas com o mesmo código equivalente (original/paralelo/fabricante) das achadas
+function similarProducts(cid, ids, limit = 8) {
+  if (!ids.length) return [];
+  return D.all(`SELECT p2.id, min(r1.product_id) AS similar_of FROM ap_cross_refs r1 JOIN ap_cross_refs r2 ON r2.company_id=r1.company_id AND r2.code_norm=r1.code_norm AND r2.product_id<>r1.product_id AND r2.archived_at IS NULL
+      JOIN stk_products p2 ON p2.id=r2.product_id AND p2.archived_at IS NULL WHERE r1.company_id=? AND r1.archived_at IS NULL AND r1.product_id IN (${ids.map(() => '?').join(',')})
+      AND p2.id NOT IN (${ids.map(() => '?').join(',')}) GROUP BY p2.id LIMIT ?`, cid, ...ids, ...ids, limit);
+}
+function productRows(cid, { unit = null, q = '', ids = null, category = null, supplier = null, archived = false, low = false, limit = 50, offset = 0 } = {}) {
   let where = `p.company_id=? AND p.archived_at IS ${archived ? 'NOT ' : ''}NULL`; const args = [cid];
-  if (q) { where += ' AND (bout_fold(p.name) LIKE ? OR p.sku LIKE ? OR p.barcode = ?)'; args.push(`%${D.fold(q)}%`, `%${q}%`, q); }
+  if (ids) { if (!ids.length) return { total: 0, rows: [] }; where += ` AND p.id IN (${ids.map(() => '?').join(',')})`; args.push(...ids); }
+  let rank = null, hits = null;
+  if (q) {
+    hits = productSearch(cid, q, { archived });
+    if (hits) { if (!hits.length) return { total: 0, rows: [], hits: [] }; rank = new Map(hits.map((h, i) => [h.id, i])); where += ` AND p.id IN (${hits.map(() => '?').join(',')})`; args.push(...hits.map(h => h.id)); }
+  }
   if (category) { where += ' AND p.category_id=?'; args.push(category); }
   if (supplier) { where += ' AND p.supplier_id=?'; args.push(supplier); }
   const balJoin = unit ? 'AND b.unit_id=?' : '';
@@ -65,6 +121,10 @@ function productRows(cid, { unit = null, q = '', category = null, supplier = nul
     FROM stk_products p LEFT JOIN stk_categories c ON c.id=p.category_id LEFT JOIN stk_suppliers s ON s.id=p.supplier_id LEFT JOIN stk_balances b ON b.product_id=p.id ${balJoin}
     WHERE ${where} GROUP BY p.id ${low ? 'HAVING (COALESCE(sum(b.qty_m),0) - COALESCE(sum(b.reserved_m),0)) <= p.min_qty_m AND p.min_qty_m > 0' : ''}`;
   const a = unit ? [unit, ...args] : args;
+  if (rank) {   // busca: ordem do mais certo (aplicação que serve, começo do nome) e não alfabética
+    const all = D.all(sel, ...a).sort((x, y) => rank.get(x.id) - rank.get(y.id)), H = new Map(hits.map(h => [h.id, h]));
+    return { total: all.length, rows: all.slice(offset, offset + limit).map(r => ({ ...r, available_m: r.qty_m - r.reserved_m, fits: H.get(r.id).app })) };
+  }
   const total = D.get(`SELECT count(*) n FROM (${sel})`, ...a).n;
   const rows = D.all(`${sel} ORDER BY p.name COLLATE NOCASE LIMIT ? OFFSET ?`, ...a, limit, offset);
   return { total, rows: rows.map(r => ({ ...r, available_m: r.qty_m - r.reserved_m })) };
@@ -411,4 +471,4 @@ function dashboardData(ctx) {
   return { low_count: r.total, low: r.rows.map(p => ({ id: p.id, name: p.name, available_m: p.available_m, min_qty_m: p.min_qty_m, unit: p.unit })), stock_value_cents: val };
 }
 
-module.exports = { register, move, reserve, productRows, analytics, dashboardData, today };
+module.exports = { register, move, reserve, productRows, productSearch, similarProducts, analytics, dashboardData, today };

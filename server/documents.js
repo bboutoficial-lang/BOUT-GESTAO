@@ -71,7 +71,7 @@ function register(on) {
     const kind = q.get('kind'), st = q.get('status'), term = (q.get('q') || '').trim().slice(0, 80), due = q.get('due');
     if (kind && KINDS[kind]) { w.push('d.kind=?'); a.push(kind); }
     if (st && STATUS[st]) { w.push('d.status=?'); a.push(st); }
-    if (term) { w.push('(d.title LIKE ? OR c.name LIKE ? OR CAST(d.number AS TEXT)=?)'); a.push(`%${term}%`, `%${term}%`, term); }
+    if (term) { w.push('(' + D.matchSql('d.title', 'c.name') + ' OR CAST(d.number AS TEXT)=?)'); a.push(term, term); }
     if (due === 'soon') { w.push("d.due_date BETWEEN ? AND ? AND d.status<>'canceled'"); a.push(today(), addDays(today(), 30)); }
     if (due === 'late') { w.push("d.due_date < ? AND d.status<>'canceled'"); a.push(today()); }
     const rows = D.all(`SELECT d.id, d.number, d.title, d.kind, d.status, d.customer_id, d.due_date, d.value_cents, d.restricted, d.version, d.updated_at, c.name AS customer, u.name AS author,
@@ -197,7 +197,7 @@ function register(on) {
     if (cat && KINDS[cat]) { w.push('f.category=?'); a.push(cat); }
     if (from) { w.push(`${FDATE} >= ?`); a.push(from); }
     if (to) { w.push(`${FDATE} <= ?`); a.push(to); }
-    if (term) { w.push('(f.name LIKE ? OR f.title LIKE ? OR f.party LIKE ? OR f.ref_number LIKE ? OR f.summary LIKE ?)'); a.push(...Array(5).fill(`%${term}%`)); }
+    if (term) { w.push(D.matchSql('f.name', 'f.title', 'f.party', 'f.ref_number', 'f.summary')); a.push(term); }
     const rows = D.all(`SELECT f.id, f.name, f.category, f.mime, f.size, f.due_date, f.restricted, f.document_id, f.created_at, f.doc_date, f.title, f.party, f.ref_number, f.amount_cents, f.summary, f.scanned, ${FDATE} AS date,
       d.number AS doc_number, d.title AS doc_title, u.name AS author FROM doc_files f
       LEFT JOIN doc_documents d ON d.id=f.document_id LEFT JOIN users u ON u.id=f.created_by WHERE ${w.join(' AND ')}${visSql(ctx, 'f')} ORDER BY ${FDATE} DESC, f.created_at DESC LIMIT 1000`, ...a, ...visArgs(ctx))

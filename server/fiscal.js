@@ -454,20 +454,20 @@ function register(on) {
     const like = `%${term}%`;
     if (type === 'pdv') return { rows: D.all(`SELECT s.id, s.number, s.total_cents, s.created_at, c.name AS customer,
         (SELECT group_concat(n.kind) FROM fiscal_notes n WHERE n.company_id=s.company_id AND n.origin='pdv' AND n.origin_id=s.id AND n.status IN ('processing','authorized')) AS notes
-      FROM pdv_sales s LEFT JOIN customers c ON c.id=s.customer_id WHERE s.company_id=? AND s.status='completed' AND s.created_at >= ? ${term ? 'AND (CAST(s.number AS TEXT) LIKE ? OR c.name LIKE ?)' : ''}
-      ORDER BY s.created_at DESC LIMIT 60`, cid, new Date(Date.now() - 90 * 864e5).toISOString(), ...(term ? [like, like] : [])) };
+      FROM pdv_sales s LEFT JOIN customers c ON c.id=s.customer_id WHERE s.company_id=? AND s.status='completed' AND s.created_at >= ? ${term ? 'AND (CAST(s.number AS TEXT) LIKE ? OR ' + D.matchSql('c.name') + ')' : ''}
+      ORDER BY s.created_at DESC LIMIT 60`, cid, new Date(Date.now() - 90 * 864e5).toISOString(), ...(term ? [like, term] : [])) };
     if (type === 'os') return { rows: D.all(`SELECT o.id, o.number, o.title, o.status, o.updated_at, c.name AS customer,
         (SELECT COALESCE(sum(i.qty_m * i.price_cents / 1000),0) FROM ops_items i WHERE i.order_id=o.id AND i.archived_at IS NULL AND i.kind='service' AND i.approval<>'declined') AS services_cents,
         (SELECT 1 FROM fiscal_notes n WHERE n.company_id=o.company_id AND n.origin='os' AND n.origin_id=o.id AND n.status IN ('processing','authorized')) AS has_note
-      FROM ops_orders o JOIN customers c ON c.id=o.customer_id WHERE o.company_id=? AND o.archived_at IS NULL AND o.status IN ('done','delivered') ${term ? 'AND (CAST(o.number AS TEXT) LIKE ? OR c.name LIKE ? OR o.title LIKE ?)' : ''}
-      ORDER BY o.updated_at DESC LIMIT 60`, cid, ...(term ? [like, like, like] : [])).map(r => ({ ...r, services_cents: Math.round(r.services_cents) })) };
+      FROM ops_orders o JOIN customers c ON c.id=o.customer_id WHERE o.company_id=? AND o.archived_at IS NULL AND o.status IN ('done','delivered') ${term ? 'AND (CAST(o.number AS TEXT) LIKE ? OR ' + D.matchSql('c.name', 'o.title') + ')' : ''}
+      ORDER BY o.updated_at DESC LIMIT 60`, cid, ...(term ? [like, term] : [])).map(r => ({ ...r, services_cents: Math.round(r.services_cents) })) };
     if (type === 'parts') {
       const r = D.get('SELECT * FROM ap_requests WHERE id=? AND company_id=?', String(q.get('id') || ''), cid) || fail(404, 'Pedido de balcão não encontrado');
       const lines = D.all("SELECT l.product_id, l.qty_m, l.price_cents, p.name, p.ncm FROM ap_request_lines l JOIN stk_products p ON p.id=l.product_id WHERE l.request_id=? AND l.status IN ('delivered','reserved') ORDER BY l.created_at, l.rowid", r.id);
       return { number: r.number, requester: r.requester, customer_id: r.customer_id, lines };
     }
-    if (type === 'products') return { rows: D.all(`SELECT id, name, sku, unit, price_cents, ncm FROM stk_products WHERE company_id=? AND archived_at IS NULL ${term ? 'AND (name LIKE ? OR sku LIKE ? OR barcode=?)' : ''} ORDER BY name COLLATE NOCASE LIMIT 40`, cid, ...(term ? [like, like, term] : [])) };
-    return { rows: D.all(`SELECT id, name, document, city, state, zip, street FROM customers WHERE company_id=? AND archived_at IS NULL ${term ? 'AND (name LIKE ? OR document LIKE ?)' : ''} ORDER BY name COLLATE NOCASE LIMIT 40`, cid, ...(term ? [like, like] : [])) };
+    if (type === 'products') return { rows: D.all(`SELECT id, name, sku, unit, price_cents, ncm FROM stk_products WHERE company_id=? AND archived_at IS NULL ${term ? 'AND ' + D.matchSql('name', 'sku', 'barcode') : ''} ORDER BY name COLLATE NOCASE LIMIT 40`, cid, ...(term ? [term] : [])) };
+    return { rows: D.all(`SELECT id, name, document, city, state, zip, street FROM customers WHERE company_id=? AND archived_at IS NULL ${term ? 'AND ' + D.matchSql('name', 'document') : ''} ORDER BY name COLLATE NOCASE LIMIT 40`, cid, ...(term ? [term] : [])) };
   });
 
   on('GET', '/fiscal/notes', (ctx, req) => {
@@ -480,7 +480,7 @@ function register(on) {
     if (origin) { w.push('origin=?'); a.push(V.oneOf(origin, Object.keys(ORIGINS), 'Origem')); }
     if (q.get('from')) { w.push("date(created_at,'-3 hours') >= ?"); a.push(V.date(q.get('from'), 'De')); }
     if (q.get('to')) { w.push("date(created_at,'-3 hours') <= ?"); a.push(V.date(q.get('to'), 'Até')); }
-    if (term) { w.push('(number LIKE ? OR recipient_name LIKE ? OR origin_label LIKE ? OR recipient_doc LIKE ? OR access_key LIKE ?)'); const l = `%${term}%`; a.push(l, l, l, `%${digits(term) || term}%`, `%${digits(term) || term}%`); }
+    if (term) { w.push(D.matchSql('number', 'recipient_name', 'origin_label', 'recipient_doc', 'access_key')); a.push(term); }
     const where = w.join(' AND '), page = Math.max(1, parseInt(q.get('page'), 10) || 1), size = 50;
     const tot = D.get(`SELECT count(*) AS n, COALESCE(sum(CASE WHEN status='authorized' THEN total_cents END),0) AS authorized_cents, sum(status='authorized') AS authorized,
       sum(status='processing') AS processing, sum(status='error') AS errors, sum(status='canceled') AS canceled FROM fiscal_notes WHERE ${where}`, ...a);

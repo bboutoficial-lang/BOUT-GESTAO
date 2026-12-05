@@ -4,7 +4,7 @@ import { listView, downloadCsv, printList } from '../listview.js';
 import { delBtn, bindDelete } from '../trash.js';
 import { openNfImport, readBoleto, printGrouped, printReceipts } from './fin-nf.js';
 import { teamFinance, teamRules, teamClosings } from './equipe.js';
-import { $, $$, esc, icon, empty, errorBox, skeleton, drawer, modal, toast, toastError, busy, opts, badge, fmtDate, fmtDateFull, localToday, confirmDialog } from '../ui.js';
+import { $, $$, esc, icon, empty, errorBox, skeleton, drawer, modal, toast, toastError, busy, opts, badge, fmtDate, fmtDateFull, localToday, confirmDialog , textMatch } from '../ui.js';
 
 /* ---------- dinheiro (sempre centavos inteiros) ---------- */
 export const brl = c => (c === null || c === undefined ? '—' : (c / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }));
@@ -413,7 +413,7 @@ export default async function render({ root, query, app, route }) {
         <span class="grow"></span>${M ? `${inc ? '' : `<button class="btn secondary" id="nfIn">${icon('file-text')}Lançar NF</button>`}<button class="btn primary" data-new="${kind}">${icon('plus')}Incluir conta</button>` : ''}</div><div id="lst"></div>`;
     // "Todas as contas financeiras": escolhe a conta (ou "Sem conta financeira"), com busca
     const pop = $('#acP', box), accBtn = $('#acB', box);
-    const drawAcc = q => { const L = [['', 'Todas as contas financeiras'], ['none', 'Sem conta financeira'], ...accs.map(a => [a.id, a.name])].filter(([, n]) => !q || n.toLowerCase().includes(q.toLowerCase()));
+    const drawAcc = q => { const L = [['', 'Todas as contas financeiras'], ['none', 'Sem conta financeira'], ...accs.map(a => [a.id, a.name])].filter(([, n]) => !q || textMatch(n, q));
       $('#acL', box).innerHTML = L.map(([v, n]) => `<button type="button" role="option" data-acv="${v}" class="${v === (state.account || '') ? 'on' : ''}">${esc(n)}</button>`).join('') || '<p class="hint" style="margin:6px">Nenhuma conta</p>'; };
     accBtn.onclick = e => { e.stopPropagation(); pop.hidden = !pop.hidden; if (!pop.hidden) { drawAcc(''); const q = $('#acQ', box); q.value = ''; q.focus(); } };
     $('#acQ', box).oninput = e => drawAcc(e.target.value);

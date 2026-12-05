@@ -94,7 +94,7 @@ function register(on) {
     need(ctx, 'people.view'); const q = qs(req), cid = ctx.company.id, term = (q.get('q') || '').trim().slice(0, 80), st = q.get('status') || 'current';
     let where = 'e.company_id=? AND e.archived_at IS NULL'; const a = [cid];
     if (st === 'current') where += " AND e.status <> 'terminated'"; else if (STATUS[st]) { where += ' AND e.status=?'; a.push(st); }
-    if (term) { where += ' AND (e.name LIKE ? OR p.name LIKE ? OR p.department LIKE ?)'; a.push(`%${term}%`, `%${term}%`, `%${term}%`); }
+    if (term) { where += ' AND ' + D.matchSql('e.name', 'p.name', 'p.department'); a.push(term); }
     return { rows: D.all(`SELECT e.*, p.name AS position, p.department, m.name AS manager, u.name AS user_name FROM ppl_employees e LEFT JOIN ppl_positions p ON p.id=e.position_id LEFT JOIN ppl_employees m ON m.id=e.manager_id LEFT JOIN users u ON u.id=e.user_id WHERE ${where} ORDER BY e.name COLLATE NOCASE`, ...a).map(e => ({ ...e, status_label: STATUS[e.status] })) };
   });
   on('GET', '/people/org', ctx => {

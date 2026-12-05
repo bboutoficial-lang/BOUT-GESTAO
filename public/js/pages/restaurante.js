@@ -2,7 +2,7 @@
 import { get, post, put } from '../api.js';
 import { qrSvg } from '../qr.js';
 import { bindCep, fmtCep } from '../cep.js';
-import { $, $$, esc, icon, empty, errorBox, skeleton, drawer, modal, toast, toastError, busy, opts, badge, fmtDateTime, localToday, confirmDialog , printSheet } from '../ui.js';
+import { $, $$, esc, icon, empty, errorBox, skeleton, drawer, modal, toast, toastError, busy, opts, badge, fmtDateTime, localToday, confirmDialog , printSheet , textMatch } from '../ui.js';
 
 const brl = c => (c === null || c === undefined ? '—' : (c / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }));
 function parseMoney(v) {
@@ -119,7 +119,7 @@ function addItems(S, orderId, done) {
       <div id="menu" style="max-height:46vh;overflow:auto"></div><section class="card"><div class="card-h"><h3>Pedido</h3></div><div class="list" id="cart"><p class="hint">Toque nos itens do cardápio.</p></div></section></div>`,
     actions: '<button class="btn secondary" data-close>Cancelar</button><button class="btn primary" data-ok>Enviar pedido</button>' });
   const drawMenu = () => {
-    const q = $('#mq', m.el).value.trim().toLowerCase(), list = items.filter(i => !q || i.name.toLowerCase().includes(q));
+    const q = $('#mq', m.el).value.trim().toLowerCase(), list = items.filter(i => !q || textMatch(i.name, q));
     $('#menu', m.el).innerHTML = list.length ? cats.map(c => { const L = list.filter(i => (i.category_id || null) === c.id || (c.id === null && i.category_id && !S.categories.some(x => x.id === i.category_id && !x.archived_at))); return L.length ? `<p class="hint" style="margin:8px 0 4px"><b>${esc(c.name)}</b></p><div class="grid g3">${L.map(i => `<button class="card" data-it="${i.id}" ${i.available ? '' : 'disabled'} style="text-align:left;cursor:pointer;padding:10px">${photoUrl(i) ? `<img src="${photoUrl(i)}" alt="" loading="lazy" style="width:100%;height:84px;object-fit:cover;border-radius:8px;margin-bottom:6px">` : ''}<b>${esc(i.name)}</b><br><span class="num hint">${i.available ? brl(i.price_cents) : 'Em falta'}</span></button>`).join('')}</div>` : ''; }).join('')
       : empty('utensils', 'Nenhum item', 'Cadastre o cardápio na aba Cardápio.');
     $$('[data-it]', m.el).forEach(b => b.onclick = () => pick(items.find(i => i.id === b.dataset.it)));

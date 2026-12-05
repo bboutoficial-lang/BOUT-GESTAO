@@ -80,7 +80,7 @@ function register(on) {
   /* ----- modelos e grade ----- */
   on('GET', '/apparel/models', (ctx, req) => {
     needSee(ctx); const q = (qs(req).get('q') || '').trim().slice(0, 60), a = [ctx.company.id];
-    let w = 'company_id=? AND archived_at IS NULL'; if (q) { w += ' AND (name LIKE ? OR ref_code LIKE ? OR category LIKE ?)'; a.push(`%${q}%`, `%${q}%`, `%${q}%`); }
+    let w = 'company_id=? AND archived_at IS NULL'; if (q) { w += ' AND ' + D.matchSql('name', 'ref_code', 'category'); a.push(q); }
     return { rows: D.all(`SELECT * FROM vt_models WHERE ${w} ORDER BY name COLLATE NOCASE LIMIT 200`, ...a).map(m => { const g = grid(ctx, m, null); return { id: m.id, name: m.name, ref_code: m.ref_code, category: m.category, price_cents: m.price_cents, colors: g.colors, sizes: g.sizes, variants: g.variants.length, total_m: g.total_m, rupture: g.rupture }; }) };
   });
   // Cadastrar o modelo uma vez: cores × tamanhos viram variantes (SKU REF-COR-TAM); códigos de barras opcionais por variante

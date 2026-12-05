@@ -576,3 +576,7 @@ Usa as mesmas tabelas: `cm_channels` (`ext_user_id` = selling_partner_id), `cm_o
 ## OS: lançamentos pelo ⋮ (v0.95.0, sem migration)
 - `ops_orders.stock_applied_at` pode ser preenchido antes da conclusão ("Lançar estoque") e zerado no estorno. O estoque da OS é a soma dos movimentos `stk_moves` com `ref_type = ops_order`: conclusão e cancelamento acertam a diferença para as peças autorizadas (ou para zero).
 - `ops_orders.fin_entry_id` pode ser criado pelo "Lançar contas" (conta a receber em aberto com o saldo da OS) e desligado no estorno (a conta fica cancelada em `fin_entries.canceled_at`, nunca apagada).
+
+## Busca padrão (v0.97.0, sem migration)
+- Função SQL `bout_match(texto, busca)` registrada na abertura do banco (`server/textmatch.js`; a mesma regra roda na tela em `public/js/textmatch.js`): cada palavra da busca precisa ser o começo de uma palavra do texto, ou estar no meio quando é número/código, ou ser parecida (distância de edição 1, ou 2 para 8+ letras). As rotas montam o texto com `D.matchSql(col1, col2, ...)`.
+- Peças: `stock.productSearch` combina o cadastro do produto com `ap_applications` (ano dentro de `year_from`–`year_to`) e `ap_cross_refs`; `stock.similarProducts` acha outras peças com o mesmo `code_norm`.

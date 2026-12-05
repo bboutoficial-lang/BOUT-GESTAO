@@ -58,7 +58,7 @@ function register(on) {
   /* ----- entrada de veículos ----- */
   on('GET', '/workshop/vehicles', (ctx, req) => {
     need(ctx, 'operations.view'); const q = (qs(req).get('q') || '').trim().slice(0, 40), a = [ctx.company.id]; let w = 'v.company_id=? AND v.archived_at IS NULL';
-    if (q) { w += ' AND (v.plate LIKE ? OR v.model LIKE ? OR c.name LIKE ?)'; a.push(`%${q.toUpperCase().replace(/[^A-Z0-9]/g, '')}%`, `%${q}%`, `%${q}%`); }
+    if (q) { w += ' AND ' + D.matchSql('v.plate', 'v.model', 'c.name'); a.push(q); }
     return { rows: D.all(`SELECT v.*, c.name AS customer, c.phone, (SELECT count(*) FROM ops_orders o WHERE o.vehicle_id=v.id) AS orders,
         (SELECT o.id FROM ops_orders o WHERE o.vehicle_id=v.id AND o.status NOT IN ('delivered','canceled') AND o.archived_at IS NULL ORDER BY o.created_at DESC LIMIT 1) AS open_order_id
       FROM ops_vehicles v JOIN customers c ON c.id=v.customer_id WHERE ${w} ORDER BY v.updated_at DESC LIMIT 200`, ...a) };

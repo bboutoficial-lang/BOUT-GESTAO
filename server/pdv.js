@@ -65,11 +65,16 @@ function checkAuthorizer(ctx, b) {
 
 function register(on) {
   // Busca de produtos para o caixa: só o que o PDV precisa (nome, preço, saldo), sem exigir acesso ao módulo de estoque.
-  const pick = r => ({ id: r.id, name: r.name, sku: r.sku, barcode: r.barcode, unit: r.unit, price_cents: r.price_cents, available_m: r.available_m });
+  const pick = r => ({ id: r.id, name: r.name, sku: r.sku, barcode: r.barcode, unit: r.unit, price_cents: r.price_cents, available_m: r.available_m, ...(r.fits ? { fits: r.fits } : {}), ...(r.similar_of ? { similar_of: r.similar_of } : {}) });
   on('GET', '/pdv/products', (ctx, req) => {
     need(ctx, 'pdv.sell');
-    const q = (qs(req).get('q') || '').trim().slice(0, 60);
-    return { rows: require('./stock').productRows(ctx.company.id, { q, limit: 8 }).rows.map(pick) };
+    const q = (qs(req).get('q') || '').trim().slice(0, 60), St = require('./stock'), cid = ctx.company.id;
+    const rows = St.productRows(cid, { q, limit: 8 }).rows.map(pick);
+    // similares (mesmo código equivalente, outra marca) depois dos achados
+    const sim = q ? St.similarProducts(cid, rows.map(r => r.id), 6) : [];
+    const names = new Map(rows.map(r => [r.id, r.name]));
+    const extra = St.productRows(cid, { ids: sim.map(s => s.id), limit: 10 }).rows.map(r => ({ ...pick(r), similar_of: names.get(sim.find(s => s.id === r.id).similar_of) || '' }));
+    return { rows: [...rows, ...extra] };
   });
   on('GET', '/pdv/lookup', (ctx, req) => {
     need(ctx, 'pdv.sell');

@@ -402,7 +402,7 @@ function register(on) {
   on('GET', '/commerce/listings', (ctx, req) => {
     need(ctx, 'commerce.view'); const q = qs(req), args = [ctx.company.id]; let w = q.get('archived') === '1' ? ' AND l.archived_at IS NOT NULL' : ' AND l.archived_at IS NULL';
     if (q.get('channel')) { w += ' AND l.channel_id=?'; args.push(q.get('channel')); }
-    const s = (q.get('q') || '').trim().slice(0, 60); if (s) { w += ' AND (l.title LIKE ? OR p.sku LIKE ? OR l.external_id=?)'; args.push(`%${s}%`, `%${s}%`, s); }
+    const s = (q.get('q') || '').trim().slice(0, 60); if (s) { w += ' AND ' + D.matchSql('l.title', 'p.sku', 'l.external_id'); args.push(s); }
     return { rows: D.all(listingSql + w + ' ORDER BY l.title LIMIT 300', ...args).map(listingOut) };
   });
   const readListing = (ctx, b) => {
@@ -437,7 +437,7 @@ function register(on) {
     if (isDate(q.get('from'))) { w += ' AND o.order_date>=?'; args.push(q.get('from')); }
     if (isDate(q.get('to'))) { w += ' AND o.order_date<=?'; args.push(q.get('to')); }
     const s = (q.get('q') || '').trim().slice(0, 60);
-    if (s) { w += ' AND (o.customer_name LIKE ? OR o.external_id=? OR o.tracking_code=? OR CAST(o.number AS TEXT)=? OR EXISTS (SELECT 1 FROM cm_order_items i WHERE i.order_id=o.id AND (i.title LIKE ? OR i.sku=?)))'; args.push(`%${s}%`, s, s, s, `%${s}%`, s); }
+    if (s) { w += ' AND (' + D.matchSql('o.customer_name', 'o.external_id', 'o.tracking_code') + ' OR CAST(o.number AS TEXT)=? OR EXISTS (SELECT 1 FROM cm_order_items i WHERE i.order_id=o.id AND ' + D.matchSql('i.title', 'i.sku') + '))'; args.push(s, s, s); }
     const page = Math.max(1, Number(q.get('page')) || 1), size = 50;
     const total = D.get(`SELECT count(*) n FROM cm_orders o WHERE o.company_id=?${w}`, ...args).n;
     const rows = D.all(`SELECT o.*, c.name channel_name, c.kind channel_kind, (SELECT group_concat(i.qty || '× ' || i.title, ' · ') FROM cm_order_items i WHERE i.order_id=o.id) items_text

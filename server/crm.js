@@ -205,7 +205,7 @@ function register(on) {
     let where = `d.company_id=? AND d.pipeline_id=? AND d.archived_at IS NULL${s.sql}`; const args = [cid, pid, ...s.args];
     const owner = q.get('owner'); if (owner) { where += ' AND d.owner_user_id=?'; args.push(owner); }
     const term = (q.get('q') || '').trim().slice(0, 80);
-    if (term) { where += ' AND (d.title LIKE ? OR d.lead_name LIKE ? OR d.lead_company LIKE ? OR c.name LIKE ?)'; args.push(...Array(4).fill(`%${term}%`)); }
+    if (term) { where += ' AND ' + D.matchSql('d.title', 'd.lead_name', 'd.lead_company', 'c.name'); args.push(term); }
     // Fechadas: só as dos últimos 30 dias no quadro (o histórico completo fica na lista)
     const since = new Date(Date.parse(today()) - 30 * 864e5).toISOString().slice(0, 10);
     where += ` AND (d.status='open' OR COALESCE(d.won_at, d.lost_at) >= '${since}')`;
@@ -222,7 +222,7 @@ function register(on) {
     for (const [p, col] of [['pipeline', 'pipeline_id'], ['owner', 'owner_user_id'], ['customer', 'customer_id']]) { const v = q.get(p); if (v) { where += ` AND d.${col}=?`; args.push(v); } }
     const src = q.get('source'); if (src) { where += ' AND d.source=?'; args.push(src); }
     const term = (q.get('q') || '').trim().slice(0, 80);
-    if (term) { where += ' AND (d.title LIKE ? OR d.lead_name LIKE ? OR d.lead_company LIKE ? OR c.name LIKE ?)'; args.push(...Array(4).fill(`%${term}%`)); }
+    if (term) { where += ' AND ' + D.matchSql('d.title', 'd.lead_name', 'd.lead_company', 'c.name'); args.push(term); }
     const page = Math.max(1, parseInt(q.get('page'), 10) || 1), size = q.get('export') === '1' ? 5000 : 50;
     const base = `FROM crm_deals d LEFT JOIN customers c ON c.id=d.customer_id WHERE ${where}`;
     const tot = D.get(`SELECT count(*) n, COALESCE(sum(d.value_cents),0) v ${base}`, ...args);

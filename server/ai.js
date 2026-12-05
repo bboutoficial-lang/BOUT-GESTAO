@@ -82,8 +82,8 @@ const TOOLS = [
     input_schema: { type: 'object', properties: { termo: { type: 'string', description: 'Parte do nome, e-mail, telefone ou documento' }, limite: { type: 'integer', minimum: 1, maximum: 20 } } },
     run(ctx, i) {
       const cid = ctx.company.id, lim = Math.min(20, Math.max(1, parseInt(i.limite, 10) || 10)), t = String(i.termo || '').trim().slice(0, 80);
-      const where = 'company_id=? AND archived_at IS NULL' + (t ? ' AND (name LIKE ? OR email LIKE ? OR phone LIKE ? OR document LIKE ?)' : '');
-      const a = t ? [cid, `%${t}%`, `%${t}%`, `%${t}%`, `%${t}%`] : [cid];
+      const where = 'company_id=? AND archived_at IS NULL' + (t ? ' AND ' + D.matchSql('name', 'email', 'phone', 'document') : '');
+      const a = t ? [cid, t] : [cid];
       return { total: D.get(`SELECT count(*) n FROM customers WHERE ${where}`, ...a).n,
         clientes: D.all(`SELECT name AS nome, email, phone AS telefone, date(created_at,'-3 hours') AS cadastrado_em FROM customers WHERE ${where} ORDER BY created_at DESC LIMIT ?`, ...a, lim) };
     } },
@@ -190,7 +190,7 @@ const TOOLS = [
     run(ctx, i) {
       const cid = ctx.company.id, t = String(i.termo || '').trim().slice(0, 80), Pp = require('./people'), today = Pp.today();
       const emps = D.all(`SELECT e.name, e.status, e.contract, e.schedule, e.hire_date, p.name AS cargo, p.department AS area, m.name AS gestor FROM ppl_employees e LEFT JOIN ppl_positions p ON p.id=e.position_id LEFT JOIN ppl_employees m ON m.id=e.manager_id
-        WHERE e.company_id=? AND e.archived_at IS NULL${t ? ' AND (e.name LIKE ? OR p.name LIKE ? OR p.department LIKE ?)' : ''} ORDER BY e.name LIMIT 40`, cid, ...(t ? [`%${t}%`, `%${t}%`, `%${t}%`] : []));
+        WHERE e.company_id=? AND e.archived_at IS NULL${t ? ' AND ' + D.matchSql('e.name', 'p.name', 'p.department') : ''} ORDER BY e.name LIMIT 40`, cid, ...(t ? [t] : []));
       const metas = D.all('SELECT g.title, g.unit, g.target_value, g.current_value, g.end_date, e.name AS colaborador FROM ppl_goals g LEFT JOIN ppl_employees e ON e.id=g.employee_id WHERE g.company_id=? AND g.archived_at IS NULL AND g.end_date >= ? LIMIT 30', cid, today)
         .map(g => ({ ...g, colaborador: g.colaborador || 'Coletiva', pct: Math.round(g.current_value / g.target_value * 100) }));
       const s = Pp.summary(ctx);
@@ -222,7 +222,7 @@ const TOOLS = [
         .map(d => ({ ...d, tipo: Pt.HEALTH[d.kind], kind: undefined, vencida: d.proxima < Pt.today() }));
       const pets = t ? D.all(`SELECT p.name AS pet, p.species, p.breed AS raca, p.allergies AS alergias, c.name AS tutor, c.phone AS telefone,
           (SELECT group_concat(k.name || ': ' || (k.total_sessions-k.used_sessions) || ' sessão(ões) restante(s)', '; ') FROM pet_packages k WHERE k.pet_id=p.id AND k.status='active') AS pacotes
-        FROM pet_pets p JOIN customers c ON c.id=p.customer_id WHERE p.company_id=? AND p.archived_at IS NULL AND (p.name LIKE ? OR c.name LIKE ? OR p.breed LIKE ?) LIMIT 20`, cid, `%${t}%`, `%${t}%`, `%${t}%`).map(p => ({ ...p, especie: Pt.SPECIES[p.species], species: undefined })) : undefined;
+        FROM pet_pets p JOIN customers c ON c.id=p.customer_id WHERE p.company_id=? AND p.archived_at IS NULL AND ${D.matchSql('p.name', 'c.name', 'p.breed')} LIMIT 20`, cid, t).map(p => ({ ...p, especie: Pt.SPECIES[p.species], species: undefined })) : undefined;
       return { data: day, atendimentos: at, doses_a_vencer_ou_vencidas: doses, ...(pets ? { pets } : {}) };
     } },
   { name: 'restaurante', perm: 'restaurant.view',
