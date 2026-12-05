@@ -27,6 +27,7 @@ export const ROUTES = [
   { path: 'vendas-online', title: 'Vendas online', icon: 'shopping-bag', module: 'commerce', perm: 'commerce.view', load: () => import('./pages/vendas-online.js') },
   { path: 'estoque', title: 'Estoque', icon: 'package', module: 'stock', perm: 'stock.view', alt: 'stock.counter', load: () => import('./pages/estoque.js') },
   { path: 'financeiro', title: 'Financeiro', icon: 'wallet', module: 'finance', perm: 'finance.view', load: () => import('./pages/financeiro.js') },
+  { path: 'fiscal', title: 'Notas fiscais', icon: 'receipt', module: 'fiscal', perm: 'fiscal.view', load: () => import('./pages/fiscal.js') },
   { path: 'atendimento', title: 'Atendimento', icon: 'inbox', module: 'inbox', perm: 'inbox.view', load: () => import('./pages/atendimento.js') },
   { path: 'automacoes', title: 'Automações', icon: 'workflow', module: 'automations', perm: 'automations.view', load: () => import('./pages/automacoes.js') },
   { path: 'documentos', title: 'Documentos', icon: 'file-text', module: 'documents', perm: 'documents.view', load: () => import('./pages/documentos.js') },
@@ -59,7 +60,7 @@ export const ROUTES = [
   // Equipe BOUT: um item só no menu para os profissionais (consultoria, advocacia e contábeis), com uma aba para cada
   { path: 'profissionais-bout', title: 'Profissionais', icon: 'handshake', admin: true, tabs: ['consultoria-bout', 'juridico-pro', 'contabil-pro'] },
 ];
-const MAIN_NAV = ['inicio', 'meu-dia', 'atendimento', 'agenda', 'meu-trabalho', 'equipe', 'clientes', 'crm', 'tarefas', 'projetos', 'marketing', 'site', 'os', 'saude', 'barbearia', 'estetica', 'personal', 'pet', 'restaurante', 'pessoas', 'pdv', 'vendas-online', 'estoque', 'financeiro', 'documentos', 'ia'];   // Cursos, Lives, Jurídico e Contábil ficam em botões do topo; Automações em Configurações
+const MAIN_NAV = ['inicio', 'meu-dia', 'atendimento', 'agenda', 'meu-trabalho', 'equipe', 'clientes', 'crm', 'tarefas', 'projetos', 'marketing', 'site', 'os', 'saude', 'barbearia', 'estetica', 'personal', 'pet', 'restaurante', 'pessoas', 'pdv', 'vendas-online', 'estoque', 'financeiro', 'fiscal', 'documentos', 'ia'];   // Cursos, Lives, Jurídico e Contábil ficam em botões do topo; Automações em Configurações
 
 export const S = { boot: null };
 let root, cleanup = null, renderSeq = 0;

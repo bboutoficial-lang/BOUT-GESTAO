@@ -113,6 +113,16 @@ function readProduct(ctx, b) {
   return o;
 }
 const PCOLS = ['name', 'sku', 'barcode', 'unit', 'category_id', 'supplier_id', 'price_cents', 'min_qty_m', 'notes'];
+// Dados fiscais (NF-e/NFC-e): só os campos enviados são alterados
+function readFiscal(b) {
+  const o = {}, dg = v => String(v ?? '').replace(/\D/g, '');
+  if ('ncm' in b) { const v = dg(b.ncm); if (v && v.length !== 8) fail(400, 'NCM: 8 números'); o.ncm = v || null; }
+  if ('cest' in b) { const v = dg(b.cest); if (v && v.length !== 7) fail(400, 'CEST: 7 números'); o.cest = v || null; }
+  if ('fiscal_origin' in b) { const v = b.fiscal_origin === '' || b.fiscal_origin === null ? null : Number(b.fiscal_origin); if (v !== null && !(Number.isInteger(v) && v >= 0 && v <= 8)) fail(400, 'Origem da mercadoria inválida'); o.fiscal_origin = v; }
+  if ('cfop' in b) { const v = dg(b.cfop); if (v && !/^[5-7]\d{3}$/.test(v)) fail(400, 'CFOP de saída inválido (4 números começando com 5, 6 ou 7)'); o.cfop = v || null; }
+  return o;
+}
+const saveFiscal = (id, f) => { const k = Object.keys(f); if (k.length) D.run(`UPDATE stk_products SET ${k.map(x => x + '=?').join(',')} WHERE id=?`, ...k.map(x => f[x]), id); };
 const uniqueErr = e => { if (/UNIQUE.*sku|stk_products\.company_id, stk_products\.sku/.test(e.message)) fail(409, 'Já existe um produto com esse SKU'); if (/barcode/.test(e.message)) fail(409, 'Já existe um produto com esse código de barras'); throw e; };
 
 function register(on) {
@@ -173,22 +183,23 @@ function register(on) {
   });
   on('POST', '/stock/products', async (ctx, req) => {
     need(ctx, 'stock.manage');
-    const b = await readJson(req), o = readProduct(ctx, b), id = D.uuid(), t = D.now(), cid = ctx.company.id;
+    const b = await readJson(req), o = readProduct(ctx, b), fis = readFiscal(b), id = D.uuid(), t = D.now(), cid = ctx.company.id;
     const initial = b.initial_qty_m ? qtyM(b.initial_qty_m, 'Estoque inicial') : 0, cost = money(b.initial_cost_cents, 'Custo', 0);
     try {
       D.tx(() => {
         D.run(`INSERT INTO stk_products (id, company_id, ${PCOLS.join(',')}, avg_cost_cents, created_at, updated_at) VALUES (?,?,${PCOLS.map(() => '?').join(',')},?,?,?)`, id, cid, ...PCOLS.map(k => o[k]), cost, t, t);
+        saveFiscal(id, fis);
         if (initial) move(ctx, { product_id: id, unit_id: unitOf(cid, b.unit_id), kind: 'in', qty_m: initial, unit_value_cents: cost, note: 'Estoque inicial' });
       });
     } catch (e) { uniqueErr(e); }
-    LOG(ctx, req, 'create', 'stk_product', id, audit.diff(null, o)); return { id };
+    LOG(ctx, req, 'create', 'stk_product', id, audit.diff(null, { ...o, ...fis })); return { id };
   });
   on('PUT', '/stock/products/:id', async (ctx, req, P) => {
     need(ctx, 'stock.manage');
     const old = D.get('SELECT * FROM stk_products WHERE id=? AND company_id=?', P.id, ctx.company.id); if (!old) fail(404, 'Produto não encontrado');
-    const o = readProduct(ctx, await readJson(req));
-    try { D.run(`UPDATE stk_products SET ${PCOLS.map(k => k + '=?').join(',')}, updated_at=? WHERE id=?`, ...PCOLS.map(k => o[k]), D.now(), old.id); } catch (e) { uniqueErr(e); }
-    LOG(ctx, req, 'update', 'stk_product', old.id, audit.diff(old, o)); return { ok: true };
+    const b = await readJson(req), o = readProduct(ctx, b), fis = readFiscal(b);
+    try { D.tx(() => { D.run(`UPDATE stk_products SET ${PCOLS.map(k => k + '=?').join(',')}, updated_at=? WHERE id=?`, ...PCOLS.map(k => o[k]), D.now(), old.id); saveFiscal(old.id, fis); }); } catch (e) { uniqueErr(e); }
+    LOG(ctx, req, 'update', 'stk_product', old.id, audit.diff(old, { ...o, ...fis })); return { ok: true };
   });
   // Ações em massa na lista de produtos: arquivar, restaurar, trocar categoria ou fornecedor e reajustar preço (%).
   on('POST', '/stock/products/bulk', async (ctx, req) => {

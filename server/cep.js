@@ -21,7 +21,7 @@ async function getJson(url) {
 async function viaCep(base, cep) {
   const j = await getJson(`${base}/ws/${cep}/json/`);
   if (j.notFound || j.erro) return null;
-  return { zip: cep, street: clean(j.logradouro, 160), district: clean(j.bairro, 80), city: clean(j.localidade, 80), state: clean(j.uf, 2) };
+  return { zip: cep, street: clean(j.logradouro, 160), district: clean(j.bairro, 80), city: clean(j.localidade, 80), state: clean(j.uf, 2), ...(/^\d{7}$/.test(String(j.ibge || '')) ? { ibge: String(j.ibge) } : {}) };
 }
 async function brasilApi(cep) {
   const j = await getJson(`https://brasilapi.com.br/api/cep/v1/${cep}`);

@@ -17,6 +17,8 @@ const JOBS = {
   // BOUT Automations: executa as regras ativas de todas as empresas (cada assunto uma vez só)
   // BOUT Commerce: pedidos das contas do Mercado Livre conectadas (só com a integração configurada)
   'commerce-ml-sync': { every: hours(1), async run() { return require('./commerce').syncAll(); } },
+  // BOUT Fiscal: confere na Focus NFe as notas ainda em processamento (cobre respostas que não chegaram)
+  'fiscal-sync': { every: 10 * 6e4, async run() { return require('./fiscal').syncPending(); } },
   'automations': { every: hours(1), async run() { return require('./automations').runAll(); } },
   // Funcionário IA: follow-ups, lembretes de horário e de pagamento e resumo do dia ao dono (cada um uma vez só)
   'ai-agent': { every: 10 * 6e4, async run() { return require('./agent').runAll(); } },

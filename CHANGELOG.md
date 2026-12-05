@@ -1,5 +1,37 @@
 # Changelog
 
+## [0.84.0] · 05/12/2026 · BOUT Fiscal: NF-e, NFC-e e NFS-e pela Focus NFe
+### Adicionado
+- **Notas fiscais** (módulo novo, em todos os planos). A emissão é feita pela **Focus NFe**, um emissor autorizado, com a conta da própria empresa. O certificado A1 e o CSC ficam no painel da Focus. No BOUT, a pessoa cola o token: ele é conferido na Focus antes de ser salvo, fica guardado criptografado e não volta para a tela.
+- **NFC-e** direto da venda do PDV. A nota sai autorizada na hora. A forma de pagamento entra na nota, com Pix (17), cartão e dinheiro. O desconto é dividido entre os itens.
+- **NF-e** de produtos, a partir da venda do PDV ou avulsa:
+  - Cliente com CPF ou CNPJ e endereço completo.
+  - CFOP de dentro ou de fora do estado.
+  - CSOSN para o Simples Nacional, ou CST com alíquota de ICMS para o regime normal.
+  - PIS e COFINS.
+  - Depois de autorizada: **carta de correção** e **cancelamento** com justificativa.
+- **NFS-e** da ordem de serviço concluída ou entregue (entram só os serviços, com o desconto proporcional) ou avulsa. Usa o item da LC 116, a alíquota do ISS, o código do município e o ISS retido.
+- **Homologação** é o ambiente padrão. Trocar para produção pede o token de produção e uma confirmação.
+- **Lista de notas no padrão**:
+  - Filtros por situação, tipo, origem e ambiente.
+  - Período e busca por número, CPF/CNPJ ou chave.
+  - Em massa: "Atualizar situação".
+  - Na lateral: as autorizadas com o total, as em processamento, as com erro e as canceladas.
+  - Exportar CSV e imprimir.
+- **Detalhe da nota**:
+  - Itens com NCM e CFOP, chave de acesso e histórico.
+  - XML, DANFE, DANFCe ou DANFSe, e XML do cancelamento, baixados da Focus com o token da empresa. O PDF da prefeitura abre direto.
+  - Nota com erro mostra a mensagem da SEFAZ ou da prefeitura e tem "Emitir de novo".
+- Uma venda ou OS não fica com duas notas válidas do mesmo tipo. Uma nota com erro ou cancelada libera emitir de novo.
+- **Atalhos**: "Emitir NFC-e" no detalhe da venda do PDV e "Emitir NFS-e" no detalhe da OS.
+- **Estoque**: o produto ganhou NCM, CEST, origem da mercadoria e um CFOP próprio. Sem NCM a nota não sai, e a tela avisa quais produtos faltam.
+- **CEP** agora também devolve o código IBGE do município (ViaCEP), que preenche o emitente.
+### Técnico
+- Migration 077: `fiscal_settings`, `fiscal_notes` e `fiscal_events`, e as colunas `ncm`, `cest`, `fiscal_origin` e `cfop` em `stk_products`.
+- Permissões `fiscal.view`, `fiscal.emit`, `fiscal.cancel` e `fiscal.settings`. Todas as rotas filtram por empresa e as alterações são auditadas.
+- Rotina `fiscal-sync` a cada 10 minutos: confere na Focus as notas em processamento. Se a nota não chegou à Focus em 10 minutos, ela fica com erro.
+- A nota é gravada com uma referência única antes do envio. Se a resposta se perder, nada é emitido em dobro.
+- `FOCUS_URL_HOMOLOGACAO` e `FOCUS_URL_PRODUCAO` são opcionais e servem para os testes. Testes em `tests/fiscal.test.js`, com uma Focus falsa local.
 ## [0.83.0] · 04/12/2026 · Marketing: agenda individual, vídeo na publicação e publicação automática no Instagram
 ### Adicionado
 - **Agenda individual** no Calendário do Marketing: escolha "Minha agenda", um responsável (ex.: o gestor de tráfego), "Todos" ou "Sem responsável". A visão Agenda lista por dia, com hora, ícone de vídeo, situação e "Publica sozinho" ou "Você publica". A escolha fica salva. Etapas e Mês usam o mesmo filtro.

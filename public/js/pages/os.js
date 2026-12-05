@@ -283,6 +283,8 @@ export async function openOrder(app, id, onChange) {
     if (M && ['rejected', 'canceled'].includes(o.status)) actions.push(`<button class="btn secondary sm" data-a="reopen">${icon('rotate-ccw')}Reabrir como orçamento</button>`);
     if (S.can.close && ['delivered', 'canceled'].includes(o.status) && !o.archived_at) actions.push(`<button class="btn secondary sm" data-a="archive">${icon('archive')}Arquivar</button>`);
     actions.push(`<button class="btn secondary sm" data-a="print">${icon('file-text')}Imprimir</button>`);
+    // BOUT Fiscal: NFS-e da OS concluída ou entregue (abre a emissão já com esta OS)
+    if (app && app.moduleActive && app.moduleActive('fiscal') && app.can('fiscal.emit') && ['done', 'delivered'].includes(o.status)) actions.push(`<a class="btn secondary sm" data-close href="#/fiscal?emitir=os:${o.id}:nfse">${icon('receipt')}Emitir NFS-e</a>`);
     const exec = M && ['approved', 'in_progress'].includes(o.status), team = new Map(S.team.map(u => [u.id, u.name]));
     const apTag = i => (o.no_approval ? '' : i.approval === 'approved' ? ' ' + badge('Autorizado', 'success') : i.approval === 'declined' ? ' ' + badge('Não autorizado', 'muted') : '');
     const exTag = i => (i.executed_at ? `<div class="hint">Executado${i.technician_id && team.get(i.technician_id) ? ' por ' + esc(team.get(i.technician_id)) : ''}${i.hours_m ? ` · ${(i.hours_m / 1000).toLocaleString('pt-BR')} h` : ''} · ${fmtDateTime(i.executed_at)}</div>` : '');

@@ -442,5 +442,5 @@ function register(on) {
 }
 
 // Peças usadas pelo funcionário IA (server/agent.js)
-const internals = { graph, sendWhatsApp, sendWhatsAppOptions, sendText, sendOptions, enc, nextAgent, secretsOf,addMsg, event, windowOpen, preview, digits, matchCustomer, notify, managers, activeMember, warnNew };
+const internals = { graph, sendWhatsApp, sendWhatsAppOptions, sendText, sendOptions, enc, dec, nextAgent, secretsOf,addMsg, event, windowOpen, preview, digits, matchCustomer, notify, managers, activeMember, warnNew };
 module.exports = { register, webhook, summary, report, today, ORIGINS, STATUS, internals };
